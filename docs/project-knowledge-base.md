@@ -2,7 +2,7 @@
 
 Дата актуализации: 2026-08-04
 
-Версия приложения на момент среза: `1.5.8`
+Версия приложения на момент среза: `1.9.1`
 
 Ветка: `main`. Документ описывает текущее source tree; точную ревизию и наличие
 локальных правок перед любыми Git-операциями нужно проверять через `git status`
@@ -240,8 +240,9 @@ presentation layer.
 | POST | `/api/project/diff` | `files?: string[]` | status + staged/unstaged diff |
 | POST | `/api/project/tree` | `path?: string` | directory listing |
 | POST | `/api/project/file` | `path: string` | text preview до 120 KB |
-| POST | `/api/project/files` | `query: string` | до 30 найденных файлов |
-| POST | `/api/codex/mcp` | — | результат `codex mcp list` |
+| POST | `/api/project/files` | `query: string` | до 30 найденных файлов по имени |
+| POST | `/api/project/search-content` | `query: string` | с 1.8.0: до 200 совпадений `path:line:text` по содержимому (`rg`/`grep` fallback) |
+| POST | `/api/codex/mcp` | — | результат `codex mcp list` (текстовый шим, см. §8 про native дополнение) |
 | POST | `/api/project/instructions` | — | root `AGENTS.md` + revision |
 
 ### Mutating и privileged инструменты проекта
@@ -287,6 +288,13 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `sendMessage` | text/input | resume/start thread, then `turn/start` |
 | `respondRequest` | `requestId`, `result` | Ответ на app-server request |
 | `interrupt` | — | `turn/interrupt` для active turn |
+| `accountRateLimits` | — | явный повторный запрос `account/rateLimits/read` (пассивно также приходит push сразу после `connect`) |
+| `listSkills` | optional `forceReload` | с 1.6.0: `CodexBridge.listSkills()` -> native `skills/list` |
+| `mcpServerStatus` | — | с 1.7.0: `CodexBridge.listMcpServerStatus()` -> native `mcpServerStatus/list`, paginated |
+| `terminalOpen` | `sessionId` | с 1.9.0: открыть persistent terminal session (требует активного `connect`) |
+| `terminalWrite` | `sessionId`, `data` | записать байты/строку в stdin сессии |
+| `terminalInterrupt` | `sessionId` | локально: `SIGINT` process group; по SSH: сырой байт `\x03` в real PTY |
+| `terminalClose` | `sessionId` | закрыть/убить сессию |
 
 `sendMessage` также передает:
 
@@ -312,6 +320,12 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `models` | динамический model catalog или fallback error |
 | `interrupt` | результат interrupt |
 | `error` | нормализуемая пользовательская ошибка |
+| `accountRateLimits` | `AccountRateLimits \| null` + optional `error` (см. §8) |
+| `skills` | с 1.6.0: `SkillsListResult \| null` + optional `error` |
+| `mcpServerStatus` | с 1.7.0: `McpServerStatusResult \| null` + optional `error` |
+| `terminalOutput` | с 1.9.0: `{ sessionId, data }` — инкрементальный chunk stdout/stderr |
+| `terminalExit` | `{ sessionId, code }` — процесс завершился |
+| `terminalError` | `{ sessionId, message }` — ошибка сессии (например spawn failure) |
 
 ### Важный протокольный инвариант
 
@@ -462,6 +476,43 @@ forget, ошибка не прерывает подключение) и шлет
 существует нативно, но отдает `dailyUsageBuckets` — большой массив без
 инфраструктуры графиков в этом UI) без отдельного дизайн-решения.
 
+### Skills (с 1.6.0)
+
+`listSkills(forceReload = false)` вызывает native `skills/list` с
+`{ cwds: [profile.projectPath], forceReload }`. Ответ — `SkillsListResult`
+(`{ data: SkillsListEntry[] }`, каждый entry — `{ cwd, errors, skills }`) —
+типизирован только в `src/types.ts` (server держит его как `unknown`, как и
+`AccountRateLimits`, см. паттерн выше).
+
+Composer: набор `@skill:` (не просто `@`, чтобы не конфликтовать с обычным
+file-mention regex) триггерит lazy-fetch (`send({type:"listSkills"})` только
+при первом использовании за сессию, дальше кэш в state `skills`), затем
+клиентская фильтрация по подстроке в `name`/`shortDescription`/`description`.
+Выбор оборачивается в `ComposerAttachment{kind:"skill", path, text}` и на
+отправке превращается в native `UserInput{type:"skill", name, path}`
+(`attachmentToInput` в `App.tsx`) — тот же shape, что уже был определён в
+`UserInput` union для skill mentions до этой фичи, просто раньше никто его не
+конструировал. `/skills` slash-команда теперь вставляет `@skill:` в composer
+вместо отправки canned-промпта.
+
+### MCP server status (с 1.7.0)
+
+`listMcpServerStatus()` вызывает native `mcpServerStatus/list` с pagination
+(`cursor`/`nextCursor`, аналогично `listModels()`), `detail: "full"`. Ответ —
+`McpServerStatusResult` (`{ data: McpServerStatusEntry[] }`), каждый entry:
+`{ name, authStatus, tools: Record<string, McpToolInfo>, resources[],
+resourceTemplates[], serverInfo? }`.
+
+Это **дополняет**, не заменяет, старый text-shim `inspectMcpServers()`
+(`codex mcp list` через shell, см. `/api/codex/mcp` в §6): некоторые
+коннекторы (пример: встроенный `codex_apps` plugin-runtime) видны только через
+RPC и отсутствуют в текстовом выводе команды. UI (панель MCP в `App.tsx`)
+строит объединённый список по имени сервера — `Set` имён из обоих источников,
+для каждого matching RPC entry показывает auth-статус/кол-во tools и
+resources/версию, для остальных — старый текстовый статус. Кнопки
+"Войти"/"Удалить" по-прежнему шлют shell-команды (`mcp login/remove`) — RPC не
+даёт mutating methods для этого.
+
 ### Sandbox mapping
 
 | Profile mode | App-server policy |
@@ -525,6 +576,56 @@ forget, ошибка не прерывает подключение) и шлет
   зону системных window controls. Тема title-bar overlay синхронизируется с
   темой приложения через IPC `codex-remote:set-theme` (guarded by
   `isTrustedRenderer`).
+
+### Persistent terminal sessions (с 1.9.0)
+
+Отдельный, не связанный с `runProfileCommand`, механизм в `remoteExec.ts`:
+`openTerminalSession(sessionId, profile, secrets, callbacks)` +
+`writeTerminalSession`/`interruptTerminalSession`/`closeTerminalSession`.
+Отличие от one-shot `runProjectQuickCommand` (§6, `/api/project/command`):
+сессия не имеет timeout, живёт до явного `close`/disconnect, вывод стримится
+инкрементально через callbacks (`onData`/`onExit`/`onError`), а не
+буферизуется целиком до `close` события процесса.
+
+Три independent-реализации в зависимости от `profile.mode`/auth, у каждой
+свой `TerminalSessionHandle` (`write`/`interrupt`/`close`) в module-level
+`Map<sessionId, handle>`:
+
+1. **Local** (`profile.mode === "local"`): `spawn("bash")` (Windows: тот же
+   `findWindowsBash()`, что и у `runLocalCommand`) без выделения PTY —
+   намеренно, чтобы не тащить `node-pty` (нативная пересборка под 6
+   electron-builder таргетов: mac/win/linux × x64/arm64 — риск для build
+   pipeline, который явно и так исключает нативные модули типа
+   `cpu-features`/`nan` из упаковки, см. §22). Следствие: нет readline-echo
+   команд от самого bash (стрелки/история недоступны так же, как в реальном
+   терминале), а `interrupt()` не может послать control-byte — вместо этого
+   шлёт `SIGINT` всей process group (`process.kill(-child.pid, "SIGINT")`,
+   spawn с `detached: true` на non-Windows). Практическое следствие: "Стоп"
+   убивает весь bash-процесс сессии целиком (non-interactive bash не
+   переживает SIGINT сам по себе), а не только текущую foreground-команду —
+   после этого UI сам предлагает "Новая сессия" (см. §15).
+2. **SSH + password**: `ssh2` `Client.shell({term: "xterm-256color"})` —
+   настоящий remote PTY, поэтому `interrupt()` пишет буквальный байт `\x03`
+   в stream, который remote tty driver превращает в SIGINT как в обычном
+   терминале.
+3. **SSH + key/agent** (нет password secret): `spawn("ssh", ["-tt", ...])` —
+   форсирует remote PTY через системный ssh точно так же, `interrupt()` тоже
+   шлёт `\x03`.
+
+WS-протокол — см. §7 (`terminalOpen/Write/Interrupt/Close` ->
+`terminalOutput/Exit/Error`). Один активный session per WS-соединение
+(`server/index.ts`: `connectedProfile`/`connectedSecrets`/`terminalSessionIds`
+в closure `wss.on("connection", ...)`), закрывается вместе с bridge в
+`closeBridge()`. Требует, чтобы `connect` уже прошёл успешно — терминал не
+может открыться до выбора и подключения проекта.
+
+Клиент (`App.tsx`, `terminalSession` state) — не полноценный terminal
+emulator: вывод рендерится в plain `<pre>`, ANSI escape-последовательности
+(цвета, курсорные перемещения) вырезаются через `stripAnsi()` перед
+добавлением в буфер (лимит буфера — 200 000 символов, обрезается с начала).
+Локальное клиентское echo набранной команды (`$ команда`) добавляется вручную
+только для `profile.mode === "local"` — SSH-сессии получают echo от самого
+remote PTY, дублировать его не нужно.
 
 ## 10. Codex CLI preflight, установка и обновление
 
@@ -735,12 +836,33 @@ Confinement применяется к:
 - возвращает максимум 120 000 байт;
 - помечает `truncated`.
 
-`searchProjectFiles`:
+`searchProjectFiles` (поиск по имени файла):
 
 - предпочитает `rg --files`;
 - fallback на `find`;
 - исключает `.git`, `node_modules`, `dist`, `build`, venv и pycache;
 - возвращает до 30 совпадений.
+
+`searchProjectFileContents` (с 1.8.0, поиск по содержимому — тот же
+`projectConfinementPrelude`, что и остальные project-tools команды):
+
+- предпочитает `rg --line-number --no-heading --hidden -M 400 ...` (обрезка
+  длинных строк через `-M`, чтобы одна minified-строка не разорвала вывод);
+- fallback на `grep -rnI` (`-I` = не матчить бинарники, как и в существующей
+  binary-detection логике `readProjectFile`);
+- оба варианта исключают `.git`/`node_modules`/`dist`/`build`;
+- не следует symlinks (default-поведение `rg`/`grep` без `-L`/`--follow`) —
+  этого достаточно для confinement содержимого без дополнительной
+  `project_safe_file` проверки на каждый match (в отличие от
+  `searchProjectFiles`, который валидирует каждый filename explicitly);
+- вывод обрезается `head -200`, парсится построчно как `path:line:text`
+  (`parseContentSearchLine`), текст матча обрезается до 400 символов.
+
+UI (`FilePanel` в `App.tsx`) показывает это как вкладку "Содержимое" рядом с
+обычным поиском по имени файла; клик по совпадению открывает файл с
+line-numbered рендером (`<pre className="file-preview-content lined">`,
+построчные `<div data-line>`) и скроллит/подсвечивает нужную строку
+(`filePanel.pendingLine`, эффект на `[pendingLine, file, loading]`).
 
 При изменении этой области обязательны negative tests для:
 
@@ -865,10 +987,10 @@ Raw items преобразуются в:
 - file change summaries;
 - final assistant response.
 
-Промежуточные assistant/tool items собираются в collapsed steps-toggle. Итог,
-файлы и task summary визуально продолжают тот же turn. Не следует определять
-финальность только по позиции сообщения: источник завершения — terminal turn
-event.
+Промежуточные assistant/tool items собираются в collapsed steps-toggle. Итог и
+изменённые файлы (per-turn `turn.files`, chips с diff-кнопками) визуально
+продолжают тот же turn. Не следует определять финальность только по позиции
+сообщения: источник завершения — terminal turn event.
 
 С 1.5.8 label этого toggle условный: для последней steps-группы последнего
 turn в `turnDisplay` (`isLatestStepsGroup` в App.tsx, около рендера
@@ -883,6 +1005,23 @@ turn в `turnDisplay` (`isLatestStepsGroup` в App.tsx, около рендер�
 данные. Полная поддержка per-turn времени для всей истории потребует
 прокидывать `startedAt`/`completedAt` через весь message pipeline — отдельная
 задача, не «заодно».
+
+**Удалено в 1.9.1**: отдельная sticky-карточка "Итог задачи" (`.task-summary-
+card`), которая раньше рендерилась вне `.messages`-скролла, сразу под лентой
+и над composer — она дублировала «Обработка заняла Xм Yс» из toggle выше и
+визуально выглядела не привязанной к сообщению, которое резюмировала (реальный
+UX-репорт пользователя: "выглядит странно и неуместно"). `lastTaskSummary`
+state никуда не делся (нужен Task Center панели и inspector), убран только
+этот JSX-блок в чат-ленте — вместе со всем связанным CSS (`.task-summary-*` в
+`styles.css`/`redesign.css`). Единственная функциональность, которую при этом
+нужно было не потерять, — кнопка открытия "Детали задачи" (response inspector,
+правая панель `isResponseInspectorOpen`): она переехала в `.chat-header`
+(`.header-actions`, рядом с ⌘K и настройками), видна при `lastTaskSummary ||
+isBusy`. Изменённые файлы/tests/commands по-прежнему видны без этой карточки:
+файлы — per-turn chips выше, команды/tests — внутри "Ход работы", ошибка
+провалившейся задачи — через уже существующий `error`-banner (`setError`
+вызывается отдельно при `decision.status === "failed"`, не только для этой
+карточки).
 
 ### Task lifecycle
 
@@ -939,7 +1078,10 @@ UI:
 - paste;
 - drag-and-drop;
 - file picker;
-- `@query` для project files.
+- `@query` для project files (общий `@`-триггер, ищет по `searchProjectFiles`);
+- `@skill:query` для skills (с 1.6.0, отдельный триггер-regex именно из-за
+  префикса `skill:` — иначе конфликтовал бы с обычным file-mention; см. §8
+  "Skills").
 
 Ограничения renderer:
 
@@ -995,16 +1137,23 @@ reasoning options, service tiers и fallback tests.
 - native review;
 - dynamic models;
 - approvals;
-- native image/mention/skill inputs.
+- native image/mention/skill inputs;
+- `account/rateLimits/read` (с 1.5.6, §8);
+- `skills/list` (с 1.6.0, §8);
+- `mcpServerStatus/list` (с 1.7.0, дополняет text-shim, §8).
 
 ### Project APIs
 
-- files/tree/search/preview;
+- files/tree/search-by-name/search-content/preview (content search с 1.8.0,
+  §13);
 - diff/status/health;
 - Git;
 - runtime/process/log/service inspection;
 - root instructions;
-- arbitrary quick command.
+- arbitrary one-shot quick command;
+- persistent terminal sessions (с 1.9.0, §9) — отдельный механизм от one-shot
+  quick command, не через app-server RPC (app-server не даёт generic process
+  control method).
 
 ### Slash-команды UI
 
@@ -1035,42 +1184,15 @@ Agent prompts:
 Часть сложных Codex surfaces пока реализована как command runner, а не
 полноценный native wizard. Это сознательный gap, описанный в README.
 
-### Gap-анализ от 2026-08-04: что из app-server ещё не native
+### Оставшийся gap-анализ
 
-`account/rateLimits/read` был реализован нативно в 1.5.6 (см. §8). Пункты 1–3
-из исходного анализа закрыты в 1.6.0–1.9.0 (см. записи ниже и CHANGELOG.md);
-пункт 4 остаётся открытым низкоприоритетным gap.
+История закрытых пунктов (background terminals, `skills/list`,
+`mcpServerStatus/list`, content search) — в CHANGELOG.md записи 1.6.0–1.9.0 и
+в разделах §8/§9/§13 выше. На 1.9.1 остаётся один открытый низкоприоритетный
+пункт:
 
-1. ~~Background terminals / persistent process control~~ — закрыто в 1.9.0.
-   `server/remoteExec.ts` теперь экспортирует `openTerminalSession` +
-   `writeTerminalSession`/`interruptTerminalSession`/`closeTerminalSession`:
-   локально это обычный `spawn("bash")` без PTY (нет `node-pty` — сознательно,
-   чтобы не тащить нативную пересборку в 6 build-таргетов electron-builder;
-   "Прервать" на локальной сессии шлёт `SIGINT` всей process group, а не
-   control-byte); по SSH — либо `ssh2` `Client.shell({term:...})` (пароль),
-   либо `ssh -tt` (ключ), в обоих случаях реальный remote PTY, поэтому Ctrl+C
-   там — обычный `\x03` байт. WS-протокол: `terminalOpen/Write/Interrupt/Close`
-   → `terminalOutput/Exit/Error` (`server/index.ts`, `src/types.ts`). Один
-   session на подключённый профиль, живёт до явного закрытия/дисконнекта, не
-   привязан к открытию/закрытию самого Terminal drawer. Вывод стримится через
-   plain `<pre>`, не полноценный terminal emulator — ANSI escape-последовательности
-   вырезаются клиентом (`stripAnsi` в `src/App.tsx`), цвета/курсорные
-   перемещения не рендерятся.
-2. ~~`skills/list`~~ — закрыто в 1.6.0. `@skill:` в композере ищет по
-   `CodexBridge.listSkills()`, вставляет `ComposerAttachment{kind:"skill"}` →
-   `UserInput{type:"skill"}`.
-3. ~~`mcpServerStatus/list`~~ — закрыто в 1.7.0. Дополняет (не заменяет)
-   текстовый шим `codex mcp list`: панель MCP мёржит оба источника по имени
-   сервера, показывает auth-статус/кол-во tools и resources/версию из RPC там,
-   где есть match, и подтягивает серверы, которых нет в текстовом выводе
-   (пример: `codex_apps` plugin-runtime коннектор).
-4. **`thread/name/set` / `thread/goal/*`** — низкий приоритет, пересекается с
-   локальными thread-metadata title/pin (§11), остаётся открытым.
-
-Также в 1.8.0 добавлен поиск по содержимому файлов (`searchProjectFileContents`
-в `remoteExec.ts`, `rg`/`grep` fallback внутри `projectConfinementPrelude`) —
-не был в исходном списке app-server методов (это shell-based feature, не RPC),
-но закрывает тот же "не могу без терминала" класс задач.
+- **`thread/name/set` / `thread/goal/*`** — пересекается с локальными
+  thread-metadata title/pin (§11), ценность ниже уже закрытых пунктов.
 
 `/doctor /mcp /plugins /login /logout /app-server /remote-control /sandbox
 /completion /cloud /apply /exec-server /features` (список выше) — намеренно
@@ -1237,7 +1359,7 @@ colors прокидываются из preferences.
 
 | Команда | Что проверяет |
 |---|---|
-| `npm run test:shell` | Tree/file/search/diff/health, traversal, symlinks |
+| `npm run test:shell` | Tree/file/search-by-name/search-content (с 1.8.0)/diff/health, traversal, symlinks |
 | `npm run test:project-tools` | Git, checkpoint, branches, AGENTS locking |
 | `npm run test:ui` | Production server + Playwright layout/overlay/theme |
 
@@ -1259,6 +1381,16 @@ colors прокидываются из preferences.
 
 Пользовательские README на момент среза перечисляют не весь минимальный набор:
 `test:model-catalog` нужно включать в release checklist независимо от README.
+
+### Фичи 1.6.0–1.9.1, у которых нет автотеста
+
+Skills picker (`@skill:`), merge-логика панели MCP статуса, весь UI persistent
+terminal (open/write/interrupt/close/restart) и line-numbered content-search
+preview проверялись только вручную вживую через Browser-preview против
+реального подключённого профиля (в т.ч. реальный remote app-server отвечал на
+`skills/list`/`mcpServerStatus/list`) — ни один из них не покрыт
+`npm run test:*`. Для регресса в этих зонах нужен минимум ручной live-проход
+по сценарию из соответствующего CHANGELOG-пункта, а не только `typecheck`.
 
 ### Real SSH smoke
 
@@ -1520,6 +1652,21 @@ Assistant text сам по себе не означает завершение.
     поддерживает: таблицы, вложенные списки, strikethrough, horizontal rule,
     reference-style links, HTML passthrough. Любое расширение — только через
     добавление React-ветки, не через HTML-строки.
+19. Persistent terminal (с 1.9.0) не является полноценным terminal emulator:
+    нет `node-pty` для локальных сессий (см. §9), ANSI escape-последовательности
+    вырезаются клиентом целиком (`stripAnsi`), значит цвета/progress-bar-стиль
+    перерисовки строк/курсорные перемещения не воспроизводятся — многострочные
+    live-обновления (progress bars) будут выглядеть как поток отдельных строк,
+    а не как перерисовка одной строки. "Прервать" на локальной сессии убивает
+    весь shell целиком (SIGINT process group), а не только foreground-команду,
+    так как non-interactive `bash` без PTY не переживает SIGINT сам по себе —
+    это по дизайну (см. §9), но нужно явно объяснять при любом UX-репорте
+    "почему сессия обнулилась после Стоп".
+20. `mcpServerStatus/list` (§8) не даёт mutating methods — "Войти"/"Удалить" в
+    панели MCP по-прежнему идут через `codex mcp login/remove` shell-команды.
+    Если upstream добавит native login/remove RPC, объединённый по имени
+    список серверов (merge с text-shim) нужно будет пересмотреть, иначе login
+    может обновить только одну из двух половин объединённых данных.
 
 Эти пункты нельзя «исправлять заодно». Для каждого нужна отдельная threat/model
 или migration decision и focused tests.
