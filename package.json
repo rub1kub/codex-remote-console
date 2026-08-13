@@ -1,6 +1,6 @@
 {
   "name": "codex-remote-console",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "description": "Desktop app for remote Codex CLI sessions over SSH with project history, folder picker, chat UI, and packaged builds for macOS, Windows, and Linux.",
   "desktopName": "Codex Remote",
   "author": "rub1kub",
@@ -31,6 +31,7 @@
   },
   "dependencies": {
     "express": "^4.19.2",
+    "lowlight": "^3.3.0",
     "lucide-react": "^1.23.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

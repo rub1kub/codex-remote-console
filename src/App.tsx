@@ -540,14 +540,105 @@ function formatBytes(value?: number) {
   return `${(value / 1024 / 1024).toFixed(1)} МБ`;
 }
 
-// The remote terminal runs on a real PTY (colors, cursor movement), but the
-// output pane is plain text, not a terminal emulator — strip ANSI escapes
-// rather than show raw control sequences.
-function stripAnsi(text: string) {
+// The remote terminal runs on a real PTY, but the output pane is a styled
+// <pre>, not a terminal emulator. SGR color/style sequences are kept in the
+// buffer and rendered as spans by renderTerminalOutput; everything else —
+// OSC titles (both BEL- and ST-terminated: shells emit e.g. \x1b]0;...\x07
+// and \x1b]3008;...\x1b\\), DCS/PM/APC blocks, cursor-movement CSI, charset
+// shifts and raw control bytes — is dropped at ingestion.
+function sanitizeTerminalChunk(text: string) {
   return text
-    .replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "")
-    .replace(/\x1b\][^\x07]*\x07/g, "")
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+    .replace(/\x1b[P^_][^\x1b]*\x1b\\/g, "")
+    .replace(/\x1b\[(?![0-9;]*m)[0-9;?]*[a-zA-Z]/g, "")
+    .replace(/\x1b[()][A-Za-z0-9]/g, "")
+    .replace(/\x1b(?!\[[0-9;]*m)/g, "")
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f]/g, "");
+}
+
+const ANSI_STYLE_CODES: Record<number, string> = {
+  1: "ansi-bold",
+  2: "ansi-dim",
+  3: "ansi-italic",
+  4: "ansi-underline"
+};
+
+function ansiClassesFor(params: number[], current: Set<string>) {
+  for (const code of params.length ? params : [0]) {
+    if (code === 0) {
+      current.clear();
+    } else if (ANSI_STYLE_CODES[code]) {
+      current.add(ANSI_STYLE_CODES[code]);
+    } else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97)) {
+      [...current].filter((item) => item.startsWith("ansi-fg-")).forEach((item) => current.delete(item));
+      current.add(`ansi-fg-${code}`);
+    } else if (code === 39) {
+      [...current].filter((item) => item.startsWith("ansi-fg-")).forEach((item) => current.delete(item));
+    }
+    // 38;5;n / 38;2;r;g;b extended colors and background codes are consumed
+    // silently: readable defaults beat approximating a 256-color palette here.
+  }
+  return current;
+}
+
+// Renders the sanitized buffer as spans. A bare \r inside a line emulates the
+// carriage-return overwrite progress bars rely on: only the text after the
+// last \r survives, matching what a real terminal would end up displaying.
+function renderTerminalOutput(buffer: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const style = new Set<string>();
+  const lines = buffer.split("\n");
+  lines.forEach((rawLine, lineIndex) => {
+    // PTY lines end in \r\n: the trailing \r is a line ending, not an
+    // overwrite, so drop it BEFORE emulating carriage-return overwrites.
+    const withoutLineEnding = rawLine.replace(/\r+$/, "");
+    const line = withoutLineEnding.includes("\r")
+      ? withoutLineEnding.slice(withoutLineEnding.lastIndexOf("\r") + 1)
+      : withoutLineEnding;
+    const parts = line.split(/(\x1b\[[0-9;]*m)/);
+    for (const part of parts) {
+      const sgr = part.match(/^\x1b\[([0-9;]*)m$/);
+      if (sgr) {
+        ansiClassesFor(
+          sgr[1] ? sgr[1].split(";").map((value) => Number(value) || 0) : [],
+          style
+        );
+        continue;
+      }
+      if (!part) continue;
+      const className = style.size ? [...style].join(" ") : undefined;
+      nodes.push(
+        className
+          ? <span key={nodes.length} className={className}>{part}</span>
+          : part
+      );
+    }
+    if (lineIndex < lines.length - 1) nodes.push("\n");
+  });
+  return nodes;
+}
+
+// Case-insensitive literal highlight, matching the server-side -F/-i search.
+function highlightQueryIn(text: string, query: string, keyPrefix: string): ReactNode[] {
+  const clean = query.trim();
+  if (!clean) return [text];
+  const lower = text.toLowerCase();
+  const needle = clean.toLowerCase();
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  let hit = lower.indexOf(needle);
+  while (hit !== -1) {
+    if (hit > cursor) nodes.push(text.slice(cursor, hit));
+    nodes.push(
+      <mark key={`${keyPrefix}-${hit}`} className="content-match-hit">
+        {text.slice(hit, hit + needle.length)}
+      </mark>
+    );
+    cursor = hit + needle.length;
+    hit = lower.indexOf(needle, cursor);
+  }
+  if (cursor < text.length) nodes.push(text.slice(cursor));
+  return nodes;
 }
 
 function pathBreadcrumbs(pathValue: string) {
@@ -841,8 +932,23 @@ function reasoningEffortValue(level: AppPreferences["reasoningLevel"]) {
 
 function threadToMessages(thread: CodexThread | null): ChatMessage[] {
   if (!thread?.turns) return [];
+  // Attribute per-turn duration to each item by object identity:
+  // dedupeThreadItems filters but never clones, so references survive.
+  const toMs = (value: number) => (value > 1e12 ? value : value * 1000);
+  const durations = new Map<ThreadItem, number>();
+  for (const turn of thread.turns) {
+    if (typeof turn.startedAt !== "number" || typeof turn.completedAt !== "number") continue;
+    const durationMs = toMs(turn.completedAt) - toMs(turn.startedAt);
+    if (durationMs <= 0) continue;
+    for (const item of turn.items) durations.set(item, durationMs);
+  }
   return dedupeThreadItems(thread.turns)
-    .map(itemToMessage)
+    .map((item) => {
+      const message = itemToMessage(item);
+      if (!message) return null;
+      const turnDurationMs = durations.get(item);
+      return turnDurationMs ? { ...message, turnDurationMs } : message;
+    })
     .filter((message): message is ChatMessage => Boolean(message));
 }
 
@@ -1172,6 +1278,8 @@ export default function App() {
   const [isTerminalOpen, setTerminalOpen] = useState(false);
   const [terminalSession, setTerminalSession] = useState<TerminalSessionState | null>(null);
   const [terminalInput, setTerminalInput] = useState("");
+  const terminalHistoryRef = useRef<string[]>([]);
+  const terminalHistoryIndexRef = useRef<number | null>(null);
   const terminalOutputRef = useRef<HTMLPreElement | null>(null);
   const [secretStatus, setSecretStatus] = useState<SecretStoreStatus | null>(null);
   const [appUpdate, setAppUpdate] = useState<AppUpdatePanelState>({ loading: false });
@@ -2445,16 +2553,41 @@ export default function App() {
     }
   }
 
-  function sendTerminalInput() {
-    const clean = terminalInput;
-    if (!terminalSession || !terminalSession.running || !clean.trim()) return;
+  function sendTerminalCommand(command: string) {
+    if (!terminalSession || !terminalSession.running || !command.trim()) return;
     if (selectedProfile?.mode === "local") {
       setTerminalSession((current) =>
-        current ? { ...current, output: `${current.output}$ ${clean}\n` } : current
+        current ? { ...current, output: `${current.output}$ ${command}\n` } : current
       );
     }
-    send({ type: "terminalWrite", sessionId: terminalSession.id, data: `${clean}\n` });
+    send({ type: "terminalWrite", sessionId: terminalSession.id, data: `${command}\n` });
+    const history = terminalHistoryRef.current;
+    if (history[history.length - 1] !== command) history.push(command);
+    if (history.length > 100) history.shift();
+    terminalHistoryIndexRef.current = null;
+  }
+
+  function sendTerminalInput() {
+    sendTerminalCommand(terminalInput);
     setTerminalInput("");
+  }
+
+  function navigateTerminalHistory(direction: -1 | 1) {
+    const history = terminalHistoryRef.current;
+    if (history.length === 0) return;
+    const currentIndex = terminalHistoryIndexRef.current;
+    let nextIndex: number | null;
+    if (direction === -1) {
+      nextIndex = currentIndex === null ? history.length - 1 : Math.max(0, currentIndex - 1);
+    } else if (currentIndex === null) {
+      return;
+    } else if (currentIndex >= history.length - 1) {
+      nextIndex = null;
+    } else {
+      nextIndex = currentIndex + 1;
+    }
+    terminalHistoryIndexRef.current = nextIndex;
+    setTerminalInput(nextIndex === null ? "" : history[nextIndex]);
   }
 
   function stopTerminalSession() {
@@ -2851,7 +2984,7 @@ export default function App() {
     if (message.type === "terminalOutput") {
       setTerminalSession((current) => {
         if (!current || current.id !== message.sessionId) return current;
-        const next = current.output + stripAnsi(message.data);
+        const next = current.output + sanitizeTerminalChunk(message.data);
         return { ...current, output: next.length > 200_000 ? next.slice(-200_000) : next };
       });
       return;
@@ -4124,7 +4257,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.9.1";
+  const appVersion = "1.10.0";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -4982,20 +5115,27 @@ export default function App() {
                   {turn.items.map((item, itemIndex) => {
                     if (item.type === "steps") {
                       const isOpen = Boolean(openStepGroups[item.id]);
-                      // Only the trailing steps group of the most recent turn
-                      // can show a real elapsed time (live timer or the just
-                      // -completed task summary); older turns never carried
-                      // per-turn timing through the message pipeline, so they
-                      // keep the step-count label rather than fabricate one.
+                      // The trailing steps group of the most recent turn shows
+                      // live timing (timer or the just-completed summary);
+                      // historical groups show real per-turn duration when the
+                      // restored Turn carried startedAt/completedAt, and fall
+                      // back to the step-count label when it did not.
                       const isLatestStepsGroup =
                         turnIndex === turnDisplay.length - 1 && itemIndex === turn.items.length - 1;
+                      const historicalDurationMs = item.messages.find(
+                        (message) => message.turnDurationMs
+                      )?.turnDurationMs;
                       const processingLabel = isLatestStepsGroup
                         ? isBusy
                           ? `Обрабатываю… ${formatProcessingDuration(taskElapsedMs)}`
                           : lastTaskSummary
                             ? `Обработка заняла ${formatProcessingDuration(lastTaskSummary.elapsedMs)}`
-                            : null
-                        : null;
+                            : historicalDurationMs
+                              ? `Обработка заняла ${formatProcessingDuration(historicalDurationMs)}`
+                              : null
+                        : historicalDurationMs
+                          ? `Обработка заняла ${formatProcessingDuration(historicalDurationMs)}`
+                          : null;
                       return (
                         <article key={item.id} className={`message assistant steps-message ${isOpen ? "open" : ""}`}>
                           <div className="message-avatar">C</div>
@@ -6164,21 +6304,35 @@ export default function App() {
                       </div>
                     ) : filePanel.contentResults ? (
                       filePanel.contentResults.length ? (
-                        filePanel.contentResults.map((match, index) => (
-                          <button
-                            key={`${match.path}-${match.line}-${index}`}
-                            type="button"
-                            className={`file-tree-row file content-match ${filePanel.file?.path === match.path && filePanel.pendingLine === match.line ? "active" : ""}`}
-                            onClick={() => void openProjectFileAtLine(match.path, match.line)}
-                          >
-                            <FileText size={15} />
-                            <span>
-                              {match.path}
-                              <small className="content-match-text">{match.text.trim()}</small>
-                            </span>
-                            <small>:{match.line}</small>
-                          </button>
-                        ))
+                        (() => {
+                          const groups: { path: string; matches: ContentSearchMatch[] }[] = [];
+                          for (const match of filePanel.contentResults) {
+                            const last = groups[groups.length - 1];
+                            if (last && last.path === match.path) last.matches.push(match);
+                            else groups.push({ path: match.path, matches: [match] });
+                          }
+                          const query = filePanel.contentQuery || "";
+                          return groups.map((group, groupIndex) => (
+                            <div key={`${group.path}-${groupIndex}`} className="content-match-group">
+                              <div className="content-match-file" title={group.path}>
+                                <FileText size={14} />
+                                <span>{group.path}</span>
+                                <small>{group.matches.length}</small>
+                              </div>
+                              {group.matches.map((match, index) => (
+                                <button
+                                  key={`${match.line}-${index}`}
+                                  type="button"
+                                  className={`content-match-row ${filePanel.file?.path === match.path && filePanel.pendingLine === match.line ? "active" : ""}`}
+                                  onClick={() => void openProjectFileAtLine(match.path, match.line)}
+                                >
+                                  <small>{match.line}</small>
+                                  <span>{highlightQueryIn(match.text.trim(), query, `${groupIndex}-${index}`)}</span>
+                                </button>
+                              ))}
+                            </div>
+                          ));
+                        })()
                       ) : (
                         <div className="folder-empty">Совпадений не найдено.</div>
                       )
@@ -6528,7 +6682,12 @@ export default function App() {
             </div>
             <div className="quick-command-list">
               {quickCommands.map((command) => (
-                <button key={command} type="button" onClick={() => setTerminalInput(command)}>
+                <button
+                  key={command}
+                  type="button"
+                  disabled={!terminalSession?.running}
+                  onClick={() => sendTerminalCommand(command)}
+                >
                   <Terminal size={14} />
                   {command}
                 </button>
@@ -6536,8 +6695,9 @@ export default function App() {
             </div>
             {terminalSession?.error && <div className="folder-error">{terminalSession.error}</div>}
             <pre className="terminal-output" ref={terminalOutputRef}>
-              {terminalSession?.output ||
-                (connection === "connected" ? "Открываю сессию…" : "Сначала подключитесь к проекту.")}
+              {terminalSession?.output
+                ? renderTerminalOutput(terminalSession.output)
+                : connection === "connected" ? "Открываю сессию…" : "Сначала подключитесь к проекту."}
             </pre>
             <form
               className="terminal-command-row"
@@ -6548,8 +6708,20 @@ export default function App() {
             >
               <input
                 value={terminalInput}
-                onChange={(event) => setTerminalInput(event.target.value)}
-                placeholder={terminalSession?.running ? "Команда и Enter" : "Сессия остановлена"}
+                onChange={(event) => {
+                  terminalHistoryIndexRef.current = null;
+                  setTerminalInput(event.target.value);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    navigateTerminalHistory(-1);
+                  } else if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    navigateTerminalHistory(1);
+                  }
+                }}
+                placeholder={terminalSession?.running ? "Команда и Enter · ↑ история" : "Сессия остановлена"}
                 autoComplete="off"
                 disabled={!terminalSession?.running}
               />

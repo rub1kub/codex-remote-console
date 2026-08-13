@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.10.0 - 2026-08-04
+
+- Code blocks in chat now get syntax highlighting (via lowlight — the highlight tree is rendered straight to React elements, keeping the no-raw-HTML security boundary of the message renderer) plus a header bar with the language badge and a "Копировать" button with copied-state feedback. Language hints on fenced blocks are used instead of being stripped.
+- Fixed terminal output garbage like `]3008;start=...;machineid=...`: OSC/DCS escape sequences terminated by ST (`\x1b\\`), not just BEL, are now removed. ANSI SGR colors and bold/dim/italic/underline are now actually rendered in the terminal pane instead of being stripped, with palettes for both themes; carriage-return overwrites (progress bars) collapse to their final state, and CRLF line endings no longer eat whole lines.
+- Terminal quality of life: quick-command buttons run the command in one click again, and the input has arrow-up/down command history.
+- Project file tree over SSH is much faster: the listing loop no longer spawns a realpath subprocess per entry (only symlinks are resolved now — a non-symlink child of the already-resolved directory cannot escape the project), badge checks use shell builtins, and size+mtime come from a single stat call.
+- Content search results are now grouped by file with a match count, the found substring is highlighted in each match preview, and the query is treated as a literal case-insensitive string (`-F -i`) so special characters don't break or silently change the search.
+- Steps toggles ("Ход работы") for turns restored from history now show "Обработка заняла Xм Yс" when the turn carried real start/completion timestamps, instead of always falling back to the generic label.
+
 ## 1.9.1 - 2026-08-04
 
 - Removed the "Итог задачи" (task summary) card that used to sit under every finished answer: it duplicated the "Обработка заняла Xм Yс" line already shown in the collapsed "Ход работы" toggle above the answer, and looked disconnected from the message it belonged to. Changed files are still shown inline per turn, command/test output is still in "Ход работы", and the removed "Детали задачи" (response inspector) button now lives in the chat header instead, available whenever a task is running or has just finished.

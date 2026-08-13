@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { renderInlineText, renderMarkdownBlock } from "../src/messageMarkdown";
+import { renderInlineText, renderMarkdownBlock, renderTextBlocks } from "../src/messageMarkdown";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -52,5 +52,29 @@ assert(snakeCase.includes("task_queue_id"), "identifier text was altered");
 // not as broken markup or a dropped character.
 const unmatched = html(renderInlineText("цена * 2 = X", "u") as unknown as ReactNode);
 assert(unmatched.includes("цена * 2 = X"), "unmatched * corrupted plain text");
+
+// Fenced code blocks: language hint is captured (not shown as literal text),
+// known languages get token spans, and the copy button is present. Everything
+// is still React elements — no raw HTML passthrough.
+const codeMessage = {
+  id: "m1",
+  role: "assistant" as const,
+  text: "До\n```python\ndef foo():\n    return 1\n```\nПосле"
+};
+const codeRendered = html(renderTextBlocks(codeMessage) as unknown as ReactNode);
+assert(codeRendered.includes("code-block-lang") && codeRendered.includes("python"), "language hint badge missing");
+assert(!codeRendered.includes("python\ndef"), "language hint leaked into code text");
+assert(codeRendered.includes("hljs-keyword"), "known language did not get syntax token spans");
+assert(codeRendered.includes("code-block-copy"), "copy button missing on code block");
+
+// Unknown language stays plain text and must not throw.
+const plainMessage = {
+  id: "m2",
+  role: "assistant" as const,
+  text: "```notalanguage\nsome text <b>not html</b>\n```"
+};
+const plainRendered = html(renderTextBlocks(plainMessage) as unknown as ReactNode);
+assert(plainRendered.includes("some text"), "unknown-language code block lost its text");
+assert(!plainRendered.includes("<b>"), "code content was interpreted as HTML");
 
 console.log("markdown rendering: ok");

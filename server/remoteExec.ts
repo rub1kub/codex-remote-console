@@ -783,10 +783,12 @@ export async function searchProjectFileContents(
   const command = [
     "set +e",
     ...projectConfinementPrelude,
+    // Literal case-insensitive search: -F keeps regex metacharacters in user
+    // queries from breaking rg (or silently changing grep semantics).
     "if command -v rg >/dev/null 2>&1; then",
-    `rg --line-number --no-heading --hidden -M 400 -g '!.git' -g '!node_modules' -g '!dist' -g '!build' -- ${shellQuote(cleanQuery)} . 2>/dev/null | head -200;`,
+    `rg --line-number --no-heading --hidden --fixed-strings --ignore-case -M 400 -g '!.git' -g '!node_modules' -g '!dist' -g '!build' -- ${shellQuote(cleanQuery)} . 2>/dev/null | head -200;`,
     "else",
-    `grep -rnI --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=build -- ${shellQuote(cleanQuery)} . 2>/dev/null | head -200;`,
+    `grep -rnIiF --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=build -- ${shellQuote(cleanQuery)} . 2>/dev/null | head -200;`,
     "fi"
   ].join("\n");
 
@@ -856,13 +858,24 @@ export async function listProjectFiles(
     'cd -P -- "$CURRENT" || exit 2',
     'if [ "$PROJECT_ROOT" = "/" ]; then REL="${CURRENT#/}"; else REL="${CURRENT#$PROJECT_ROOT}"; REL="${REL#/}"; fi',
     'printf "cwd=%s\\n" "$REL"',
+    // Per-entry subprocess spawns are the whole cost of this listing on a slow
+    // SSH host: realpath is only needed for symlinks ($CURRENT is already
+    // physically resolved, so a non-symlink child cannot escape the project),
+    // badge checks are shell builtins, and size+mtime come from one stat call.
     'for entry in "$CURRENT"/* "$CURRENT"/.[!.]* "$CURRENT"/..?*; do',
     '  [ -e "$entry" ] || continue;',
     '  name="${entry##*/}"; if [ "$name" = "." ] || [ "$name" = ".." ]; then continue; fi;',
-    '  entry_real="$(project_resolve_inside "$entry" 2>/dev/null)" || continue;',
+    '  if [ -L "$entry" ]; then entry_real="$(project_resolve_inside "$entry" 2>/dev/null)" || continue; else entry_real="$entry"; fi;',
     '  if [ "$PROJECT_ROOT" = "/" ]; then rel="${entry#/}"; else rel="${entry#$PROJECT_ROOT/}"; fi;',
-    '  if [ -d "$entry_real" ]; then kind=directory; size=0; git=0; pkg=0; [ -d "$entry_real/.git" ] && git=1; project_safe_file "$entry_real/package.json" >/dev/null && pkg=1; else kind=file; size="$(wc -c < "$entry_real" 2>/dev/null | tr -d " ")"; git=0; pkg=0; fi;',
-    '  mtime="$(date -r "$entry_real" +%s 2>/dev/null || stat -c %Y "$entry_real" 2>/dev/null || printf 0)";',
+    '  if [ -d "$entry_real" ]; then',
+    '    kind=directory; size=0; mtime=0; git=0; pkg=0;',
+    '    [ -d "$entry_real/.git" ] && git=1;',
+    '    [ -f "$entry_real/package.json" ] && pkg=1;',
+    '  else',
+    '    kind=file; git=0; pkg=0;',
+    '    meta="$(stat -c "%s %Y" "$entry_real" 2>/dev/null || stat -f "%z %m" "$entry_real" 2>/dev/null || printf "0 0")";',
+    '    size="${meta%% *}"; mtime="${meta##* }";',
+    '  fi;',
     '  printf "entry=%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n" "$kind" "$name" "$rel" "${size:-0}" "${mtime:-0}" "$git" "$pkg";',
     "done"
   ].join("\n");

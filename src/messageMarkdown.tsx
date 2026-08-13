@@ -1,5 +1,77 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
+import { common, createLowlight } from "lowlight";
 import type { ChatMessage } from "./types";
+
+const lowlight = createLowlight(common);
+
+// hast -> React by hand: lowlight returns a tree, never an HTML string, so the
+// no-dangerouslySetInnerHTML security boundary of this module holds (see below).
+type HastNode = {
+  type: string;
+  value?: string;
+  tagName?: string;
+  properties?: { className?: unknown };
+  children?: HastNode[];
+};
+
+function hastToReact(node: HastNode, key: string): ReactNode {
+  if (node.type === "text") return node.value ?? "";
+  if (node.type === "element" || node.type === "root") {
+    const children = (node.children ?? []).map((child, index) =>
+      hastToReact(child, `${key}-${index}`)
+    );
+    if (node.type === "root") return children;
+    const className = Array.isArray(node.properties?.className)
+      ? node.properties.className.join(" ")
+      : undefined;
+    return (
+      <span key={key} className={className}>
+        {children}
+      </span>
+    );
+  }
+  return null;
+}
+
+function highlightedCode(code: string, language: string, keyPrefix: string): ReactNode {
+  if (!language || !lowlight.registered(language)) return code;
+  try {
+    return hastToReact(lowlight.highlight(language, code) as HastNode, keyPrefix);
+  } catch {
+    return code;
+  }
+}
+
+function CodeBlock({ code, language, muted, blockKey }: {
+  code: string;
+  language: string;
+  muted: boolean;
+  blockKey: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="code-block">
+      <div className="code-block-bar">
+        <span className="code-block-lang">{language || "код"}</span>
+        <button
+          type="button"
+          className="code-block-copy"
+          onClick={() => {
+            void navigator.clipboard?.writeText(code);
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1600);
+          }}
+        >
+          {copied ? "Скопировано" : "Копировать"}
+        </button>
+      </div>
+      <pre className={`message-code ${muted ? "muted" : ""}`}>
+        {highlightedCode(code, language, blockKey)}
+      </pre>
+    </div>
+  );
+}
 
 // Deliberately not HTML: every branch returns React elements so nothing from
 // Codex's output can be interpreted as markup. Keep it that way — this is a
@@ -145,10 +217,17 @@ export function renderTextBlocks(message: ChatMessage) {
       if (!part.trim()) return null;
 
       if (index % 2 === 1) {
+        const hintMatch = part.match(/^([a-zA-Z0-9_+-]*)\n/);
+        const language = (hintMatch?.[1] ?? "").toLowerCase();
+        const code = (hintMatch ? part.slice(hintMatch[0].length) : part).trim();
         return (
-          <pre key={key} className={`message-code ${message.muted ? "muted" : ""}`}>
-            {part.replace(/^[a-zA-Z0-9_+-]*\n/, "").trim()}
-          </pre>
+          <CodeBlock
+            key={key}
+            blockKey={key}
+            code={code}
+            language={language}
+            muted={Boolean(message.muted)}
+          />
         );
       }
 

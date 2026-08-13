@@ -338,6 +338,9 @@ export type ChatMessage = {
   text: string;
   title?: string;
   muted?: boolean;
+  // Set only on messages restored from history whose Turn carried both
+  // startedAt and completedAt; live messages get timing from lastTaskSummary.
+  turnDurationMs?: number;
 };
 
 export type ServerMessage =

@@ -2824,26 +2824,74 @@ textarea:focus {
   padding: 5px;
 }
 
-.file-tree-row.content-match {
-  grid-template-columns: 20px minmax(0, 1fr) auto;
-  min-height: 44px;
-}
-
-.file-tree-row.content-match span {
+.content-match-group {
   display: grid;
-  gap: 2px;
-  overflow: hidden;
-  white-space: normal;
+  margin-bottom: 6px;
 }
 
-.content-match-text {
+.content-match-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 0 8px;
+  color: #2c2c2e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.content-match-file span {
   overflow: hidden;
-  color: #7c7c81 !important;
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font-size: 10px !important;
-  font-weight: 500 !important;
   text-overflow: ellipsis;
-  white-space: nowrap !important;
+  white-space: nowrap;
+}
+
+.content-match-file small {
+  flex-shrink: 0;
+  color: #7c7c81;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.content-match-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  min-height: 26px;
+  padding: 3px 8px 3px 12px;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.content-match-row small {
+  color: #a8a8ad;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.content-match-row span {
+  overflow: hidden;
+  color: #6e6e73;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.content-match-row:hover,
+.content-match-row.active {
+  background: #ffffff;
+}
+
+.content-match-hit {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ai-accent, #007aff) 18%, transparent);
+  color: inherit;
+  font-weight: 700;
 }
 
 .file-tree-row {
@@ -2944,6 +2992,56 @@ textarea:focus {
 .file-preview-content {
   max-height: min(560px, 60vh);
 }
+
+/* ANSI SGR rendering for the terminal pane. Bright (9x) variants share the
+   base hue: the pane is not a full emulator, readability beats fidelity. */
+.ansi-bold { font-weight: 700; }
+.ansi-dim { opacity: 0.65; }
+.ansi-italic { font-style: italic; }
+.ansi-underline { text-decoration: underline; }
+.ansi-fg-30, .ansi-fg-90 { color: #6e6e73; }
+.ansi-fg-31, .ansi-fg-91 { color: #c93c37; }
+.ansi-fg-32, .ansi-fg-92 { color: #1f7a35; }
+.ansi-fg-33, .ansi-fg-93 { color: #99621e; }
+.ansi-fg-34, .ansi-fg-94 { color: #0a62c9; }
+.ansi-fg-35, .ansi-fg-95 { color: #8944ab; }
+.ansi-fg-36, .ansi-fg-96 { color: #0b7285; }
+.ansi-fg-37, .ansi-fg-97 { color: #8e8e93; }
+
+.theme-dark .ansi-fg-30, .theme-dark .ansi-fg-90 { color: #98989d; }
+.theme-dark .ansi-fg-31, .theme-dark .ansi-fg-91 { color: #ff6b60; }
+.theme-dark .ansi-fg-32, .theme-dark .ansi-fg-92 { color: #30d158; }
+.theme-dark .ansi-fg-33, .theme-dark .ansi-fg-93 { color: #ffd60a; }
+.theme-dark .ansi-fg-34, .theme-dark .ansi-fg-94 { color: #409cff; }
+.theme-dark .ansi-fg-35, .theme-dark .ansi-fg-95 { color: #da8fff; }
+.theme-dark .ansi-fg-36, .theme-dark .ansi-fg-96 { color: #66d4cf; }
+.theme-dark .ansi-fg-37, .theme-dark .ansi-fg-97 { color: #e5e5ea; }
+
+/* Syntax highlighting tokens (lowlight/highlight.js classes), Xcode-like
+   palettes. Light first, .theme-dark overrides below. */
+.hljs-comment, .hljs-quote { color: #5d6c79; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag { color: #9b2393; font-weight: 600; }
+.hljs-string, .hljs-regexp, .hljs-addition { color: #c41a16; }
+.hljs-number, .hljs-literal { color: #1c00cf; }
+.hljs-title, .hljs-section, .hljs-name { color: #326d74; }
+.hljs-built_in, .hljs-symbol { color: #6c36a8; }
+.hljs-type, .hljs-selector-class, .hljs-selector-id { color: #3f6e75; }
+.hljs-attr, .hljs-attribute, .hljs-variable, .hljs-template-variable { color: #836c28; }
+.hljs-meta, .hljs-deletion { color: #643820; }
+.hljs-bullet { color: #643820; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
+
+.theme-dark .hljs-comment, .theme-dark .hljs-quote { color: #6c7986; }
+.theme-dark .hljs-keyword, .theme-dark .hljs-selector-tag, .theme-dark .hljs-doctag { color: #fc5fa3; }
+.theme-dark .hljs-string, .theme-dark .hljs-regexp, .theme-dark .hljs-addition { color: #fc6a5d; }
+.theme-dark .hljs-number, .theme-dark .hljs-literal { color: #d0bf69; }
+.theme-dark .hljs-title, .theme-dark .hljs-section, .theme-dark .hljs-name { color: #67b7a4; }
+.theme-dark .hljs-built_in, .theme-dark .hljs-symbol { color: #a167e6; }
+.theme-dark .hljs-type, .theme-dark .hljs-selector-class, .theme-dark .hljs-selector-id { color: #5dd8ff; }
+.theme-dark .hljs-attr, .theme-dark .hljs-attribute, .theme-dark .hljs-variable, .theme-dark .hljs-template-variable { color: #bf8555; }
+.theme-dark .hljs-meta, .theme-dark .hljs-deletion { color: #b281eb; }
+.theme-dark .hljs-bullet { color: #b281eb; }
 
 .file-preview-content.lined {
   padding: 8px 0;
@@ -4819,8 +4917,17 @@ textarea:focus {
   background: #2c2c2e;
 }
 
-.theme-dark .content-match-text {
-  color: #9a9aa0 !important;
+.theme-dark .content-match-file {
+  color: #efeff3;
+}
+
+.theme-dark .content-match-row span {
+  color: #9a9aa0;
+}
+
+.theme-dark .content-match-row:hover,
+.theme-dark .content-match-row.active {
+  background: #2c2c2e;
 }
 
 .theme-dark .preview-line-number {
