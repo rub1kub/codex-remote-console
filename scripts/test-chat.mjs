@@ -47,7 +47,12 @@ export async function testChat(page, url) {
   const row = id => page.locator(".thread-main").filter({ has: page.getByText(id, { exact: true }) });
   const composer = page.locator(".composer-box textarea");
   const transcript = page.locator(".messages");
-  await page.goto(url + "/?profile=Alpha");
+  await page.goto(url);
+  await page.getByRole("heading", { name: "Проект не подключён" }).waitFor();
+  assert.equal(await page.locator(".welcome-mark").evaluate(el => getComputedStyle(el, "::after").animationName), "none");
+  await page.getByRole("button", { name: "Подключить «Alpha»" }).click();
+  await page.getByRole("button", { name: "Alpha. Подключено" }).waitFor();
+  assert.equal(await page.locator("button button, [role=button] button.project-disconnect").count(), 0);
   await row("A").click(); const a = await take("readThread");
   await row("B").click(); const b = await take("readThread");
   await composer.fill("Only in B");

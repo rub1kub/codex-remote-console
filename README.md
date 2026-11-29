@@ -72,6 +72,10 @@ http://127.0.0.1:5173
 
 ## Building
 
+On a Mac, use `npm run mac:local` for everyday work. It reuses a matching
+installed or staged .app, otherwise builds just the native app without a DMG
+or ZIP. Use `npm run mac:local -- --check` to check without building.
+
 Build for the current platform:
 
 ```bash

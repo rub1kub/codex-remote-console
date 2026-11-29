@@ -21,12 +21,16 @@ function reserveSlot(file) {
 }
 
 let slot;
-module.exports = function beforePack(context) {
-  if (process.platform !== "darwin" || (process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMENT === "github-hosted")) return;
-  checkTarget(context.electronPlatformName, require("electron-builder").Arch[context.arch], process.arch);
+function reserveLocalMacBuild() {
   if (slot !== undefined) return;
   slot = reserveSlot(path.join(os.tmpdir(), `codex-remote-pack-${process.getuid()}.lock`));
   os.setPriority(0, Math.max(os.getPriority(0), 10));
+}
+module.exports = function beforePack(context) {
+  if (process.platform !== "darwin" || (process.env.GITHUB_ACTIONS === "true" && process.env.RUNNER_ENVIRONMENT === "github-hosted")) return;
+  checkTarget(context.electronPlatformName, require("electron-builder").Arch[context.arch], process.arch);
+  reserveLocalMacBuild();
 };
 module.exports.checkTarget = checkTarget;
 module.exports.reserveSlot = reserveSlot;
+module.exports.reserveLocalMacBuild = reserveLocalMacBuild;

@@ -7,6 +7,8 @@
 - Memoized Markdown and syntax highlighting, improved conversation typography and keyboard focus in settings, and fixed disabled update checks contacting the network during startup.
 - Added isolated conversation regression tests, native Electron smoke tests and a manual macOS/Windows/Linux packaging workflow.
 - Local macOS packaging permits one native-architecture job at reduced scheduling priority. Other targets belong on hosted runners.
+- Local Mac builds reuse an identical .app, and relaunching the installed app reuses its window. The idle welcome screen no longer pulses. Visible task clocks update independently of the conversation and stop when hidden.
+- At narrow widths project names share one trailing slot for status and disconnect. An offline project can be connected from the main screen. Message bubbles now use a quieter default color while retaining custom colors.
 
 ## 1.10.0 - 2026-08-04
 

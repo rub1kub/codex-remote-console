@@ -1343,15 +1343,6 @@ textarea:focus {
   box-shadow: 0 10px 28px rgba(0, 102, 214, 0.1);
 }
 
-.welcome-mark::after {
-  position: absolute;
-  inset: -7px;
-  border: 1px solid rgba(0, 122, 255, 0.12);
-  border-radius: 16px;
-  content: "";
-  animation: ambientPulse 2.8s ease-in-out infinite;
-}
-
 .thread-loading-state svg,
 .bootstrap-card svg {
   color: var(--ai-accent, #007aff);
@@ -4267,18 +4258,6 @@ textarea:focus {
   50% {
     opacity: 1;
     transform: scale(1.16);
-  }
-}
-
-@keyframes ambientPulse {
-  0%,
-  100% {
-    opacity: 0.45;
-    transform: scale(0.98);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.04);
   }
 }
 

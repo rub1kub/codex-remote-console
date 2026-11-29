@@ -151,11 +151,13 @@ try {
       group.innerHTML = `
         <div class="server-row"><span>${server}</span></div>
         <div class="project-row ${state}">
+          <button class="project-open" type="button">
           <span class="project-icon">●</span>
           <span class="project-copy">
             <span class="project-name-line"><span class="project-name">${project}</span></span>
             <small class="project-path">/workspace/${project}</small>
           </span>
+          </button>
           ${state.includes("connecting") ? '<span class="project-activity spin">◌</span>' : ""}
         </div>
       `;

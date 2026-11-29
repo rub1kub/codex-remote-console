@@ -7,6 +7,7 @@ process.env.CODEX_REMOTE_NO_AUTOSTART = "1";
 
 let serverHandle;
 let mainWindow;
+let openingMain;
 const appWindows = new Set();
 
 const appDescription =
@@ -194,7 +195,19 @@ async function createWindow(profileId = "") {
   return window;
 }
 
-app.whenReady().then(async () => {
+function showMainWindow() {
+  const existing = BrowserWindow.getFocusedWindow() || mainWindow;
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore();
+    existing.show();
+    existing.focus();
+    return;
+  }
+  openingMain ??= createWindow().finally(() => { openingMain = undefined; });
+  return openingMain;
+}
+
+async function initialize() {
   app.setName("Codex Remote");
   if (process.platform === "darwin" && app.dock) {
     app.dock.setIcon(getWindowIconPath());
@@ -226,14 +239,16 @@ app.whenReady().then(async () => {
     }
     return true;
   });
-  await createWindow();
+  app.on("second-instance", showMainWindow);
+  app.on("activate", showMainWindow);
+  await showMainWindow();
+}
 
-  app.on("activate", async () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      await createWindow();
-    }
-  });
-});
+if (!app.isPackaged || app.requestSingleInstanceLock()) {
+  app.whenReady().then(initialize);
+} else {
+  app.quit();
+}
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {

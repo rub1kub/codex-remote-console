@@ -93,6 +93,10 @@ Builds are unsigned unless signing/notarization is configured externally.
 On the user's Mac, package at most one native architecture at a time. Use the
 Desktop release workflow for the full matrix. An unavailable runner is a
 release blocker, not a reason to fan out compression jobs on the laptop.
+For local handoff use `npm run mac:local`. It reuses an identical installed
+or staged .app and otherwise builds once under the local lock, without DMG or
+ZIP. After that build run `node scripts/test-ui.mjs` directly if needed;
+`npm run test:ui` would compile the same sources again.
 If the user reports overheating, stop agent-owned builds, tests and local
 servers first. Do not automatically restart them or launch a replacement app.
 

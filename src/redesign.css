@@ -25,7 +25,8 @@
   --primary-color: #ffffff;
   --primary-hover-bg: #0071e3;
   --switch-on: #34c759;
-  --user-message-bg: #0a68d8;
+  --user-message-bg: #e8eff8;
+  --user-message-ink: var(--text-1);
   --edge-highlight: rgba(255, 255, 255, 0.6);
   --sidebar-width: 282px;
   --sidebar-padding: 12px;
@@ -84,7 +85,7 @@
   --primary-color: #ffffff;
   --primary-hover-bg: #3395ff;
   --switch-on: #30d158;
-  --user-message-bg: #0f6fd6;
+  --user-message-bg: #293546;
   --edge-highlight: rgba(255, 255, 255, 0.07);
   --shadow-float:
     0 28px 70px rgba(0, 0, 0, 0.42),
@@ -123,7 +124,7 @@
     --primary-color: #ffffff;
     --primary-hover-bg: #3395ff;
     --switch-on: #30d158;
-    --user-message-bg: #0f6fd6;
+    --user-message-bg: #293546;
     --edge-highlight: rgba(255, 255, 255, 0.07);
     --shadow-float:
       0 28px 70px rgba(0, 0, 0, 0.42),
@@ -424,13 +425,27 @@ html.theme-snap *::after {
 }
 
 .command-studio .project-row {
+  grid-template-columns: minmax(0, 1fr);
   min-height: 50px;
-  gap: 9px;
-  padding: 8px 9px;
+  gap: 0;
+  padding: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   background: transparent;
 }
+
+.command-studio .project-row:is(.connected, .connecting) { grid-template-columns: minmax(0, 1fr) 32px; }
+.command-studio .project-open {
+  grid-area: 1 / 1 / 2 / -1;
+  display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 8px;
+  width: 100%; height: 100%; min-width: 0; padding: 7px 8px;
+  border: 0; border-radius: inherit; background: transparent; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.command-studio .project-row:is(.connected, .connecting) .project-open { padding-inline-end: 32px; }
+.command-studio .project-open:disabled { cursor: wait; }
+.command-studio .project-open:focus-visible { outline: 2px solid var(--ai-accent); outline-offset: -2px; }
+.command-studio .project-row.active.idle:not(:hover):not(:focus-within) { background: transparent; }
 
 .command-studio .project-row:hover {
   background: var(--surface-hover);
@@ -464,6 +479,7 @@ html.theme-snap *::after {
 }
 
 .command-studio .project-path {
+  text-align: left;
   overflow: hidden;
   color: var(--text-3);
   font-size: 11px;
@@ -473,9 +489,10 @@ html.theme-snap *::after {
 }
 
 .command-studio .project-disconnect {
+  grid-area: 1 / 2; place-self: center; z-index: 1; pointer-events: none;
   width: 27px;
   height: 27px;
-  margin-left: auto;
+  margin: 0;
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
@@ -486,7 +503,9 @@ html.theme-snap *::after {
 .command-studio .project-row:hover .project-disconnect,
 .command-studio .project-row:focus-within .project-disconnect {
   opacity: 1;
+  pointer-events: auto;
 }
+.command-studio:not(.sidebar-collapsed) .project-row:is(:hover, :focus-within) .project-disconnect ~ .project-dot { opacity: 0; }
 
 .command-studio .project-disconnect:hover {
   border-color: color-mix(in srgb, var(--danger-accent) 26%, transparent);
@@ -494,7 +513,7 @@ html.theme-snap *::after {
 }
 
 .command-studio .project-activity {
-  margin-left: auto;
+  grid-area: 1 / 2; place-self: center; margin: 0; pointer-events: none;
 }
 
 .command-studio .project-row.connecting .project-activity {
@@ -856,10 +875,12 @@ html.theme-snap *::after {
   border-radius: 14px;
   background: color-mix(in srgb, var(--ai-accent-soft) 70%, var(--surface-2));
   color: var(--ai-accent);
-  box-shadow:
-    0 0 0 7px color-mix(in srgb, var(--ai-accent) 4%, transparent),
-    0 12px 32px color-mix(in srgb, var(--ai-accent) 15%, transparent);
+  box-shadow: none;
 }
+
+.command-studio .welcome > h2 { margin: 4px 0 0; overflow-wrap: anywhere; }
+.command-studio .welcome > p { margin: 0; font-size: 13px; line-height: 1.5; }
+.command-studio .welcome-connect { max-width: 100%; overflow-wrap: anywhere; }
 
 .command-studio .welcome h2,
 .command-studio .thread-loading-state h2,
@@ -1056,11 +1077,11 @@ html.theme-snap *::after {
 .command-studio .message.user .message-heading,
 .command-studio .message.user .message-list,
 .command-studio .message.user .message-quote {
-  color: var(--primary-color);
+  color: var(--user-message-ink);
 }
 
 .command-studio .message.user .message-quote {
-  border-left-color: color-mix(in srgb, var(--primary-color) 40%, transparent);
+  border-left-color: color-mix(in srgb, var(--user-message-ink) 40%, transparent);
 }
 
 .command-studio .message.user {
@@ -1081,10 +1102,10 @@ html.theme-snap *::after {
   margin-left: auto;
   padding: 10px 14px 11px;
   border: 0;
-  border-radius: 18px 18px 6px 18px;
+  border-radius: 14px;
   background: var(--user-message-bg, var(--primary-bg));
-  color: var(--primary-color);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  color: var(--user-message-ink);
+  box-shadow: none;
 }
 
 /* The bubble alignment says who speaks; author rows and timestamps are noise. */
@@ -1096,7 +1117,7 @@ html.theme-snap *::after {
 .command-studio .message.user .message-author,
 .command-studio .message.user .message-content,
 .command-studio .message.user .message-text {
-  color: var(--primary-color);
+  color: var(--user-message-ink);
 }
 
 .command-studio .message.user .message-head {
@@ -1389,18 +1410,7 @@ html.theme-snap *::after {
 }
 
 .command-studio .composer.working .composer-box::before {
-  position: absolute;
-  inset: -1px;
-  z-index: -1;
-  width: auto;
-  height: auto;
-  border: 1px solid color-mix(in srgb, var(--ai-accent) 42%, transparent);
-  border-radius: inherit;
-  background: none;
-  opacity: 0.7;
-  content: "";
-  animation: aiPulse 1.8s ease-in-out infinite;
-  pointer-events: none;
+  content: none;
 }
 
 .command-studio .composer textarea {
@@ -2211,10 +2221,15 @@ html.theme-snap *::after {
   display: none;
 }
 
-.command-studio.sidebar-collapsed .project-row {
+.command-studio.sidebar-collapsed .project-row,
+.command-studio.sidebar-collapsed .project-row:is(.connected, .connecting) {
+  grid-template-columns: 1fr;
   min-height: 40px;
   justify-content: center;
-  padding: 6px;
+  padding: 0;
+}
+.command-studio.sidebar-collapsed .project-row .project-open {
+  grid-template-columns: 1fr; justify-items: center; gap: 0; padding: 6px;
 }
 
 .command-studio.sidebar-collapsed .project-row.active {
@@ -2223,6 +2238,7 @@ html.theme-snap *::after {
 
 .command-studio.sidebar-collapsed .project-activity {
   position: absolute;
+  top: auto;
   right: 4px;
   bottom: 4px;
 }
@@ -2385,18 +2401,6 @@ html.theme-snap *::after {
   }
   to {
     transform: scale(1.055) translate3d(0.7%, 0.5%, 0);
-  }
-}
-
-@keyframes aiPulse {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.82;
-    transform: scale(1.006);
   }
 }
 

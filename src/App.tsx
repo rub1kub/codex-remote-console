@@ -45,13 +45,14 @@ import {
   X,
   Zap
 } from "lucide-react";
-import { CSSProperties, FormEvent, KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, FormEvent, MouseEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { TaskCenter } from "./TaskCenter";
 import { ProjectWorkbench } from "./ProjectWorkbench";
 import { dedupeThreadItems } from "./messageHistory";
 import { MessageContent } from "./messageMarkdown";
+import { ElapsedTime } from "./ElapsedTime";
 import { useDialogFocus } from "./useDialogFocus";
 import {
   fallbackCodexModels,
@@ -487,6 +488,14 @@ const dateFormatter = new Intl.DateTimeFormat("ru", {
   });
 const formatDate = (seconds: number) => dateFormatter.format(seconds * 1000);
 const logFormatter = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+function bubbleInk(hex: string) {
+  const [r, g, b] = [1, 3, 5].map(i => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
+}
 
 function formatDuration(ms: number) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -1224,7 +1233,6 @@ export default function App() {
   const [isBusy, setBusy] = useState(false);
   const [taskStartedAt, setTaskStartedAt] = useState<number | null>(null);
   const [taskCompletedAt, setTaskCompletedAt] = useState<number | null>(null);
-  const [taskNow, setTaskNow] = useState(Date.now());
   const [taskActivity, setTaskActivity] = useState("Готовлю задачу");
   const [taskTokens, setTaskTokens] = useState<TaskTokenStats | null>(null);
   const [loadingThreadId, setLoadingThreadId] = useState("");
@@ -1531,14 +1539,10 @@ export default function App() {
   const colorFallbackIsDark = preferences.theme === "dark" || (preferences.theme === "system" && systemThemeIsDark);
   const accentPickerValue = preferences.accentColor || (colorFallbackIsDark ? "#0a84ff" : "#007aff");
   const connectionPickerValue = preferences.connectionColor || (colorFallbackIsDark ? "#30d158" : "#248a3d");
-  const userMessagePickerValue = preferences.userMessageColor || (colorFallbackIsDark ? "#0a84ff" : "#007aff");
+  const userMessagePickerValue = preferences.userMessageColor || (colorFallbackIsDark ? "#293546" : "#e8eff8");
   const selectedCliStatus = cliProfileId === selectedProfileId ? cliStatus : null;
-  const showFinishedTaskStatus =
-    Boolean(taskCompletedAt) && taskNow - (taskCompletedAt ?? 0) < 12_000;
-  const showTaskStatus = isBusy || showFinishedTaskStatus;
-  const taskElapsedMs = taskStartedAt
-    ? (taskCompletedAt && !isBusy ? taskCompletedAt : taskNow) - taskStartedAt
-    : 0;
+  const showTaskStatus = isBusy || taskCompletedAt !== null;
+  const timerEnd = isBusy ? null : taskCompletedAt ?? lastTaskSummary?.completedAt ?? taskStartedAt;
   const taskStatusLabel = isBusy ? taskActivity : "Готово";
   const taskTokenLabel = formatTokens(taskTokens);
   const hasStoredSecret = Boolean(
@@ -1629,15 +1633,9 @@ export default function App() {
   }, [isSettingsOpen]);
 
   useEffect(() => {
-    if (!isBusy && !taskCompletedAt) return;
-    const interval = window.setInterval(() => {
-      const now = Date.now();
-      setTaskNow(now);
-      if (!isBusy && taskCompletedAt && now - taskCompletedAt >= 12_000) {
-        setTaskCompletedAt(null);
-      }
-    }, 1000);
-    return () => window.clearInterval(interval);
+    if (isBusy || taskCompletedAt === null) return;
+    const timeout = window.setTimeout(() => setTaskCompletedAt(null), Math.max(0, taskCompletedAt + 12_000 - Date.now()));
+    return () => window.clearTimeout(timeout);
   }, [isBusy, taskCompletedAt]);
 
   useEffect(() => {
@@ -3597,12 +3595,6 @@ export default function App() {
     }
   }
 
-  function handleProjectKey(event: KeyboardEvent<HTMLDivElement>, profileId: string) {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    runProject(profileId);
-  }
-
   function openThreadContextMenu(event: MouseEvent, thread: CodexThread) {
     event.preventDefault();
     const menuWidth = 220;
@@ -4421,7 +4413,7 @@ export default function App() {
         }
       : {}),
     ...(preferences.connectionColor ? { "--connected-accent": preferences.connectionColor } : {}),
-    ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor } : {})
+    ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
   const appVersion = "1.11.0";
@@ -5010,24 +5002,25 @@ export default function App() {
                     <div
                       key={profile.id}
                       className={`project-row ${isActiveProject ? "active" : ""} ${projectConnection}`}
-                      onClick={() => runProject(profile.id)}
-                      onKeyDown={(event) => handleProjectKey(event, profile.id)}
                       onContextMenu={(event) => openProjectContextMenu(event, profile)}
-                      role="button"
-                      tabIndex={connection === "connecting" ? -1 : 0}
-                      aria-disabled={connection === "connecting"}
-                      title={`${projectTitle} · ${projectStateLabel}`}
-                      aria-label={`${projectTitle}. ${projectStateLabel}`}
                     >
-                      <Folder className="project-icon" size={15} />
-                      {!isSidebarCollapsed && (
-                        <span className="project-copy">
-                          <span className="project-name-line">
-                            <span className="project-name">{projectTitle}</span>
+                      <button
+                        className="project-open" type="button"
+                        onClick={() => runProject(profile.id)}
+                        disabled={connection === "connecting"}
+                        title={`${projectTitle} · ${projectStateLabel}`}
+                        aria-label={`${projectTitle}. ${projectStateLabel}`}
+                      >
+                        <Folder className="project-icon" size={15} />
+                        {!isSidebarCollapsed && (
+                          <span className="project-copy">
+                            <span className="project-name-line">
+                              <span className="project-name">{projectTitle}</span>
+                            </span>
+                            <small className="project-path" dir="rtl" title={profile.projectPath}><bdi dir="auto">{profile.projectPath}</bdi></small>
                           </span>
-                          <small className="project-path">{profile.projectPath}</small>
-                        </span>
-                      )}
+                        )}
+                      </button>
                       {canDisconnectProject && (
                         <button
                           type="button"
@@ -5131,7 +5124,7 @@ export default function App() {
         </div>
         <header className="chat-header">
           <div className="chat-title">
-            <h1>{activeThreadTitle}</h1>
+            <h1>{!activeThread && connection !== "connected" ? (selectedProfile ? projectTitleOf(selectedProfile) : "Рабочая область") : activeThreadTitle}</h1>
             <p>{selectedProfile?.projectPath || "Выберите сервер и папку проекта"}</p>
           </div>
           <div className="header-actions">
@@ -5262,15 +5255,16 @@ export default function App() {
               <div className="welcome-mark" aria-hidden="true">
                 <MessageSquare size={26} />
               </div>
-              <h2>{activeThread ? "История этого чата пуста" : !profiles.length ? "Подключите первый проект" : connection === "connected" ? "Что сделаем с Codex?" : "Выберите проект для общения"}</h2>
+              <h2>{!profiles.length ? "Подключите первый проект" : connection === "connecting" ? "Подключаемся к проекту" : connection !== "connected" ? "Проект не подключён" : activeThread ? "В этом чате пока нет сообщений" : "Что сделаем с Codex?"}</h2>
               <p>
-                {activeThread
-                  ? "Чат открыт — можно начать новую задачу."
-                  : connection === "connected"
-                    ? "Выберите чат в списке или начните новый диалог."
-                    : !profiles.length ? "Откройте локальную папку или подключитесь к серверу по SSH." : "После подключения здесь появятся чаты этого проекта."}
+                {!profiles.length ? "Откройте локальную папку или подключитесь к серверу по SSH."
+                  : connection === "connecting" ? projectTitleOf(selectedProfile)
+                  : connection !== "connected" ? "Подключитесь, чтобы открыть переписку или начать новую."
+                  : activeThread ? "Напишите первое сообщение в поле ниже." : "Выберите переписку слева или напишите первое сообщение."}
               </p>
               {!profiles.length && <button className="primary-button" onClick={() => openProfile()}><Plus size={15} />Добавить проект</button>}
+              {selectedProfile && connection === "idle" && <button type="button" className="secondary-button welcome-connect" disabled={!isSocketReady}
+                onClick={() => connectProject(selectedProfile.id)}><Power size={14} />Подключить «{projectTitleOf(selectedProfile)}»</button>}
             </div>
           ) : (
             <>
@@ -5308,7 +5302,7 @@ export default function App() {
                       )?.turnDurationMs;
                       const processingLabel = isLatestStepsGroup
                         ? isBusy
-                          ? `Обрабатываю… ${formatProcessingDuration(taskElapsedMs)}`
+                          ? <>Обрабатываю…{preferences.showTaskTimer && <> <ElapsedTime start={taskStartedAt} end={timerEnd} format={formatProcessingDuration} /></>}</>
                           : lastTaskSummary
                             ? `Обработка заняла ${formatProcessingDuration(lastTaskSummary.elapsedMs)}`
                             : historicalDurationMs
@@ -5411,15 +5405,15 @@ export default function App() {
         }}><ArrowDown size={14} />К последнему сообщению</button>}
 
         {showTaskStatus && (
-          <div className={`task-status ${isBusy ? "working" : "done"}`} aria-live="polite">
-            <div className="task-status-main">
+          <div className={`task-status ${isBusy ? "working" : "done"}`}>
+            <div className="task-status-main" aria-live="polite">
               {isBusy ? <Loader2 size={15} className="spin" /> : <Check size={15} />}
               <span>{isBusy ? "Codex работает" : "Codex закончил"}</span>
               <small>{taskStatusLabel}</small>
             </div>
             <div className="task-status-metrics">
               {preferences.showTaskTimer && (
-                <span>{formatDuration(taskElapsedMs)}</span>
+                <span><ElapsedTime start={taskStartedAt} end={timerEnd} format={formatDuration} /></span>
               )}
               {preferences.showTokenUsage && (
                 <span>{taskTokenLabel}</span>
@@ -5754,7 +5748,7 @@ export default function App() {
                 <strong>{isBusy ? "Выполняется" : lastTaskSummary ? "Завершено" : "Готово"}</strong>
                 <small>{isBusy ? taskActivity : lastTaskSummary?.title || "Задача не запущена"}</small>
               </div>
-              {preferences.showTaskTimer && taskStartedAt && <time>{formatDuration(taskElapsedMs)}</time>}
+              {preferences.showTaskTimer && taskStartedAt && <time><ElapsedTime start={taskStartedAt} end={timerEnd} format={formatDuration} /></time>}
             </section>
 
             <section className="inspector-section inspector-metrics">
@@ -6801,7 +6795,7 @@ export default function App() {
               <div><span>действия</span><strong>{timelineStepCount}</strong></div>
               <div><span>команды</span><strong>{timelineCommandCount}</strong></div>
               <div><span>файлы</span><strong>{timelineFileCount}</strong></div>
-              <div><span>время</span><strong>{taskStartedAt ? formatDuration(taskElapsedMs) : "--"}</strong></div>
+              <div><span>время</span><strong>{taskStartedAt ? <ElapsedTime start={taskStartedAt} end={timerEnd} format={formatDuration} /> : "--"}</strong></div>
               <div><span>токены</span><strong>{taskTokenLabel.replace("токены: ", "")}</strong></div>
             </div>
             {showTaskStatus && (
