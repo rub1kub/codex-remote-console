@@ -226,6 +226,7 @@ JSON body ограничен 25 MiB. Отдельного bearer token межд�
 | Метод | Route | Назначение |
 |---|---|---|
 | GET | `/api/thread-metadata` | Получить map `{ threadId: metadata }` |
+| PATCH | `/api/profiles/:id/thread-order` | Сдвиг относительно соседнего чата или сброс порядка по дате. Меняет только локальный список проекта. |
 | PATCH | `/api/thread-metadata/:threadId` | Pin, local title, local hidden state |
 
 Метаданные не переписывают upstream Codex transcript. Они являются локальным
@@ -1005,6 +1006,13 @@ Thread presentation:
 - local title/pin/hidden берутся из thread metadata;
 - список группируется по времени;
 - pinned сортируются отдельно;
+- Ручная сортировка хранится в `profiles.json → threadOrders[profileId]` (отдельные
+  списки идентификаторов `recent` и `pinned`). GET `/api/thread-metadata` также
+  возвращает `threadOrders`. Перемещение работает на основном списке вне поиска
+  и архива: drag-and-drop, контекстное меню или Alt+↑/↓ на строке чата. Оно не
+  меняет даты, закрепление или историю на сервере. После первого переноса обычных
+  чатов группы дат заменяются на «Мой порядок», новые чаты появляются вверху.
+  В меню можно вернуть сортировку своей группы по дате.
 - archive приходит из Codex;
 - delete также ставит local hidden state для устойчивого UX.
 

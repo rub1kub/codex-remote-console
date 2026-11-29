@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.3 - 2026-11-29
+
+- Drag chats up or down across dates. Manual order is saved per project, with pinned chats kept separately at the top. The context menu and Alt+Up/Down offer alternatives; the menu also restores date order.
+
 ## 1.11.2 - 2026-11-29
 
 - Saving an SSH project now remembers a newly entered password in the device's secure store. An empty password keeps the existing credential for the same SSH destination. If secure storage is unavailable, the app explains that the new password is only available in the current window.

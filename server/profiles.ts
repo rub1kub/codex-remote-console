@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { forgetProfileSecret } from "./secrets";
 import { endpointKey } from "./sshEndpoint";
+import { changeThreadOrder, type OrderChange, type ThreadOrder } from "./threadOrder";
 
 import type {
   AppPreferences,
@@ -13,6 +14,7 @@ import type {
 } from "./types";
 
 type Store = {
+  threadOrders: Record<string, ThreadOrder>;
   profiles: CodexProfile[];
   preferences: AppPreferences;
   threadMetadata: Record<string, ThreadMetadata>;
@@ -69,6 +71,7 @@ async function readStore(): Promise<Store> {
     const parsed = JSON.parse(raw) as Partial<Store>;
     return {
       profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
+      threadOrders: parsed.threadOrders ?? {},
       preferences: normalizePreferences(parsed.preferences),
       threadMetadata:
         parsed.threadMetadata && typeof parsed.threadMetadata === "object"
@@ -77,7 +80,7 @@ async function readStore(): Promise<Store> {
     };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { profiles: [], preferences: defaultPreferences, threadMetadata: {} };
+      return { profiles: [], preferences: defaultPreferences, threadMetadata: {}, threadOrders: {} };
     }
     throw error;
   }
@@ -284,6 +287,7 @@ export async function deleteProfile(id: string) {
   return mutateStore(async (store) => {
     const previousLength = store.profiles.length;
     await forgetProfileSecret(id);
+    delete store.threadOrders[id];
     store.profiles = store.profiles.filter((profile) => profile.id !== id);
     return store.profiles.length !== previousLength;
   });
@@ -302,7 +306,18 @@ export async function savePreferences(input: Partial<AppPreferences>) {
 }
 
 export async function getThreadMetadata() {
-  return (await readStore()).threadMetadata;
+  const { threadMetadata, threadOrders } = await readStore();
+  return { threadMetadata, threadOrders };
+}
+
+export function moveProfileThread(profileId: string, change: OrderChange) {
+  return mutateStore(store => {
+    if (!store.profiles.some(profile => profile.id === profileId)) throw new Error("Проект не найден.");
+    const order = changeThreadOrder(store.threadOrders[profileId] ?? {}, change);
+    if (Object.keys(order).length) store.threadOrders[profileId] = order;
+    else delete store.threadOrders[profileId];
+    return order;
+  });
 }
 
 export async function exportProfileBundle() {

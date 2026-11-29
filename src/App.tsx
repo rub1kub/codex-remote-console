@@ -103,6 +103,8 @@ import type {
   UserInput
 } from "./types";
 import { endpointKey } from "../server/sshEndpoint";
+import type { OrderChange, OrderSection, ThreadOrder } from "../server/threadOrder";
+import { ThreadReorderList } from "./ThreadReorderList";
 import {
   completionDecisionForActiveTask,
   isTurnEventForActiveTask,
@@ -1232,6 +1234,8 @@ export default function App() {
     return result;
   }, [temporarySecrets, profiles]);
   const [threadMetadata, setThreadMetadata] = useState<Record<string, ThreadMetadata>>({});
+  const [threadOrders, setThreadOrders] = useState<Record<string, ThreadOrder> | null>(null);
+  const orderWrite = useRef(false);
   const [preferences, setPreferences] = useState<AppPreferences>(defaultPreferences);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [isSettingsOpen, setSettingsOpen] = useState(false);
@@ -1498,15 +1502,23 @@ export default function App() {
     [threads, threadMetadata]
   );
 
+  const manualOrder = !showArchivedThreads && threadOrders ? threadOrders[selectedProfileId] : undefined;
+  const reorderEnabled = Boolean(threadOrders && connection === "connected" && wantedProfile.current === selectedProfileId && !search.trim() && !showArchivedThreads);
   const sortedThreads = useMemo(
-    () =>
-      [...visibleThreads].sort((left, right) => {
+    () => {
+      const ranks = (ids?: string[]) => new Map(ids?.map((id, index) => [id, index]));
+      const pinnedRanks = ranks(manualOrder?.pinned), recentRanks = ranks(manualOrder?.recent);
+      return [...visibleThreads].sort((left, right) => {
         const leftPinned = threadMetadata[left.id]?.pinned ? 1 : 0;
         const rightPinned = threadMetadata[right.id]?.pinned ? 1 : 0;
         if (leftPinned !== rightPinned) return rightPinned - leftPinned;
+        const group = leftPinned ? pinnedRanks : recentRanks;
+        const rankDifference = (group.get(left.id) ?? -1) - (group.get(right.id) ?? -1);
+        if (rankDifference) return rankDifference;
         return right.updatedAt - left.updatedAt;
-      }),
-    [visibleThreads, threadMetadata]
+      });
+    },
+    [visibleThreads, threadMetadata, manualOrder]
   );
 
   const pinnedThreads = useMemo(
@@ -1520,13 +1532,14 @@ export default function App() {
   );
 
   const recentThreadGroups = useMemo(() => {
+    if (manualOrder?.recent?.length) return recentThreads.length ? [{ label: "Мой порядок", items: recentThreads }] : [];
     const groups = new Map<string, CodexThread[]>();
     recentThreads.forEach((thread) => {
       const key = threadDateGroup(thread.updatedAt);
       groups.set(key, [...(groups.get(key) ?? []), thread]);
     });
     return Array.from(groups.entries()).map(([label, items]) => ({ label, items }));
-  }, [recentThreads]);
+  }, [recentThreads, manualOrder]);
 
   const turnDisplay = useMemo(() => buildTurnDisplay(messages), [messages]);
 
@@ -2006,8 +2019,43 @@ export default function App() {
 
   async function loadThreadMetadata() {
     const response = await fetch("/api/thread-metadata");
-    const data = (await response.json()) as { threadMetadata: Record<string, ThreadMetadata> };
+    const data = (await response.json()) as { threadMetadata: Record<string, ThreadMetadata>; threadOrders?: Record<string, ThreadOrder> };
     setThreadMetadata(data.threadMetadata || {});
+    setThreadOrders(data.threadOrders || {});
+  }
+
+  async function persistOrder(change: OrderChange, focusId?: string) {
+    if (!reorderEnabled || orderWrite.current) return;
+    const profileId = selectedProfileId;
+    orderWrite.current = true;
+    try {
+      const response = await fetch(`/api/profiles/${encodeURIComponent(profileId)}/thread-order`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change)
+      });
+      if (!response.ok) throw new Error();
+      const { order } = await response.json() as { order: ThreadOrder };
+      setThreadOrders(current => ({ ...current, [profileId]: order }));
+      if (focusId) requestAnimationFrame(() => {
+        if (selectedProfileIdRef.current === profileId) {
+          document.querySelector<HTMLButtonElement>(`.thread-list [data-thread-id="${CSS.escape(focusId)}"] .thread-main`)?.focus();
+        }
+      });
+    } catch { setError("Не удалось сохранить порядок чатов. Попробуйте ещё раз."); }
+    finally { orderWrite.current = false; }
+  }
+
+  function moveThread(sourceId: string, targetId: string, side: "before" | "after", focus = false) {
+    const section: OrderSection = threadMetadata[sourceId]?.pinned ? "pinned" : "recent";
+    const visibleIds = (section === "pinned" ? pinnedThreads : recentThreads).map(t => t.id);
+    const source = visibleIds.indexOf(sourceId), target = visibleIds.indexOf(targetId);
+    if (source < 0 || target < 0 || source === target || (side === "before" ? source === target - 1 : source === target + 1)) return;
+    void persistOrder({ section, visibleIds, sourceId, targetId, side }, focus ? sourceId : undefined);
+  }
+
+  function neighbor(thread: CodexThread, delta: number) {
+    const rows = threadMetadata[thread.id]?.pinned ? pinnedThreads : recentThreads;
+    const index = rows.findIndex(row => row.id === thread.id);
+    return index < 0 ? undefined : rows[index + delta];
   }
 
   async function updatePreferences(patch: Partial<AppPreferences>) {
@@ -3646,11 +3694,11 @@ export default function App() {
   function openThreadContextMenu(event: MouseEvent, thread: CodexThread) {
     event.preventDefault();
     const menuWidth = 220;
-    const menuHeight = 286;
+    const menuHeight = reorderEnabled ? 400 : 286;
     setThreadMenu({
       thread,
       x: Math.min(event.clientX, window.innerWidth - menuWidth - 8),
-      y: Math.min(event.clientY, window.innerHeight - menuHeight - 8)
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight - 8))
     });
   }
 
@@ -4485,7 +4533,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.2";
+  const appVersion = "1.11.3";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -4796,11 +4844,20 @@ export default function App() {
     return (
       <div
         key={thread.id}
+        data-thread-id={thread.id}
+        data-section={pinned ? "pinned" : "recent"}
         className={`thread-row ${activeThread?.id === thread.id ? "active" : ""} ${pinned ? "pinned" : ""}`}
         onContextMenu={(event) => openThreadContextMenu(event, thread)}
-        title="ПКМ: меню чата"
+        title={reorderEnabled ? "Перетащите чат выше или ниже · ПКМ: меню чата" : "ПКМ: меню чата"}
       >
-        <button className="thread-main" onClick={() => selectThread(thread)} disabled={isDeleting}>
+        <button className="thread-main" draggable={reorderEnabled && !isDeleting}
+          onKeyDown={e => {
+            if (!reorderEnabled || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+            e.preventDefault();
+            const up = e.key === "ArrowUp", other = neighbor(thread, up ? -1 : 1);
+            if (other) moveThread(thread.id, other.id, up ? "before" : "after", true);
+          }}
+          onClick={() => selectThread(thread)} disabled={isDeleting}>
           <span>{threadTitle}</span>
           <small>{formatDate(thread.updatedAt)} · {thread.source}</small>
         </button>
@@ -5166,7 +5223,7 @@ export default function App() {
               </button>
             </div>
 
-            <div className="thread-list">
+            <ThreadReorderList key={selectedProfileId} enabled={reorderEnabled} move={moveThread}>
               {pinnedThreads.length > 0 && (
                 <div className="thread-group-label">Закрепленные</div>
               )}
@@ -5180,7 +5237,7 @@ export default function App() {
               {connection === "connected" && visibleThreads.length === 0 && (
                 <div className="empty-note">{showArchivedThreads ? "В архиве пусто." : "В этой папке пока нет чатов."}</div>
               )}
-            </div>
+            </ThreadReorderList>
           </>
         )}
 
@@ -7093,6 +7150,19 @@ export default function App() {
           onClick={(event) => event.stopPropagation()}
           role="menu"
         >
+          {reorderEnabled && ([-1, 1] as const).map(delta => {
+            const other = neighbor(threadMenu.thread, delta);
+            return <button key={delta} type="button" role="menuitem" disabled={!other} onClick={() => {
+              if (other) moveThread(threadMenu.thread.id, other.id, delta < 0 ? "before" : "after", true);
+              setThreadMenu(null);
+            }}>{delta < 0 ? <ArrowUp size={15} /> : <ArrowDown size={15} />}{delta < 0 ? "Переместить выше" : "Переместить ниже"}</button>;
+          })}
+          {reorderEnabled && manualOrder?.[threadMetadata[threadMenu.thread.id]?.pinned ? "pinned" : "recent"]?.length ? (
+            <button type="button" role="menuitem" onClick={() => {
+              void persistOrder({ section: threadMetadata[threadMenu.thread.id]?.pinned ? "pinned" : "recent", reset: true }, threadMenu.thread.id);
+              setThreadMenu(null);
+            }}><History size={15} />Вернуть порядок по дате</button>
+          ) : null}
           <button
             type="button"
             role="menuitem"

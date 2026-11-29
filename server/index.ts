@@ -25,6 +25,7 @@ import {
   getProfile,
   getPreferences,
   getThreadMetadata,
+  moveProfileThread,
   importProfileBundle,
   listProfiles,
   saveThreadMetadata,
@@ -278,10 +279,16 @@ export async function startServer(
 
   app.get("/api/thread-metadata", async (_request, response, next) => {
     try {
-      response.json({ threadMetadata: await getThreadMetadata() });
+      response.json(await getThreadMetadata());
     } catch (error) {
       next(error);
     }
+  });
+
+  app.patch("/api/profiles/:id/thread-order", async (request, response, next) => {
+    try {
+      response.json({ order: await moveProfileThread(request.params.id, request.body) });
+    } catch (error) { next(error); }
   });
 
   app.patch("/api/thread-metadata/:threadId", async (request, response, next) => {

@@ -660,6 +660,17 @@ html.theme-snap *::after {
   background: var(--surface-hover);
 }
 
+.command-studio .thread-main[draggable="true"] { cursor: grab; }
+.command-studio .thread-row[data-dragging] { opacity: 0.65; }
+.command-studio .thread-row[data-drop-side] { position: relative; }
+.command-studio .thread-row[data-drop-side]::after {
+  content: ""; position: absolute; inset-inline: 3px; height: 2px;
+  background: var(--ai-accent); border-radius: 2px; pointer-events: none;
+}
+.command-studio .thread-row[data-drop-side="before"]::after { top: 0; }
+.command-studio .thread-row[data-drop-side="after"]::after { bottom: 0; }
+.command-studio .thread-context-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+
 .command-studio .thread-row.active {
   border-color: transparent;
   background: var(--surface-2);

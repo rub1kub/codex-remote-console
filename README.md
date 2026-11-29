@@ -145,6 +145,8 @@ Each Electron window has its own WebSocket and Codex bridge. The local HTTP back
 
 ## Projects
 
+Drag a chat up or down in the sidebar, or press Alt+Up/Down on a focused chat. The order is saved per project, with pinned chats kept at the top. Use the chat's context menu to restore date order.
+
 A minimal project includes:
 
 - server: `devbox` or `ubuntu@1.2.3.4`
