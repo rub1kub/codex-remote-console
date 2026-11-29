@@ -102,6 +102,7 @@ import type {
   ThreadItem,
   UserInput
 } from "./types";
+import { endpointKey } from "../server/sshEndpoint";
 import {
   completionDecisionForActiveTask,
   isTurnEventForActiveTask,
@@ -1216,10 +1217,20 @@ export default function App() {
   const [isProfileOpen, setProfileOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<CodexProfile | null>(null);
   const [draft, setDraft] = useState<ProfileDraft>(emptyDraft);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const profileSaveInFlight = useRef(false);
   const [directoryListing, setDirectoryListing] = useState<DirectoryListing | null>(null);
   const [directoryError, setDirectoryError] = useState("");
   const [isDirectoryLoading, setDirectoryLoading] = useState(false);
-  const [sessionPasswords, setSessionPasswords] = useState<Record<string, string>>({});
+  const [temporarySecrets, setTemporarySecrets] = useState<Record<string, { endpoint: string; value: string }>>({});
+  const sessionPasswords = useMemo(() => {
+    const result: Record<string, string> = {};
+    for (const profile of profiles) {
+      const entry = temporarySecrets[profile.id];
+      if (entry && entry.endpoint === endpointKey(profile)) result[profile.id] = entry.value;
+    }
+    return result;
+  }, [temporarySecrets, profiles]);
   const [threadMetadata, setThreadMetadata] = useState<Record<string, ThreadMetadata>>({});
   const [preferences, setPreferences] = useState<AppPreferences>(defaultPreferences);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
@@ -1353,6 +1364,7 @@ export default function App() {
   const liveCallbacks = useRef({ handleServerMessage, connectProject });
   const preferencesRef = useRef(preferences);
   const sessionPasswordsRef = useRef(sessionPasswords);
+  const temporarySecretsRef = useRef(temporarySecrets);
   const searchRef = useRef(search);
   const didRestoreThreadRef = useRef(false);
   const settingsVisibleRef = useRef(false);
@@ -1548,6 +1560,8 @@ export default function App() {
   const hasStoredSecret = Boolean(
     selectedProfileId && secretStatus?.storedProfileIds.includes(selectedProfileId)
   );
+  const editingSameEndpoint = editingProfile?.mode === "ssh" && endpointKey(editingProfile) === endpointKey(draft);
+  const draftHasStoredSecret = editingSameEndpoint && secretStatus?.storedProfileIds.includes(editingProfile.id);
   const appUpdateLabel = appUpdate.loading
     ? "проверяю"
     : appUpdate.result?.updateAvailable
@@ -1658,7 +1672,8 @@ export default function App() {
 
   useEffect(() => {
     sessionPasswordsRef.current = sessionPasswords;
-  }, [sessionPasswords]);
+    temporarySecretsRef.current = temporarySecrets;
+  }, [sessionPasswords, temporarySecrets]);
 
   useEffect(() => {
     searchRef.current = search;
@@ -2111,7 +2126,11 @@ export default function App() {
   }
 
   function updateDraft(patch: Partial<ProfileDraft>, resetBrowser = false) {
-    setDraft((current) => ({ ...current, ...patch }));
+    setDraft(current => {
+      const next = { ...current, ...patch };
+      if (endpointKey(current) !== endpointKey(next)) delete next.password;
+      return next;
+    });
     if (resetBrowser) {
       resetDirectoryBrowser();
     }
@@ -2140,7 +2159,8 @@ export default function App() {
           identityFile: draft.identityFile,
           projectPath: draft.projectPath,
           path: targetPath,
-          password: draft.password
+          profileId: editingSameEndpoint ? editingProfile.id : undefined,
+          password: draft.mode === "ssh" ? draft.password || (editingSameEndpoint ? sessionPasswords[editingProfile.id] : undefined) : undefined
         })
       });
       const data = (await response.json()) as {
@@ -2183,6 +2203,9 @@ export default function App() {
 
   function send(payload: { type: string; [key: string]: unknown }) {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
+      if (payload.password && typeof payload.profileId === "string") {
+        payload = { ...payload, passwordEndpoint: temporarySecretsRef.current[payload.profileId]?.endpoint };
+      }
       if (["readThread", "newThread", "forkThread", "resumeThread"].includes(payload.type)) {
         payload = { ...payload, viewId: ++viewId.current };
       } else if (payload.type === "listThreads") {
@@ -2231,6 +2254,7 @@ export default function App() {
     return {
       profileId,
       password: profileId ? sessionPasswordsRef.current[profileId] || undefined : undefined,
+      passwordEndpoint: temporarySecretsRef.current[profileId]?.endpoint,
       ...extra
     };
   }
@@ -2248,24 +2272,45 @@ export default function App() {
     }
   }
 
+  function keepTemporaryPassword(profile: CodexProfile, value?: string) {
+    setTemporarySecrets(current => {
+      if (!value && !current[profile.id]) return current;
+      const next = { ...current };
+      if (value) next[profile.id] = { endpoint: endpointKey(profile), value };
+      else delete next[profile.id];
+      return next;
+    });
+  }
+
+  async function storeEnteredPassword(profile: CodexProfile, password: string) {
+    const response = await fetch(`/api/secrets/${encodeURIComponent(profile.id)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "If-Match": JSON.stringify(profile.updatedAt) },
+      body: JSON.stringify({ password })
+    });
+    if (response.status === 404 || response.status === 412) return false;
+    if (!response.ok) throw new Error("Не удалось записать пароль в защищённое хранилище.");
+    const data = await response.json() as { secrets: SecretStoreStatus };
+    if (!data.secrets?.storedProfileIds.includes(profile.id)) throw new Error("Запись пароля не подтверждена.");
+    setSecretStatus(data.secrets);
+    keepTemporaryPassword(profile);
+    return true;
+  }
+
   async function saveCurrentSecret() {
     const profileId = selectedProfileIdRef.current;
     const password = profileId ? sessionPasswordsRef.current[profileId] : "";
-    if (!profileId || !password) {
+    const profile = profiles.find(item => item.id === profileId);
+    if (profile?.mode !== "ssh" || !password) {
       setError("Введите пароль подключения, чтобы сохранить его безопасно.");
       return;
     }
     try {
-      const response = await fetch(`/api/secrets/${encodeURIComponent(profileId)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password })
-      });
-      const data = (await response.json()) as { secrets?: SecretStoreStatus; error?: string };
-      if (!response.ok || !data.secrets) {
-        throw new Error(data.error || "Не удалось сохранить пароль.");
+      if (!await storeEnteredPassword(profile, password)) {
+        keepTemporaryPassword(profile);
+        await loadProfiles();
+        throw new Error("Проект изменился в другом окне. Введите пароль для актуального подключения.");
       }
-      setSecretStatus(data.secrets);
       addLog("Пароль сохранен в безопасном хранилище");
     } catch (secretError) {
       setError(secretError instanceof Error ? secretError.message : "Не удалось сохранить пароль.");
@@ -2284,6 +2329,8 @@ export default function App() {
         throw new Error(data.error || "Не удалось удалить пароль.");
       }
       setSecretStatus(data.secrets);
+      const profile = profiles.find(item => item.id === profileId);
+      if (profile) keepTemporaryPassword(profile);
       addLog("Сохраненный пароль удален");
     } catch (secretError) {
       setError(secretError instanceof Error ? secretError.message : "Не удалось удалить пароль.");
@@ -4258,8 +4305,7 @@ export default function App() {
           updateCommand: profile.updateCommand,
           quickCommands: profile.quickCommands ?? [],
           approvalPolicy: profile.approvalPolicy,
-          sandboxMode: profile.sandboxMode,
-          password: sessionPasswords[profile.id] ?? ""
+          sandboxMode: profile.sandboxMode
         }
       : template
         ? {
@@ -4274,8 +4320,7 @@ export default function App() {
             updateCommand: template.updateCommand,
             quickCommands: template.quickCommands ?? [],
             approvalPolicy: template.approvalPolicy,
-            sandboxMode: template.sandboxMode,
-            password: sessionPasswords[template.id] ?? ""
+            sandboxMode: template.sandboxMode
           }
         : emptyDraft;
     setDraft(nextDraft);
@@ -4283,35 +4328,58 @@ export default function App() {
     setProfileOpen(true);
   }
 
+  function closeProfileEditor() {
+    setProfileOpen(false);
+    setEditingProfile(null);
+    setDraft(emptyDraft);
+  }
+
   async function saveDraft(event: FormEvent) {
     event.preventDefault();
+    if (profileSaveInFlight.current) return;
+    profileSaveInFlight.current = true;
+    setSavingProfile(true);
     const { password, ...rawProfilePayload } = draft;
     const profilePayload = {
       ...rawProfilePayload,
       name: rawProfilePayload.name.trim() || basenameOf(rawProfilePayload.projectPath.trim())
     };
     const url = editingProfile ? `/api/profiles/${editingProfile.id}` : "/api/profiles";
-    const response = await fetch(url, {
-      method: editingProfile ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(profilePayload)
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      setError(data.error || "Не удалось сохранить профиль.");
-      return;
+    try {
+      const response = await fetch(url, {
+        method: editingProfile ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(profilePayload)
+      });
+      const data = await response.json() as { profile?: CodexProfile; error?: string };
+      if (!response.ok || !data.profile) throw new Error(data.error || "Не удалось сохранить профиль.");
+      const profile = data.profile;
+      setError("");
+      if (profile.mode === "ssh" && password) {
+        try {
+          if (!await storeEnteredPassword(profile, password)) {
+            keepTemporaryPassword(profile);
+            setError("Проект изменился в другом окне. Пароль не сохранён. Проверьте подключение в карточке проекта.");
+          }
+        } catch {
+          keepTemporaryPassword(profile, password);
+          setError("Проект сохранён, но записать новый пароль в защищённое хранилище не удалось. В этом окне он доступен до закрытия.");
+        }
+      } else if (editingProfile && endpointKey(editingProfile) !== endpointKey(profile)) {
+        keepTemporaryPassword(profile);
+        await loadSecretStatus();
+      }
+      setSelectedProfileId(profile.id);
+      closeProfileEditor();
+      writeRecentProjectPath(profile.projectPath);
+      setRecentProjectPaths(readRecentProjectPaths());
+      await loadProfiles();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Не удалось сохранить профиль.");
+    } finally {
+      profileSaveInFlight.current = false;
+      setSavingProfile(false);
     }
-    await loadProfiles();
-    setSelectedProfileId(data.profile.id);
-    writeRecentProjectPath(data.profile.projectPath);
-    setRecentProjectPaths(readRecentProjectPaths());
-    if (password) {
-      setSessionPasswords((current) => ({
-        ...current,
-        [data.profile.id]: password
-      }));
-    }
-    setProfileOpen(false);
   }
 
   async function removeProfile(profile: CodexProfile) {
@@ -4417,7 +4485,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.1";
+  const appVersion = "1.11.2";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -5807,7 +5875,7 @@ export default function App() {
           <form className="profile-modal" onSubmit={saveDraft}>
             <div className="modal-head">
               <h2>{editingProfile ? "Проект" : "Новый проект"}</h2>
-              <button type="button" className="icon-button" onClick={() => setProfileOpen(false)}>
+              <button type="button" className="icon-button" disabled={savingProfile} onClick={closeProfileEditor} aria-label="Закрыть форму проекта">
                 <X size={16} />
               </button>
             </div>
@@ -5856,11 +5924,15 @@ export default function App() {
                       type="password"
                       value={draft.password ?? ""}
                       onChange={(event) => updateDraft({ password: event.target.value }, true)}
-                      placeholder="не сохраняется"
+                      placeholder={draftHasStoredSecret ? "Сохранён · введите новый для замены" : "Пароль SSH"}
                       autoComplete="current-password"
                     />
                   </div>
-                  <small>Используется только для текущего подключения.</small>
+                  <small>{secretStatus?.available === false
+                    ? "Защищённое хранилище недоступно. Пароль будет действовать только в этом окне."
+                    : draftHasStoredSecret
+                      ? "Пароль уже сохранён. Оставьте поле пустым, чтобы не менять его."
+                      : "При сохранении проекта пароль будет зашифрован на этом устройстве."}</small>
                 </label>
                 <details className="advanced-details">
                   <summary>Параметры SSH</summary>
@@ -6091,16 +6163,17 @@ export default function App() {
                 <button
                   type="button"
                   className="danger-button"
+                  disabled={savingProfile}
                   onClick={() => {
                     setDeletingProfile(editingProfile);
-                    setProfileOpen(false);
+                    closeProfileEditor();
                   }}
                 >
                   <Trash2 size={15} />
                   Удалить
                 </button>
               )}
-              <button type="submit" className="primary-button">Сохранить</button>
+              <button type="submit" className="primary-button" disabled={savingProfile}>{savingProfile ? "Сохраняю…" : "Сохранить"}</button>
             </div>
           </form>
         </div>
@@ -7178,6 +7251,7 @@ export default function App() {
           open
           profileId={selectedProfile.id}
           password={sessionPasswords[selectedProfile.id] || undefined}
+          passwordEndpoint={temporarySecrets[selectedProfile.id]?.endpoint}
           projectName={projectTitleOf(selectedProfile)}
           onClose={() => setProjectWorkbenchOpen(false)}
         />
@@ -7395,15 +7469,15 @@ export default function App() {
                     <RefreshCw size={14} />
                     Статус
                   </button>
-                  <button
+                  {sessionPasswords[selectedProfileId] && <button
                     type="button"
                     className="secondary-button"
                     onClick={() => void saveCurrentSecret()}
-                    disabled={!secretStatus?.available || !sessionPasswords[selectedProfileId]}
+                    disabled={!secretStatus?.available}
                   >
                     <KeyRound size={14} />
-                    Сохранить
-                  </button>
+                    Повторить сохранение
+                  </button>}
                   <button
                     type="button"
                     className="danger-button"

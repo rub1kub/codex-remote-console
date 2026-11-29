@@ -33,6 +33,7 @@ export type ProjectWorkbenchProps = {
   open: boolean;
   profileId: string;
   password?: string;
+  passwordEndpoint?: string;
   projectName: string;
   onClose: () => void;
 };
@@ -312,6 +313,7 @@ export function ProjectWorkbench({
   open,
   profileId,
   password,
+  passwordEndpoint,
   projectName,
   onClose
 }: ProjectWorkbenchProps) {
@@ -352,9 +354,10 @@ export function ProjectWorkbench({
     (extra: Record<string, unknown> = {}) => ({
       profileId,
       password: password ?? "",
+      passwordEndpoint,
       ...extra
     }),
-    [password, profileId]
+    [password, passwordEndpoint, profileId]
   );
 
   const setTabFeedback = useCallback((tab: WorkbenchTab, next: Feedback | null) => {

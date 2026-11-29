@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.2 - 2026-11-29
+
+- Saving an SSH project now remembers a newly entered password in the device's secure store. An empty password keeps the existing credential for the same SSH destination. If secure storage is unavailable, the app explains that the new password is only available in the current window.
+
 ## 1.11.1 - 2026-11-29
 
 - Fixed the unreadable hover on the offline Connect button and its shared actions. Dialog and window controls use matching theme colors; keyboard focus reveals chat actions without shifting the row.

@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { forgetProfileSecret } from "./secrets";
+import { endpointKey } from "./sshEndpoint";
 
 import type {
   AppPreferences,
@@ -262,13 +264,14 @@ export async function getProfile(id: string) {
 }
 
 export async function saveProfile(input: ProfileInput, id?: string) {
-  return mutateStore((store) => {
+  return mutateStore(async (store) => {
     const index = id
       ? store.profiles.findIndex((profile) => profile.id === id)
       : -1;
     const profile = normalizeProfile(input, index >= 0 ? store.profiles[index] : undefined);
 
     if (index >= 0) {
+      if (endpointKey(store.profiles[index]) !== endpointKey(profile)) await forgetProfileSecret(profile.id);
       store.profiles[index] = profile;
     } else {
       store.profiles.unshift(profile);
@@ -278,8 +281,9 @@ export async function saveProfile(input: ProfileInput, id?: string) {
 }
 
 export async function deleteProfile(id: string) {
-  return mutateStore((store) => {
+  return mutateStore(async (store) => {
     const previousLength = store.profiles.length;
+    await forgetProfileSecret(id);
     store.profiles = store.profiles.filter((profile) => profile.id !== id);
     return store.profiles.length !== previousLength;
   });

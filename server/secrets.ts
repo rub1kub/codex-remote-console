@@ -1,13 +1,15 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import type { SecretStoreStatus } from "./types";
+import type { CodexProfile, SecretStoreStatus } from "./types";
+import { endpointKey } from "./sshEndpoint";
 
 type SecretRecord = {
   encrypted: string;
+  endpoint?: string;
   updatedAt: string;
 };
 
@@ -31,6 +33,7 @@ function getSafeStorage(): { available: boolean; reason?: string; api?: any } {
     const electron = electronRequire("electron") as {
       safeStorage?: {
         isEncryptionAvailable: () => boolean;
+        getSelectedStorageBackend?: () => string;
         encryptString: (plainText: string) => Buffer;
         decryptString: (encrypted: Buffer) => string;
       };
@@ -39,6 +42,9 @@ function getSafeStorage(): { available: boolean; reason?: string; api?: any } {
     if (!api) return { available: false, reason: "Electron safeStorage недоступен." };
     if (!api.isEncryptionAvailable()) {
       return { available: false, reason: "Шифрование safeStorage недоступно в этой системе." };
+    }
+    if (process.platform === "linux" && api.getSelectedStorageBackend?.() === "basic_text") {
+      return { available: false, reason: "Для сохранения пароля включите системную связку ключей." };
     }
     return { available: true, api };
   } catch {
@@ -67,9 +73,25 @@ async function readStore(): Promise<SecretStore> {
 
 async function writeStore(store: SecretStore) {
   await mkdir(dataDir, { recursive: true, mode: 0o700 });
-  await writeFile(secretStorePath, `${JSON.stringify(store, null, 2)}\n`, {
+  const temporaryPath = `${secretStorePath}.${randomUUID()}.tmp`;
+  await writeFile(temporaryPath, `${JSON.stringify(store, null, 2)}\n`, {
     mode: 0o600
   });
+  await rename(temporaryPath, secretStorePath);
+}
+
+let pendingWrite = Promise.resolve();
+function mutateSecrets(mutate: (store: SecretStore) => boolean) {
+  const result = pendingWrite.then(async () => {
+    const store = await readStore();
+    if (mutate(store)) await writeStore(store);
+  });
+  pendingWrite = result.catch(() => {});
+  return result;
+}
+
+function endpointDigest(profile: CodexProfile) {
+  return createHash("sha256").update(endpointKey(profile)).digest("hex");
 }
 
 export async function getSecretStatus(): Promise<SecretStoreStatus> {
@@ -82,32 +104,27 @@ export async function getSecretStatus(): Promise<SecretStoreStatus> {
   };
 }
 
-export async function saveProfileSecret(profileId: string, password: string) {
-  const cleanProfileId = profileId.trim();
-  const cleanPassword = password.trim();
-  if (!cleanProfileId) throw new Error("profileId is required.");
-  if (!cleanPassword) throw new Error("Password is empty.");
+export async function saveProfileSecret(profile: CodexProfile, password: string) {
+  if (profile.mode !== "ssh" || !password) throw new Error("Нужны SSH-профиль и непустой пароль.");
 
   const safeStorage = getSafeStorage();
   if (!safeStorage.available || !safeStorage.api) {
     throw new Error(safeStorage.reason || "Безопасное хранение недоступно.");
   }
 
-  const store = await readStore();
-  store.profiles[cleanProfileId] = {
-    encrypted: safeStorage.api.encryptString(cleanPassword).toString("base64"),
-    updatedAt: now()
-  };
-  await writeStore(store);
+  const encrypted = safeStorage.api.encryptString(password).toString("base64");
+  await mutateSecrets(store => {
+    store.profiles[profile.id] = { encrypted, endpoint: endpointDigest(profile), updatedAt: now() };
+    return true;
+  });
   return getSecretStatus();
 }
 
-export async function readProfileSecret(profileId: string) {
-  const cleanProfileId = profileId.trim();
-  if (!cleanProfileId) return undefined;
+export async function readProfileSecret(profile: CodexProfile) {
+  if (profile.mode !== "ssh") return undefined;
   const store = await readStore();
-  const record = store.profiles[cleanProfileId];
-  if (!record?.encrypted) return undefined;
+  const record = store.profiles[profile.id];
+  if (!record?.encrypted || (record.endpoint && record.endpoint !== endpointDigest(profile))) return undefined;
 
   const safeStorage = getSafeStorage();
   if (!safeStorage.available || !safeStorage.api) return undefined;
@@ -119,8 +136,14 @@ export async function readProfileSecret(profileId: string) {
 }
 
 export async function deleteProfileSecret(profileId: string) {
-  const store = await readStore();
-  delete store.profiles[profileId.trim()];
-  await writeStore(store);
+  await forgetProfileSecret(profileId);
   return getSecretStatus();
+}
+
+export function forgetProfileSecret(profileId: string) {
+  return mutateSecrets(store => {
+    if (!Object.hasOwn(store.profiles, profileId)) return false;
+    delete store.profiles[profileId];
+    return true;
+  });
 }

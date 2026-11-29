@@ -44,7 +44,7 @@ Minimal desktop app for working with Codex CLI sessions on remote servers withou
 - Checks whether Codex CLI is installed, shows the installed/latest version when available, and can install or update it from Settings.
 - Checks application releases from Settings and supports `stable` and `preview` update channels.
 - Exports and imports project profiles without passwords or local secret-store data.
-- Uses a temporary SSH password for the current connection by default, with optional Electron safeStorage saving per project.
+- Remembers a newly entered SSH password in the device's secure store when the project is saved.
 - Runs with the default project profile close to `codex --yolo`: `approvalPolicy=never`, `sandbox=danger-full-access`.
 - Ships as an Electron app for macOS, Windows, and Linux.
 
@@ -94,7 +94,7 @@ Artifacts are written to `release/`. Cross-building Windows or Linux artifacts f
 
 ## Server Requirements
 
-1. SSH from the local machine to the target server must work through `~/.ssh/config`, SSH agent, an identity file, or a one-time password entered in the app.
+1. SSH from the local machine to the target server must work through `~/.ssh/config`, SSH agent, an identity file, or a project password.
 2. The project folder must exist and be readable by the SSH user.
 3. Codex CLI must be available in the remote login shell as `codex` or through the custom command configured in the project.
 4. Codex must already be authenticated on that server.
@@ -105,7 +105,7 @@ The app starts the remote app-server roughly like this:
 ssh -T devbox "bash -lc 'cd ~/app && codex app-server --listen stdio://'"
 ```
 
-Passwords are not stored unless you explicitly save a project password in `Settings -> Server`.
+Enter the password and save the project to reuse it after restart. A blank password on an unchanged SSH connection keeps the saved one. Forget it in `Settings -> Server`. If secure storage is unavailable, the app warns that the new password will only be available in the current window.
 Saved passwords use Electron `safeStorage` and stay on the local machine. OpenAI tokens and ChatGPT cookies are not stored by Codex Remote.
 
 ## If Codex CLI Is Not Installed
@@ -150,7 +150,7 @@ A minimal project includes:
 - server: `devbox` or `ubuntu@1.2.3.4`
 - project folder: selected in the app, for example `/var/www/site.com`
 - Codex command: `codex`
-- SSH password: optional; only saved when explicitly requested in Settings
+- SSH password: optional; encrypted on this device when the project form is submitted
 - install/update command: optional per-server override
 
 The same server can contain several projects, for example `/var/www/zavozik.xyz` and `/var/www/hytalemonitoring.com`. They are grouped under the same server in the sidebar.

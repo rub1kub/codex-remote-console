@@ -5,6 +5,7 @@ import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 
 import { CodexBridge } from "./codexBridge";
+import { endpointKey } from "./sshEndpoint";
 import {
   AgentsRevisionConflictError,
   commitProjectChanges,
@@ -96,6 +97,14 @@ function isAllowedLocalRequest(hostHeader?: string, originHeader?: string) {
   }
 }
 
+function resolvePassword(profile: CodexProfile, value: unknown, enteredFor: unknown) {
+  if (profile.mode !== "ssh") return undefined;
+  if (value && enteredFor !== undefined && enteredFor !== endpointKey(profile)) {
+    throw new Error("SSH-подключение изменилось. Откройте профиль заново.");
+  }
+  return typeof value === "string" && value.length ? value : readProfileSecret(profile);
+}
+
 async function getProfileWithSecrets(body: Record<string, unknown> = {}) {
   const profileId = typeof body.profileId === "string" ? body.profileId : "";
   if (!profileId) throw new Error("profileId is required.");
@@ -106,10 +115,7 @@ async function getProfileWithSecrets(body: Record<string, unknown> = {}) {
   return {
     profile,
     secrets: {
-      password:
-        typeof body.password === "string" && body.password.trim()
-          ? body.password.trim()
-          : await readProfileSecret(profileId)
+      password: await resolvePassword(profile, body.password, body.passwordEndpoint)
     }
   };
 }
@@ -242,8 +248,13 @@ export async function startServer(
 
   app.post("/api/secrets/:profileId", async (request, response, next) => {
     try {
+      const profile = await getProfile(request.params.profileId);
+      if (!profile) { response.status(404).json({ error: "Проект не найден." }); return; }
+      if (request.headers["if-match"] && request.headers["if-match"] !== JSON.stringify(profile.updatedAt)) {
+        response.status(412).json({ error: "Проект уже изменён в другом окне." }); return;
+      }
       const password = typeof request.body?.password === "string" ? request.body.password : "";
-      response.json({ secrets: await saveProfileSecret(request.params.profileId, password) });
+      response.json({ secrets: await saveProfileSecret(profile, password) });
     } catch (error) {
       next(error);
     }
@@ -285,10 +296,13 @@ export async function startServer(
 
   app.post("/api/directories", async (request, response, next) => {
     try {
-      const { password, ...input } = request.body ?? {};
+      const { password, profileId, ...input } = request.body ?? {};
+      const saved = !password && input.mode === "ssh" && typeof profileId === "string" ? await getProfile(profileId) : undefined;
+      const sameDestination = saved?.mode === "ssh" && typeof input.sshTarget === "string" &&
+        endpointKey(saved) === endpointKey({ mode: "ssh", sshTarget: input.sshTarget, port: input.port });
       response.json({
         listing: await listDirectories(input, {
-          password: typeof password === "string" ? password : undefined
+          password: typeof password === "string" && password ? password : sameDestination ? await readProfileSecret(saved) : undefined
         })
       });
     } catch (error) {
@@ -577,6 +591,7 @@ export async function startServer(
           type: string;
           profileId?: string;
           password?: string;
+          passwordEndpoint?: string;
           threadId?: string;
           expectedTurnId?: string;
           text?: string;
@@ -605,7 +620,7 @@ export async function startServer(
           if (!profile) throw new Error("Profile not found.");
 
           const secrets = {
-            password: message.password?.trim() || await readProfileSecret(message.profileId)
+            password: await resolvePassword(profile, message.password, message.passwordEndpoint)
           };
           const preferences = await getPreferences();
           if (epoch !== connectionEpoch) return;
@@ -671,7 +686,7 @@ export async function startServer(
             profileId: profile.id,
             result: await checkCodexCli(
               profile,
-              { password: message.password?.trim() || await readProfileSecret(message.profileId) },
+              { password: await resolvePassword(profile, message.password, message.passwordEndpoint) },
               await getPreferences()
             )
           });
@@ -694,7 +709,7 @@ export async function startServer(
             profileId: profile.id,
             result: await updateCodexCli(
               profile,
-              { password: message.password?.trim() || await readProfileSecret(message.profileId) },
+              { password: await resolvePassword(profile, message.password, message.passwordEndpoint) },
               await getPreferences()
             )
           });
