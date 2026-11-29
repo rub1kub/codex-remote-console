@@ -361,7 +361,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       clientInfo: {
         name: "codex_remote_console",
         title: "Codex Remote Console",
-        version: "1.10.0"
+        version: "1.11.0"
       },
       capabilities: {
         experimentalApi: true
@@ -423,7 +423,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
     })) as ThreadReadResult;
 
     try {
-      const turns = await this.readThreadTurns(threadId);
+      const { turns, nextCursor } = await this.readThreadTurns(threadId);
       if (!hasDisplayableHistoryItems(turns)) {
         return this.request(
           "thread/read",
@@ -434,6 +434,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       if (!metadata.thread) return metadata;
       return {
         ...metadata,
+        nextCursor,
         thread: {
           ...metadata.thread,
           turns
@@ -453,12 +454,12 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
     }
   }
 
-  private async readThreadTurns(threadId: string) {
+  async readThreadTurns(threadId: string, cursor: string | null = null) {
     const page = (await this.request(
       "thread/turns/list",
       {
         threadId,
-        cursor: null,
+        cursor,
         limit: HISTORY_TURN_PAGE_SIZE,
         sortDirection: "desc",
         itemsView: "summary"
@@ -466,7 +467,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       HISTORY_PAGE_TIMEOUT_MS
     )) as ThreadTurnsPage;
 
-    return (page.data ?? []).map((turn) => {
+    const turns = (page.data ?? []).map((turn) => {
       if (!turn.id) throw new Error("Codex returned a history turn without an id.");
       return {
         ...turn,
@@ -474,6 +475,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
         itemsView: "summary"
       };
     }).reverse();
+    return { turns, nextCursor: typeof page.nextCursor === "string" && page.nextCursor && page.nextCursor !== cursor ? page.nextCursor : null };
   }
 
   async archiveThread(threadId: string) {
@@ -589,6 +591,13 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       threadId: this.activeThreadId,
       turnId: this.activeTurnId
     });
+  }
+
+  async steerTurn(threadId: string, expectedTurnId: string, text: string) {
+    if (threadId !== this.activeThreadId || expectedTurnId !== this.activeTurnId) {
+      throw new Error("Этот шаг уже завершён. Можно отправить текст следующим сообщением.");
+    }
+    return this.request("turn/steer", { threadId, expectedTurnId, input: buildTurnInput(text, []) });
   }
 
   async readAccountRateLimits() {

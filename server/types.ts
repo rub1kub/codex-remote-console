@@ -185,6 +185,9 @@ export type ThreadListOptions = {
   limit?: number;
 };
 
+// Renderer/backend correlation, separate from upstream JSON-RPC approval requestId.
+export type ViewCorrelation = { viewId?: number };
+
 export type ConnectionSecrets = {
   password?: string;
 };

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { Check, Copy } from "lucide-react";
 import type { ReactNode } from "react";
 import { common, createLowlight } from "lowlight";
 import type { ChatMessage } from "./types";
@@ -43,35 +44,49 @@ function highlightedCode(code: string, language: string, keyPrefix: string): Rea
   }
 }
 
-function CodeBlock({ code, language, muted, blockKey }: {
+function CopyText({ text, label, compact = false }: { text: string; label: string; compact?: boolean }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const timer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const title = state === "copied" ? "Скопировано" : state === "failed" ? "Не удалось скопировать" : label;
+  return <button type="button" className={compact ? "reply-copy" : "code-block-copy"} title={title} aria-label={title}
+    onClick={async () => {
+      try { await navigator.clipboard.writeText(text); setState("copied"); }
+      catch { setState("failed"); }
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setState("idle"), 1800);
+    }}>
+    {compact && (state === "copied" ? <Check size={14} /> : <Copy size={14} />)}
+    {(!compact || state !== "idle") && title}
+  </button>;
+}
+
+const CodeBlock = memo(function CodeBlock({ code, language, muted, blockKey }: {
   code: string;
   language: string;
   muted: boolean;
   blockKey: string;
 }) {
-  const [copied, setCopied] = useState(false);
+  const highlighted = useMemo(() => highlightedCode(code, language, blockKey), [code, language, blockKey]);
   return (
     <div className="code-block">
       <div className="code-block-bar">
         <span className="code-block-lang">{language || "код"}</span>
-        <button
-          type="button"
-          className="code-block-copy"
-          onClick={() => {
-            void navigator.clipboard?.writeText(code);
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1600);
-          }}
-        >
-          {copied ? "Скопировано" : "Копировать"}
-        </button>
+        <CopyText text={code} label="Копировать" />
       </div>
       <pre className={`message-code ${muted ? "muted" : ""}`}>
-        {highlightedCode(code, language, blockKey)}
+        {highlighted}
       </pre>
     </div>
   );
-}
+});
+
+export const MessageContent = memo(function MessageContent({ message }: { message: ChatMessage }) {
+  return <>
+    <div className="message-content">{renderTextBlocks(message)}</div>
+    {message.role === "assistant" && message.text && <CopyText text={message.text} label="Скопировать ответ" compact />}
+  </>;
+});
 
 // Deliberately not HTML: every branch returns React elements so nothing from
 // Codex's output can be interpreted as markup. Keep it that way — this is a

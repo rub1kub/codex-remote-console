@@ -2,6 +2,7 @@ import {
   Activity,
   Archive,
   ArrowLeft,
+  ArrowDown,
   ArrowUp,
   Brain,
   ChevronDown,
@@ -44,13 +45,14 @@ import {
   X,
   Zap
 } from "lucide-react";
-import { CSSProperties, FormEvent, KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, FormEvent, KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { TaskCenter } from "./TaskCenter";
 import { ProjectWorkbench } from "./ProjectWorkbench";
 import { dedupeThreadItems } from "./messageHistory";
-import { renderTextBlocks } from "./messageMarkdown";
+import { MessageContent } from "./messageMarkdown";
+import { useDialogFocus } from "./useDialogFocus";
 import {
   fallbackCodexModels,
   modelForSelection,
@@ -477,13 +479,14 @@ function threadDateGroup(updatedAt: number) {
   return "Ранее";
 }
 
-const formatDate = (seconds: number) =>
-  new Intl.DateTimeFormat("ru", {
+const dateFormatter = new Intl.DateTimeFormat("ru", {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
     minute: "2-digit"
-  }).format(new Date(seconds * 1000));
+  });
+const formatDate = (seconds: number) => dateFormatter.format(seconds * 1000);
+const logFormatter = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 function formatDuration(ms: number) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -1189,7 +1192,7 @@ function friendlyErrorMessage(value: string) {
 }
 
 export default function App() {
-  const initialUiStateRef = useRef(readStoredUiState());
+  const [initialUiState] = useState(readStoredUiState);
   const requestedProfileIdRef = useRef(new URLSearchParams(window.location.search).get("profile") || "");
   const [profiles, setProfiles] = useState<CodexProfile[]>([]);
   const [selectedProfileId, setSelectedProfileId] = useState("");
@@ -1200,7 +1203,7 @@ export default function App() {
   const [activeThread, setActiveThread] = useState<CodexThread | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [search, setSearch] = useState(initialUiStateRef.current.search || "");
+  const [search, setSearch] = useState(initialUiState.search || "");
   const [isProfileOpen, setProfileOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<CodexProfile | null>(null);
   const [draft, setDraft] = useState<ProfileDraft>(emptyDraft);
@@ -1210,6 +1213,7 @@ export default function App() {
   const [sessionPasswords, setSessionPasswords] = useState<Record<string, string>>({});
   const [threadMetadata, setThreadMetadata] = useState<Record<string, ThreadMetadata>>({});
   const [preferences, setPreferences] = useState<AppPreferences>(defaultPreferences);
+  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
   const [isSettingsOpen, setSettingsOpen] = useState(false);
   const [cliStatus, setCliStatus] = useState<CodexCliStatus | null>(null);
   const [accountRateLimits, setAccountRateLimits] = useState<AccountRateLimits | null>(null);
@@ -1224,6 +1228,13 @@ export default function App() {
   const [taskActivity, setTaskActivity] = useState("Готовлю задачу");
   const [taskTokens, setTaskTokens] = useState<TaskTokenStats | null>(null);
   const [loadingThreadId, setLoadingThreadId] = useState("");
+  const [historyFailed, setHistoryFailed] = useState(false);
+  const [olderCursor, setOlderCursor] = useState<string | null>(null);
+  const [olderPending, setOlderPending] = useState(false);
+  const [followingOutput, setFollowingOutput] = useState(true);
+  const [turnPlan, setTurnPlan] = useState<Array<{ step: string; status: string }>>([]);
+  const [steering, setSteering] = useState(false);
+  const pendingSteer = useRef<{ text: string; threadId: string; turnId: string } | null>(null);
   const [openStepGroups, setOpenStepGroups] = useState<Record<string, boolean>>({});
   const [threadMenu, setThreadMenu] = useState<{
     thread: CodexThread;
@@ -1324,7 +1335,14 @@ export default function App() {
   const [workspaceState, setWorkspaceState] = useState<WorkspaceState>(loadWorkspaceState);
 
   const wsRef = useRef<WebSocket | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const followingRef = useRef(true);
+  const prependAnchor = useRef<{ height: number; top: number } | null>(null);
+  const viewId = useRef(0);
+  const listId = useRef(0);
+  const wantedProfile = useRef("");
+  const restoreOnSocketOpen = useRef(false);
+  const liveCallbacks = useRef({ handleServerMessage, connectProject });
   const preferencesRef = useRef(preferences);
   const sessionPasswordsRef = useRef(sessionPasswords);
   const searchRef = useRef(search);
@@ -1352,6 +1370,10 @@ export default function App() {
   const didCheckAppUpdateRef = useRef(false);
   const workspaceStateRef = useRef(workspaceState);
   const commandDialogRef = useRef<HTMLDivElement | null>(null);
+  const settingsDialogRef = useRef<HTMLElement | null>(null);
+  useDialogFocus(settingsDialogRef, isSettingsOpen);
+  useDialogFocus(commandDialogRef, isCommandOpen);
+  useLayoutEffect(() => { liveCallbacks.current = { handleServerMessage, connectProject }; });
   const settingsBodyRef = useRef<HTMLDivElement | null>(null);
   const themeSnapTimerRef = useRef<number | null>(null);
   const activeWorkspaceTaskIdRef = useRef("");
@@ -1552,10 +1574,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (didCheckAppUpdateRef.current || !preferences.autoCheckAppUpdates) return;
+    if (!preferencesLoaded || didCheckAppUpdateRef.current || !preferences.autoCheckAppUpdates) return;
     didCheckAppUpdateRef.current = true;
     void checkAppUpdate();
-  }, [preferences.autoCheckAppUpdates]);
+  }, [preferencesLoaded, preferences.autoCheckAppUpdates]);
 
   useEffect(() => {
     window.codexRemote?.setTheme?.(preferences.theme).catch(() => undefined);
@@ -1664,7 +1686,7 @@ export default function App() {
   }, [activeThread?.id]);
 
   useEffect(() => {
-    if (!activeWorkspaceChatKey) return;
+    if (!activeWorkspaceChatKey || connection !== "connected") return;
     setWorkspaceState((current) => {
       if (current.drafts[activeWorkspaceChatKey]?.text === input) return current;
       return {
@@ -1675,7 +1697,7 @@ export default function App() {
         }
       };
     });
-  }, [activeWorkspaceChatKey, input]);
+  }, [activeWorkspaceChatKey, input, connection]);
 
   useEffect(() => {
     if (!activeThread || !selectedProfile) return;
@@ -1823,23 +1845,40 @@ export default function App() {
 
   useEffect(() => {
     const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-    const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
-    wsRef.current = socket;
-
-    socket.onmessage = (event) => {
-      const message = JSON.parse(event.data) as ServerMessage;
-      handleServerMessage(message);
-    };
-
-    socket.onopen = () => setSocketReady(true);
-
-    socket.onclose = () => {
-      setSocketReady(false);
-      setConnection("idle");
-      setCodexStatus("connection closed");
-    };
-
-    return () => socket.close();
+    let disposed = false;
+    let retry: number | undefined;
+    let attempts = 0;
+    function openSocket() {
+      const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
+      wsRef.current = socket;
+      socket.onmessage = (event) => {
+        if (!disposed && wsRef.current === socket) liveCallbacks.current.handleServerMessage(JSON.parse(event.data) as ServerMessage);
+      };
+      socket.onopen = () => {
+        if (disposed) return;
+        attempts = 0;
+        setSocketReady(true);
+        if (restoreOnSocketOpen.current && !manualDisconnectRef.current && wantedProfile.current) {
+          restoreOnSocketOpen.current = false;
+          liveCallbacks.current.connectProject(wantedProfile.current);
+        }
+      };
+      socket.onclose = () => {
+        if (disposed) return;
+        restoreOnSocketOpen.current = Boolean(wantedProfile.current) && !manualDisconnectRef.current;
+        connectionRef.current = "idle";
+        setSocketReady(false);
+        setConnection("idle");
+        setCodexStatus("connection closed");
+        setBusy(false);
+        setApprovalRequests([]);
+        resetHistoryView();
+        window.clearTimeout(reconnectTimerRef.current ?? undefined);
+        retry = window.setTimeout(openSocket, Math.min(500 * 2 ** Math.min(attempts++, 4), 8000));
+      };
+    }
+    openSocket();
+    return () => { disposed = true; window.clearTimeout(retry); wsRef.current?.close(); };
   }, []);
 
   useEffect(() => {
@@ -1856,9 +1895,17 @@ export default function App() {
     connectProject(requestedProfileId);
   }, [isSocketReady, profiles]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, messages.map((message) => message.text.length).join(":")]);
+  useLayoutEffect(() => {
+    const el = transcriptRef.current;
+    if (!el) return;
+    const anchor = prependAnchor.current;
+    if (anchor) {
+      el.scrollTop = anchor.top + el.scrollHeight - anchor.height;
+      prependAnchor.current = null;
+    } else if (followingRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages]);
 
   useEffect(() => {
     if (
@@ -1892,7 +1939,7 @@ export default function App() {
       if (requestedProfileId && data.profiles.some((profile) => profile.id === requestedProfileId)) {
         return requestedProfileId;
       }
-      const storedProfileId = initialUiStateRef.current.selectedProfileId;
+      const storedProfileId = initialUiState.selectedProfileId;
       if (storedProfileId && data.profiles.some((profile) => profile.id === storedProfileId)) {
         return storedProfileId;
       }
@@ -1940,6 +1987,7 @@ export default function App() {
     const data = (await response.json()) as { preferences: AppPreferences };
     snapThemeChanges();
     setPreferences({ ...defaultPreferences, ...data.preferences });
+    setPreferencesLoaded(true);
   }
 
   async function loadThreadMetadata() {
@@ -2120,8 +2168,27 @@ export default function App() {
     }
   }
 
-  function send(payload: unknown) {
+  function resetHistoryView() {
+    pendingSteer.current = null;
+    setSteering(false);
+    ++viewId.current;
+    setHistoryFailed(false);
+    setOlderCursor(null);
+    setOlderPending(false);
+    setLoadingThreadId("");
+    prependAnchor.current = null;
+    followingRef.current = true;
+    setFollowingOutput(true);
+    setTurnPlan([]);
+  }
+
+  function send(payload: { type: string; [key: string]: unknown }) {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
+      if (["readThread", "newThread", "forkThread", "resumeThread"].includes(payload.type)) {
+        payload = { ...payload, viewId: ++viewId.current };
+      } else if (payload.type === "listThreads") {
+        payload = { archived: showArchivedThreads, ...payload, viewId: ++listId.current };
+      }
       wsRef.current.send(JSON.stringify(payload));
     } else {
       setError("WebSocket не подключен.");
@@ -2129,11 +2196,7 @@ export default function App() {
   }
 
   function addLog(line: string) {
-    const stamp = new Intl.DateTimeFormat("ru", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit"
-    }).format(new Date());
+    const stamp = logFormatter.format(Date.now());
     setLogs((current) => [`${stamp} · ${line}`.trim(), ...current].filter(Boolean).slice(0, 80));
   }
 
@@ -2637,11 +2700,12 @@ export default function App() {
   }
 
   async function addFiles(fileList: FileList | File[]) {
+    const initialView = viewId.current;
     const files = Array.from(fileList).slice(0, 6);
     if (files.length === 0) return;
     try {
       const next = await Promise.all(files.map((file) => buildAttachmentFromFile(file)));
-      setAttachments((current) => [...current, ...next].slice(0, 10));
+      if (initialView === viewId.current) setAttachments((current) => [...current, ...next].slice(0, 10));
       addLog(`Добавлено вложений: ${next.length}`);
     } catch (attachmentError) {
       setError(attachmentError instanceof Error ? attachmentError.message : "Не удалось добавить вложение.");
@@ -2678,6 +2742,7 @@ export default function App() {
   }
 
   function resetTaskCollectors() {
+    setTurnPlan([]);
     taskCommandsRef.current = [];
     taskFilesRef.current = [];
     setLastTaskSummary(null);
@@ -2783,8 +2848,9 @@ export default function App() {
       }
     ]);
     const dispatchTask = () => {
-      if (connectionRef.current !== "connected") {
-        setBusy(false);
+      if (connectionRef.current !== "connected" || wantedProfile.current !== profileId ||
+          activeWorkspaceTaskIdRef.current !== workspaceTaskId || activeThreadRef.current?.id !== threadId) {
+        if (activeWorkspaceTaskIdRef.current === workspaceTaskId) setBusy(false);
         updateWorkspaceTask(workspaceTaskId, {
           status: "interrupted",
           completedAt: Date.now(),
@@ -2904,7 +2970,7 @@ export default function App() {
       }
       if (
         message.status === "idle" &&
-        previousConnection === "connected" &&
+        (previousConnection === "connected" || (previousConnection === "connecting" && reconnectAttempt > 0)) &&
         !manualDisconnectRef.current
       ) {
         scheduleReconnect("Соединение потеряно");
@@ -3007,6 +3073,7 @@ export default function App() {
     }
 
     if (message.type === "threads") {
+      if (message.viewId !== undefined && message.viewId !== listId.current) return;
       const nextThreads = message.result.data || [];
       setThreads(nextThreads);
       setActiveThread((current) => {
@@ -3019,9 +3086,16 @@ export default function App() {
     }
 
     if (message.type === "thread") {
+      if (message.viewId !== undefined && message.viewId !== viewId.current) return;
+      setHistoryFailed(false);
+      setOlderPending(false);
+      setOlderCursor(message.result.nextCursor || null);
       setActiveThread(message.result.thread);
       setMessages(threadToMessages(message.result.thread));
-      setInput(workspaceDraft(selectedProfileIdRef.current, message.result.thread.id));
+      if (activeThreadRef.current && activeThreadRef.current.id !== message.result.thread.id) {
+        setInput(workspaceDraft(selectedProfileIdRef.current, message.result.thread.id));
+        setAttachments([]);
+      }
       setLoadingThreadId("");
       setOpenStepGroups({});
       if (!activeWorkspaceTaskIdRef.current) {
@@ -3040,6 +3114,21 @@ export default function App() {
         }
         return [message.result.thread, ...current];
       });
+      return;
+    }
+
+    if (message.type === "olderTurns") {
+      const current = activeThreadRef.current;
+      if (message.viewId !== viewId.current || current?.id !== message.threadId) return;
+      const earlier = threadToMessages({ ...current, turns: message.result.turns });
+      const el = transcriptRef.current;
+      if (el) prependAnchor.current = { height: el.scrollHeight, top: el.scrollTop };
+      setMessages((items) => {
+        const present = new Set(items.map((m) => m.id));
+        return [...earlier.filter((m) => !present.has(m.id)), ...items];
+      });
+      setOlderCursor(message.result.nextCursor);
+      setOlderPending(false);
       return;
     }
 
@@ -3069,13 +3158,40 @@ export default function App() {
       return;
     }
 
+    if (message.type === "steered") {
+      const sent = pendingSteer.current;
+      if (message.viewId !== viewId.current || !sent || sent.threadId !== message.threadId || sent.turnId !== message.turnId) return;
+      pendingSteer.current = null;
+      setSteering(false);
+      setInput(current => current === sent.text ? "" : current);
+      setTaskActivity("Уточнение передано агенту");
+      return;
+    }
+
     if (message.type === "error") {
+      if (message.viewId !== undefined) {
+        if (message.viewId !== (message.operation === "listThreads" ? listId.current : viewId.current)) return;
+        if (message.operation === "steerTurn") {
+          pendingSteer.current = null;
+          setSteering(false);
+          setError("Не удалось передать уточнение. Текст остался в поле ввода. " + friendlyErrorMessage(message.message));
+          return;
+        }
+        if (message.operation === "olderTurns") setOlderPending(false);
+        else if (message.operation !== "listThreads") {
+          setLoadingThreadId("");
+          setHistoryFailed(message.operation === "readThread");
+        }
+        setError(friendlyErrorMessage(message.message));
+        return;
+      }
       setError(friendlyErrorMessage(message.message));
       if (/Codex CLI не найден|Codex CLI повреждена|Missing optional dependency|Profile not found|auth/i.test(message.message)) {
-        setReconnectPaused(true);
+        stopReconnect();
       }
       addLog(`Ошибка: ${message.message}`);
       notifyUser("Ошибка Codex Remote", friendlyErrorMessage(message.message));
+      if (message.operation && !["sendMessage", "reviewStart", "compactThread"].includes(message.operation)) return;
       if (activeWorkspaceTaskIdRef.current) {
         updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
           status: "failed",
@@ -3205,7 +3321,8 @@ export default function App() {
 
   function handleNotification(method: string, params: any) {
     if (method === "thread/started" && params.thread) {
-      setActiveThread(params.thread);
+      // A new implicit turn needs its id. Explicit navigation selects the correlated reply.
+      if (!activeThreadRef.current && activeWorkspaceTaskIdRef.current) setActiveThread(params.thread);
       updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
         threadId: params.thread.id,
         path: selectedProfileRef.current?.projectPath
@@ -3235,12 +3352,14 @@ export default function App() {
       "item/started",
       "item/agentMessage/delta",
       "item/plan/delta",
+      "turn/plan/updated",
       "item/commandExecution/outputDelta",
       "thread/tokenUsage/updated",
       "item/completed"
     ]);
 
     if (taskScopedMethods.has(method)) {
+      if (activeThreadRef.current && params.threadId && params.threadId !== activeThreadRef.current.id) return;
       const hasActiveTask = isBusy || Boolean(
         activeTaskIdentityRef.current.threadId ||
         activeTaskIdentityRef.current.turnId
@@ -3257,6 +3376,13 @@ export default function App() {
         activeTaskIdentityRef.current,
         params
       );
+    }
+
+    if (method === "turn/plan/updated") {
+      if (Array.isArray(params.plan)) setTurnPlan(params.plan.filter((entry: any) =>
+        typeof entry?.step === "string" && ["pending", "inProgress", "completed"].includes(entry.status)
+      ));
+      return;
     }
 
     if (method === "thread/tokenUsage/updated") {
@@ -3415,6 +3541,19 @@ export default function App() {
       setProfileOpen(true);
       return;
     }
+    resetHistoryView();
+    ++listId.current;
+    if (wantedProfile.current && wantedProfile.current !== profileId && activeWorkspaceTaskIdRef.current) {
+      updateWorkspaceTask(activeWorkspaceTaskIdRef.current, { status: "interrupted", completedAt: Date.now(), summary: "Окно переключено на другой проект" });
+      activeWorkspaceTaskIdRef.current = "";
+    }
+    setApprovalRequests([]);
+    wantedProfile.current = profileId;
+    selectedProfileIdRef.current = profileId;
+    connectionRef.current = "connecting";
+    if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
+    clearQueuedContext();
+    setInput(workspaceDraft(profileId));
     manualDisconnectRef.current = false;
     setReconnectPaused(false);
     setSelectedProfileId(profileId);
@@ -3432,8 +3571,9 @@ export default function App() {
     addLog("Подключаюсь к проекту");
     send({
       type: "connect",
+      clientListsThreads: true,
       profileId,
-      password: sessionPasswords[profileId] || undefined
+      password: sessionPasswordsRef.current[profileId] || undefined
     });
   }
 
@@ -3592,6 +3732,13 @@ export default function App() {
   }
 
   function disconnect() {
+    setApprovalRequests([]);
+    wantedProfile.current = "";
+    restoreOnSocketOpen.current = false;
+    connectionRef.current = "idle";
+    resetHistoryView();
+    ++listId.current;
+    clearQueuedContext();
     manualDisconnectRef.current = true;
     stopReconnect();
     send({ type: "disconnect" });
@@ -3615,6 +3762,15 @@ export default function App() {
 
   function workspaceDraft(profileId: string, threadId = "new") {
     return workspaceStateRef.current.drafts[workspaceChatKey(profileId, threadId)]?.text || "";
+  }
+
+  function clearQueuedContext() {
+    for (const task of taskQueueRef.current) {
+      updateWorkspaceTask(task.workspaceTaskId, { status: "interrupted", completedAt: Date.now(), summary: "Контекст чата изменился" });
+    }
+    taskQueueRef.current = [];
+    setTaskQueue([]);
+    setAttachments([]);
   }
 
   function upsertWorkspaceTask(task: WorkspaceTaskRecord) {
@@ -3688,6 +3844,8 @@ export default function App() {
     if (nextTab) {
       activateWorkspaceTab(nextTab);
     } else if (wasActive) {
+      resetHistoryView();
+      clearQueuedContext();
       setActiveThread(null);
       setMessages([]);
       setInput(workspaceDraft(selectedProfileId));
@@ -3695,6 +3853,9 @@ export default function App() {
   }
 
   function selectThread(thread: CodexThread) {
+    resetHistoryView();
+    didRestoreThreadRef.current = true;
+    if (activeThreadRef.current?.id !== thread.id) clearQueuedContext();
     setActiveThread(thread);
     setMessages([]);
     setLoadingThreadId(thread.id);
@@ -3707,9 +3868,12 @@ export default function App() {
   }
 
   function newThread() {
+    resetHistoryView();
+    clearQueuedContext();
+    didRestoreThreadRef.current = true;
     setActiveThread(null);
     setMessages([]);
-    setLoadingThreadId("");
+    setLoadingThreadId("new");
     setOpenStepGroups({});
     setTaskCompletedAt(null);
     setLastTaskSummary(null);
@@ -3820,6 +3984,7 @@ export default function App() {
       [thread.id]: { ...current[thread.id], pinned: undefined, hidden: true }
     }));
     if (activeThread?.id === thread.id) {
+      resetHistoryView();
       setActiveThread(null);
       setMessages([]);
       setLoadingThreadId("");
@@ -3847,6 +4012,7 @@ export default function App() {
 
   async function hideActiveThreadLocally() {
     if (!activeThread) return;
+    resetHistoryView();
 
     const thread = activeThread;
     const previousThreads = threads;
@@ -3890,6 +4056,7 @@ export default function App() {
 
   function archiveActiveThread() {
     if (!activeThread) return;
+    resetHistoryView();
     send({ type: "archiveThread", threadId: activeThread.id });
     setThreads((current) => current.filter((thread) => thread.id !== activeThread.id));
     setActiveThread(null);
@@ -4067,7 +4234,7 @@ export default function App() {
     const text = input.trim();
     const outgoingAttachments = attachments;
     const inputItems = attachmentsToInput(text, outgoingAttachments);
-    if (inputItems.length === 0 || connection !== "connected") return;
+    if (inputItems.length === 0 || connection !== "connected" || loadingThreadId || steering) return;
 
     setInput("");
     setAttachments([]);
@@ -4210,7 +4377,7 @@ export default function App() {
         .filter((item) => `${item.command} ${item.label}`.toLowerCase().includes(slashQuery))
         .slice(0, 8)
     : [];
-  const canSend = connection === "connected" && (input.trim().length > 0 || attachments.length > 0);
+  const canSend = connection === "connected" && !loadingThreadId && !steering && (input.trim().length > 0 || attachments.length > 0);
   const sendButtonLabel = isBusy ? "В очередь" : "Отправить";
   const isCliWorking = cliPhase === "checking" || cliPhase === "updating";
   const isCodexMissing = Boolean(selectedCliStatus?.missing);
@@ -4257,7 +4424,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.10.0";
+  const appVersion = "1.11.0";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -4911,7 +5078,7 @@ export default function App() {
                 <span>Чаты</span>
                 <small>{visibleThreads.length}</small>
               </div>
-              <button className="new-dialog-button" onClick={newThread} disabled={connection !== "connected"}>
+              <button className="new-dialog-button" aria-label="Новый диалог" onClick={newThread} disabled={connection !== "connected"}>
                 <Plus size={14} />
                 <span>Новый диалог</span>
               </button>
@@ -4969,7 +5136,7 @@ export default function App() {
           </div>
           <div className="header-actions">
             <button className="header-settings" onClick={openCommand} title="Команды" aria-label="Команды">
-              <Command size={15} />
+              {platformClassName === "platform-mac" ? <Command size={15} /> : <span>Ctrl</span>}
               <span>K</span>
             </button>
             {(lastTaskSummary || isBusy) && (
@@ -5032,7 +5199,11 @@ export default function App() {
           </div>
         )}
 
-        <div className={loadingThreadId || messages.length === 0 ? "messages empty" : "messages"}>
+        <div ref={transcriptRef} className={loadingThreadId || messages.length === 0 ? "messages empty" : "messages"}
+          onScroll={({ currentTarget: el }) => {
+            const follow = el.scrollHeight - el.clientHeight - el.scrollTop < 56;
+            if (follow !== followingRef.current) { followingRef.current = follow; setFollowingOutput(follow); }
+          }}>
           {loadingThreadId ? (
             <div className="thread-loading-state">
               <Loader2 size={26} className="spin" />
@@ -5082,22 +5253,32 @@ export default function App() {
                 </button>
               </div>
             </div>
-          ) : messages.length === 0 ? (
+          ) : historyFailed && activeThread ? (
+            <div className="welcome"><History size={26} /><h2>Не удалось открыть переписку</h2>
+              <button className="secondary-button" onClick={() => { setError(""); selectThread(activeThread); }}>Повторить загрузку</button>
+            </div>
+          ) : messages.length === 0 && !olderCursor ? (
             <div className="welcome">
               <div className="welcome-mark" aria-hidden="true">
                 <MessageSquare size={26} />
               </div>
-              <h2>{activeThread ? "История этого чата пуста" : "Откройте чат или напишите Codex"}</h2>
+              <h2>{activeThread ? "История этого чата пуста" : !profiles.length ? "Подключите первый проект" : connection === "connected" ? "Что сделаем с Codex?" : "Выберите проект для общения"}</h2>
               <p>
                 {activeThread
                   ? "Чат открыт — можно начать новую задачу."
                   : connection === "connected"
                     ? "Выберите чат в списке или начните новый диалог."
-                    : "История появится после подключения."}
+                    : !profiles.length ? "Откройте локальную папку или подключитесь к серверу по SSH." : "После подключения здесь появятся чаты этого проекта."}
               </p>
+              {!profiles.length && <button className="primary-button" onClick={() => openProfile()}><Plus size={15} />Добавить проект</button>}
             </div>
           ) : (
             <>
+              {olderCursor && activeThread && <button className="history-earlier" disabled={olderPending || connection !== "connected"}
+                onClick={() => { setOlderPending(true); send({ type: "olderTurns", threadId: activeThread.id, cursor: olderCursor, viewId: viewId.current }); }}>
+                {olderPending ? <Loader2 size={14} className="spin" /> : <History size={14} />}
+                {olderPending ? "Загружаю историю…" : "Предыдущие сообщения"}
+              </button>}
               {turnDisplay.map((turn, turnIndex) => (
                 <section key={turn.id} className="turn-group">
                   {turn.user && (
@@ -5107,7 +5288,7 @@ export default function App() {
                         <div className="message-head">
                           <span className="message-author">{messageRoleLabel.user}</span>
                         </div>
-                        <div className="message-content">{renderTextBlocks(turn.user)}</div>
+                        <MessageContent message={turn.user} />
                       </div>
                     </article>
                   )}
@@ -5186,7 +5367,7 @@ export default function App() {
                             <span className="message-author">{messageRoleLabel[message.role]}</span>
                             {message.title && <span className="message-title">{message.title}</span>}
                           </div>
-                          <div className="message-content">{renderTextBlocks(message)}</div>
+                          <MessageContent message={message} />
                         </div>
                       </article>
                     );
@@ -5223,8 +5404,11 @@ export default function App() {
               ))}
             </>
           )}
-          {!loadingThreadId && messages.length > 0 && <div ref={endRef} />}
         </div>
+        {!followingOutput && messages.length > 0 && <button className="follow-output" onClick={() => {
+          followingRef.current = true; setFollowingOutput(true);
+          if (transcriptRef.current) transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
+        }}><ArrowDown size={14} />К последнему сообщению</button>}
 
         {showTaskStatus && (
           <div className={`task-status ${isBusy ? "working" : "done"}`} aria-live="polite">
@@ -5241,6 +5425,11 @@ export default function App() {
                 <span>{taskTokenLabel}</span>
               )}
             </div>
+            {turnPlan.length > 0 && <details className="agent-plan"><summary>План · {turnPlan.filter(step => step.status === "completed").length}/{turnPlan.length}</summary>
+              <ol aria-label="План агента">{turnPlan.map((entry, i) => <li key={i} data-status={entry.status}>
+                <span>{entry.status === "completed" ? "Готово" : entry.status === "inProgress" ? "В работе" : "В планах"}</span>{entry.step}
+              </li>)}</ol>
+            </details>}
           </div>
         )}
 
@@ -5288,12 +5477,8 @@ export default function App() {
                     key={item.command}
                     type="button"
                     onClick={() => {
-                      if (item.command !== "/mention") {
-                        handleSlashInput(item.command);
-                        setInput("");
-                      } else {
-                        setInput("@");
-                      }
+                      setInput("");
+                      handleSlashInput(item.command);
                     }}
                   >
                     <code>{item.command}</code>
@@ -5379,7 +5564,7 @@ export default function App() {
                 }
               }}
               onKeyDown={(event) => {
-                if (preferences.enterToSend && event.key === "Enter" && !event.shiftKey) {
+                if (preferences.enterToSend && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
                   event.preventDefault();
                   submit(event);
                 }
@@ -5521,6 +5706,15 @@ export default function App() {
 
               {isBusy ? (
                 <>
+                  {activeThread && activeTaskIdentityRef.current.turnId && input.trim() && !attachments.length && <button type="button"
+                    className="steer-button" disabled={!canSend} title="Передать уточнение в текущий шаг без остановки"
+                    onClick={() => {
+                      const turnId = activeTaskIdentityRef.current.turnId;
+                      if (!turnId || pendingSteer.current) return;
+                      pendingSteer.current = { text: input, threadId: activeThread.id, turnId };
+                      setSteering(true);
+                      send({ type: "steerTurn", viewId: viewId.current, threadId: activeThread.id, expectedTurnId: turnId, text: input });
+                    }}>{steering ? "Передаю…" : "Уточнить"}</button>}
                   <button className="send-button queue" disabled={!canSend} title={sendButtonLabel}>
                     <ArrowUp size={15} />
                   </button>
@@ -7012,7 +7206,7 @@ export default function App() {
             if (event.target === event.currentTarget) closeSettings();
           }}
         >
-          <aside className="settings-drawer" aria-label="Настройки">
+          <aside ref={settingsDialogRef} className="settings-drawer" role="dialog" aria-modal="true" aria-label="Настройки" tabIndex={-1}>
             <div className="modal-head">
               <div>
                 <h2>Настройки</h2>

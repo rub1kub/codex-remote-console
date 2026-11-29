@@ -6,6 +6,9 @@ Minimal desktop app for working with Codex CLI sessions on remote servers withou
 
 ## Features
 
+- Loads older conversation turns on demand and preserves your reading position while a reply streams.
+- Shows the agent’s live plan when available. Use **Уточнить** to steer the current turn or send normally to queue the next message. An unsupported server leaves your clarification in the composer.
+
 - Saves projects as `server + project folder`, so one server can host multiple workspaces.
 - Lets you browse server directories in the GUI and pick the project folder visually.
 - Browses project files, searches project paths, previews text files, copies paths/content, attaches selected files to a task, and opens per-file diff.

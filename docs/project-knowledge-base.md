@@ -1,8 +1,8 @@
 # Codex Remote: полная база знаний проекта
 
-Дата актуализации: 2026-08-04
+Дата актуализации: 2026-11-29
 
-Версия приложения на момент среза: `1.9.1`
+Версия приложения на момент среза: `1.11.0`
 
 Ветка: `main`. Документ описывает текущее source tree; точную ревизию и наличие
 локальных правок перед любыми Git-операциями нужно проверять через `git status`
@@ -85,7 +85,7 @@ flowchart LR
   но не управляет видимостью GitHub-репозитория.
 - Последний опубликованный стабильный релиз перед этим срезом — `v1.5.3`;
   состояние ветки и тегов всегда проверяется непосредственно через Git.
-- В tracked tree нет GitHub Actions и нет файла `LICENSE`.
+- Нативные проверки и упаковка описаны в `.github/workflows/desktop-release.yml`. Файла `LICENSE` нет.
 - Отсутствие LICENSE означает, что публичный просмотр кода сам по себе не задает
   явных прав на распространение и модификацию.
 
@@ -266,6 +266,8 @@ presentation layer.
 
 WebSocket `/ws` управляет одним `CodexBridge` на соединение.
 
+С 1.11.0 renderer передаёт `clientListsThreads: true` при подключении и сам запрашивает список с текущим поиском и фильтром архива. Старый клиент по-прежнему получает исходный список от backend. У запросов навигации и списка независимые счётчики `viewId`. Ответы и ошибки возвращают тот же идентификатор, и renderer принимает только актуальные. Это не JSON-RPC `requestId` подтверждения. Разрыв WebSocket вызывает повторное открытие с ограниченной задержкой. Проект переподключается только при сохранённом намерении подключения.
+
 ### Renderer -> backend
 
 | `type` | Обязательные поля | Действие |
@@ -278,6 +280,8 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `listThreads` | optional search/archived | `thread/list` |
 | `newThread` | — | `thread/start` |
 | `readThread` | `threadId` | `thread/read includeTurns` |
+| `olderTurns` | `threadId`, `cursor`, `viewId` | одна предыдущая страница в хронологическом порядке |
+| `steerTurn` | `threadId`, `expectedTurnId`, `text` | `turn/steer` только для того же текущего шага |
 | `resumeThread` | `threadId` | `thread/resume` |
 | `forkThread` | `threadId` | `thread/fork` |
 | `archiveThread` | `threadId` | `thread/archive` |
@@ -312,6 +316,8 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `codexStatus` | внутренний lifecycle bridge |
 | `threads` | страница thread list |
 | `thread` | thread start/read/resume/fork result |
+| `olderTurns` | предыдущие turns и nextCursor, дубликаты сообщений не добавляются |
+| `steered` | уточнение принято; ошибка оставляет текст и не завершает задачу |
 | `threadDeleted` | удаление/архивирование/восстановление в списке |
 | `turn` | synchronous result start/compact/review |
 | `notification` | любой app-server notification/request |
@@ -429,6 +435,8 @@ ssh -T [options] target "bash -lc '<preflight && cd project && codex app-server 
   `testUnmaterializedThreadOpensEmpty` в `scripts/test-codex-history.ts`). До
   этой правки такой thread не открывался и ошибка всплывала в UI как
   generic red banner.
+- Курсор первой страницы сохраняется для кнопки «Предыдущие сообщения». Догрузка сохраняет положение чтения. Полный legacy-ответ не требует пагинации. UI может вернуть пользователя к последнему сообщению по кнопке, потоковый вывод не сбрасывает ручную прокрутку.
+- В чате показывается `turn/plan/updated` для текущего шага. «Уточнить» отправляет текст через `turn/steer` без запуска нового turn. Ошибка совместимости не отправляет текст повторно. Проверка обновлений приложения ждёт загрузки сохранённых настроек.
 - Обычное чтение summary-истории не прикрепляет runtime turn state.
 - Поэтому перед отправкой в старый thread обязательно выполняется
   `thread/resume`.
@@ -1514,6 +1522,8 @@ npm run qa:release
 С `--require-clean` дополнительно требует clean worktree.
 
 ### Release commands
+
+Workflow **Desktop release** запускается вручную. На каждом из трёх хостов он собирает приложение и запускает Electron с временным профилем, затем упаковывает x64 и arm64. Итоговая проверка требует полный набор файлов и выпускает SHA-256. Workflow не публикует релиз самостоятельно. Локальные `npm run test:ui` и `npm run test:native` проверяют соответственно порядок ответов/черновики/прокрутку/уточнения и запуск настоящего окна/loopback/клавиатуру. Это не проверка живого SSH-сервера.
 
 ```bash
 npm run dist

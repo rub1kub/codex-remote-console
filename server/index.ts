@@ -55,7 +55,7 @@ import {
   saveProfileSecret
 } from "./secrets";
 import type { AppUpdateStatus } from "./types";
-import type { CodexProfile, ConnectionSecrets, ReviewTarget, UserInput } from "./types";
+import type { CodexProfile, ConnectionSecrets, ReviewTarget, UserInput, ViewCorrelation } from "./types";
 
 type StartServerOptions = {
   host?: string;
@@ -514,6 +514,7 @@ export async function startServer(
   });
 
   wss.on("connection", (ws) => {
+    let connectionEpoch = 0;
     let bridge: CodexBridge | undefined;
     let connectedProfile: CodexProfile | undefined;
     let connectedSecrets: ConnectionSecrets | undefined;
@@ -521,9 +522,11 @@ export async function startServer(
 
     const wireBridge = (nextBridge: CodexBridge) => {
       nextBridge.on("notification", (message) => {
+        if (bridge !== nextBridge) return;
         send(ws, { type: "notification", message });
       });
       nextBridge.on("stderr", (line) => {
+        if (bridge !== nextBridge) return;
         send(ws, { type: "log", line });
       });
       nextBridge.on("status", (status) => {
@@ -537,8 +540,9 @@ export async function startServer(
     };
 
     const closeBridge = () => {
-      bridge?.dispose();
+      const previous = bridge;
       bridge = undefined;
+      previous?.dispose();
       connectedProfile = undefined;
       connectedSecrets = undefined;
       terminalSessionIds.forEach((sessionId) => closeTerminalSession(sessionId));
@@ -547,8 +551,10 @@ export async function startServer(
 
     const publishModels = async (currentBridge: CodexBridge) => {
       try {
-        send(ws, { type: "models", result: await currentBridge.listModels() });
+        const result = await currentBridge.listModels();
+        if (bridge === currentBridge) send(ws, { type: "models", result });
       } catch (error) {
+        if (bridge !== currentBridge) return;
         send(ws, {
           type: "models",
           result: { data: [], nextCursor: null },
@@ -557,19 +563,27 @@ export async function startServer(
       }
     };
 
-    ws.on("close", closeBridge);
+    ws.on("close", () => { connectionEpoch++; closeBridge(); });
 
     ws.on("message", async (raw) => {
       let messageType = "";
+      let epoch = connectionEpoch;
+      let viewId: number | undefined;
+      const reply = (payload: Record<string, unknown>) => {
+        if (epoch === connectionEpoch) send(ws, { ...payload, viewId });
+      };
       try {
-        const message = JSON.parse(raw.toString("utf8")) as {
+        const message = JSON.parse(raw.toString("utf8")) as ViewCorrelation & {
           type: string;
           profileId?: string;
           password?: string;
           threadId?: string;
+          expectedTurnId?: string;
           text?: string;
           searchTerm?: string;
           archived?: boolean;
+          cursor?: string;
+          clientListsThreads?: boolean;
           input?: UserInput[];
           requestId?: number | string;
           result?: unknown;
@@ -581,24 +595,28 @@ export async function startServer(
           data?: string;
         };
         messageType = message.type;
+        if (typeof message.viewId === "number") viewId = message.viewId;
 
         if (message.type === "connect") {
+          epoch = ++connectionEpoch;
+          closeBridge();
           if (!message.profileId) throw new Error("profileId is required.");
           const profile = await getProfile(message.profileId);
           if (!profile) throw new Error("Profile not found.");
 
-          closeBridge();
           const secrets = {
             password: message.password?.trim() || await readProfileSecret(message.profileId)
           };
           const preferences = await getPreferences();
-          send(ws, { type: "connection", status: "connecting", profile });
+          if (epoch !== connectionEpoch) return;
+          reply({ type: "connection", status: "connecting", profile });
           const preflight = await preflightCodexCli(
             profile,
             secrets,
             preferences
           );
-          send(ws, {
+          if (epoch !== connectionEpoch) return;
+          reply({
             type: "codexCli",
             phase: "checked",
             profileId: profile.id,
@@ -607,26 +625,28 @@ export async function startServer(
           if (preflight.missing || preflight.broken) {
             throw new Error(preflight.message || "Codex CLI не найден.");
           }
-          bridge = new CodexBridge(profile, secrets);
-          wireBridge(bridge);
-          await bridge.start();
+          const current = new CodexBridge(profile, secrets);
+          bridge = current;
+          wireBridge(current);
+          await current.start();
+          if (epoch !== connectionEpoch || bridge !== current) return;
           connectedProfile = profile;
           connectedSecrets = secrets;
-          send(ws, { type: "connection", status: "connected", profile });
-          await publishModels(bridge);
-          send(ws, {
+          reply({ type: "connection", status: "connected", profile });
+          void publishModels(current);
+          if (!message.clientListsThreads) reply({
             type: "threads",
-            result: await bridge.listThreads({
+            result: await current.listThreads({
               limit: preferences.historyLimit
             })
           });
           // Account-level and best-effort: older CLI builds may not support
           // this method, and it must never block or fail the connection.
-          bridge
+          current
             .readAccountRateLimits()
-            .then((result) => send(ws, { type: "accountRateLimits", result }))
+            .then((result) => reply({ type: "accountRateLimits", result }))
             .catch((error) => {
-              send(ws, {
+              reply({
                 type: "accountRateLimits",
                 result: null,
                 error: error instanceof Error ? error.message : String(error)
@@ -639,13 +659,13 @@ export async function startServer(
           if (!message.profileId) throw new Error("profileId is required.");
           const profile = await getProfile(message.profileId);
           if (!profile) throw new Error("Profile not found.");
-          send(ws, {
+          reply({
             type: "codexCli",
             phase: "checking",
             profileId: profile.id,
             result: null
           });
-          send(ws, {
+          reply({
             type: "codexCli",
             phase: "checked",
             profileId: profile.id,
@@ -662,13 +682,13 @@ export async function startServer(
           if (!message.profileId) throw new Error("profileId is required.");
           const profile = await getProfile(message.profileId);
           if (!profile) throw new Error("Profile not found.");
-          send(ws, {
+          reply({
             type: "codexCli",
             phase: "updating",
             profileId: profile.id,
             result: null
           });
-          send(ws, {
+          reply({
             type: "codexCli",
             phase: "updated",
             profileId: profile.id,
@@ -682,8 +702,9 @@ export async function startServer(
         }
 
         if (message.type === "disconnect") {
+          epoch = ++connectionEpoch;
           closeBridge();
-          send(ws, { type: "connection", status: "idle" });
+          reply({ type: "connection", status: "idle" });
           return;
         }
 
@@ -694,7 +715,7 @@ export async function startServer(
         if (message.type === "listModels") {
           await publishModels(bridge);
         } else if (message.type === "listThreads") {
-          send(ws, {
+          reply({
             type: "threads",
             result: await bridge.listThreads({
               searchTerm: message.searchTerm,
@@ -703,17 +724,20 @@ export async function startServer(
             })
           });
         } else if (message.type === "newThread") {
-          send(ws, { type: "thread", result: await bridge.startThread() });
+          reply({ type: "thread", result: await bridge.startThread() });
         } else if (message.type === "readThread") {
           if (!message.threadId) throw new Error("threadId is required.");
-          send(ws, {
+          reply({
             type: "thread",
             result: await bridge.readThread(message.threadId)
           });
+        } else if (message.type === "olderTurns") {
+          if (!message.threadId || typeof message.cursor !== "string" || !message.cursor) throw new Error("threadId and cursor are required.");
+          reply({ type: "olderTurns", threadId: message.threadId, result: await bridge.readThreadTurns(message.threadId, message.cursor) });
         } else if (message.type === "deleteThread") {
           if (!message.threadId) throw new Error("threadId is required.");
           await bridge.deleteThread(message.threadId);
-          send(ws, {
+          reply({
             type: "threadDeleted",
             threadId: message.threadId,
             archived: false
@@ -722,13 +746,13 @@ export async function startServer(
           if (!message.threadId) throw new Error("threadId is required.");
           try {
             await bridge.archiveThread(message.threadId);
-            send(ws, {
+            reply({
               type: "threadDeleted",
               threadId: message.threadId,
               archived: true
             });
           } catch (error) {
-            send(ws, {
+            reply({
               type: "threadDeleted",
               threadId: message.threadId,
               archived: false,
@@ -737,30 +761,30 @@ export async function startServer(
           }
         } else if (message.type === "forkThread") {
           if (!message.threadId) throw new Error("threadId is required.");
-          send(ws, {
+          reply({
             type: "thread",
             result: await bridge.forkThread(message.threadId)
           });
         } else if (message.type === "compactThread") {
           if (!message.threadId) throw new Error("threadId is required.");
-          send(ws, { type: "turn", result: await bridge.compactThread(message.threadId) });
+          reply({ type: "turn", result: await bridge.compactThread(message.threadId) });
         } else if (message.type === "unarchiveThread") {
           if (!message.threadId) throw new Error("threadId is required.");
           await bridge.unarchiveThread(message.threadId);
-          send(ws, {
+          reply({
             type: "threadDeleted",
             threadId: message.threadId,
             archived: false
           });
         } else if (message.type === "resumeThread") {
           if (!message.threadId) throw new Error("threadId is required.");
-          send(ws, {
+          reply({
             type: "thread",
             result: await bridge.resumeThread(message.threadId)
           });
         } else if (message.type === "reviewStart") {
           if (!message.target) throw new Error("review target is required.");
-          send(ws, {
+          reply({
             type: "turn",
             result: await bridge.startReview(message.target, message.threadId)
           });
@@ -771,20 +795,24 @@ export async function startServer(
           const text = message.text?.trim();
           const input = Array.isArray(message.input) ? message.input : [];
           if (!text && input.length === 0) throw new Error("Message is empty.");
-          send(ws, {
+          reply({
             type: "turn",
             result: await bridge.sendTurn(text ?? "", message.threadId, input, {
               effort: typeof message.effort === "string" ? message.effort : null,
               serviceTier: typeof message.serviceTier === "string" ? message.serviceTier : null
             })
           });
+        } else if (message.type === "steerTurn") {
+          if (!message.threadId || !message.expectedTurnId || !message.text?.trim()) throw new Error("Для уточнения нужны чат, активный шаг и текст.");
+          await bridge.steerTurn(message.threadId, message.expectedTurnId, message.text.trim());
+          reply({ type: "steered", threadId: message.threadId, turnId: message.expectedTurnId });
         } else if (message.type === "interrupt") {
-          send(ws, { type: "interrupt", result: await bridge.interrupt() });
+          reply({ type: "interrupt", result: await bridge.interrupt() });
         } else if (message.type === "accountRateLimits") {
           try {
-            send(ws, { type: "accountRateLimits", result: await bridge.readAccountRateLimits() });
+            reply({ type: "accountRateLimits", result: await bridge.readAccountRateLimits() });
           } catch (error) {
-            send(ws, {
+            reply({
               type: "accountRateLimits",
               result: null,
               error: error instanceof Error ? error.message : String(error)
@@ -792,9 +820,9 @@ export async function startServer(
           }
         } else if (message.type === "listSkills") {
           try {
-            send(ws, { type: "skills", result: await bridge.listSkills(Boolean(message.forceReload)) });
+            reply({ type: "skills", result: await bridge.listSkills(Boolean(message.forceReload)) });
           } catch (error) {
-            send(ws, {
+            reply({
               type: "skills",
               result: null,
               error: error instanceof Error ? error.message : String(error)
@@ -802,9 +830,9 @@ export async function startServer(
           }
         } else if (message.type === "mcpServerStatus") {
           try {
-            send(ws, { type: "mcpServerStatus", result: await bridge.listMcpServerStatus() });
+            reply({ type: "mcpServerStatus", result: await bridge.listMcpServerStatus() });
           } catch (error) {
-            send(ws, {
+            reply({
               type: "mcpServerStatus",
               result: null,
               error: error instanceof Error ? error.message : String(error)
@@ -816,14 +844,14 @@ export async function startServer(
           const sessionId = message.sessionId;
           terminalSessionIds.add(sessionId);
           openTerminalSession(sessionId, connectedProfile, connectedSecrets, {
-            onData: (data) => send(ws, { type: "terminalOutput", sessionId, data }),
+            onData: (data) => reply({ type: "terminalOutput", sessionId, data }),
             onExit: (code) => {
               terminalSessionIds.delete(sessionId);
-              send(ws, { type: "terminalExit", sessionId, code });
+              reply({ type: "terminalExit", sessionId, code });
             },
             onError: (errorMessage) => {
               terminalSessionIds.delete(sessionId);
-              send(ws, { type: "terminalError", sessionId, message: errorMessage });
+              reply({ type: "terminalError", sessionId, message: errorMessage });
             }
           });
         } else if (message.type === "terminalWrite") {
@@ -838,12 +866,14 @@ export async function startServer(
           closeTerminalSession(message.sessionId);
         }
       } catch (error) {
+        if (epoch !== connectionEpoch) return;
         if (messageType === "connect") {
           closeBridge();
-          send(ws, { type: "connection", status: "idle" });
+          reply({ type: "connection", status: "idle" });
         }
-        send(ws, {
+        reply({
           type: "error",
+          operation: messageType,
           message: error instanceof Error ? error.message : String(error)
         });
       }

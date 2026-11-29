@@ -62,6 +62,9 @@ async function testPaginatedHistory() {
       return { result: { thread: { id: "thread-1", preview: "History", turns: [] } } };
     }
     if (request.method === "thread/turns/list") {
+      if (request.params.cursor === "older-turns") {
+        return { result: { data: [{ id: "turn-0", items: [{ type: "agentMessage", id: "oldest", text: "Earlier" }] }], nextCursor: null } };
+      }
       return {
         result: {
           data: [
@@ -89,6 +92,7 @@ async function testPaginatedHistory() {
   });
 
   const result = await bridge.readThread("thread-1") as {
+    nextCursor: string;
     thread: { turns: Array<{ id: string; items: Array<{ id: string }>; itemsView: string }> };
   };
 
@@ -110,6 +114,27 @@ async function testPaginatedHistory() {
     requests.filter((request) => request.method === "thread/read").every((request) => request.params.includeTurns === false),
     "paginated history unexpectedly requested a monolithic transcript"
   );
+  assert(result.nextCursor === "older-turns", "older turns cursor was discarded");
+  const older = await bridge.readThreadTurns("thread-1", result.nextCursor);
+  assert(older.turns[0]?.id === "turn-0" && older.nextCursor === null, "older page did not reach the first turn");
+  bridge.dispose();
+}
+
+async function testSteerContract() {
+  const { bridge, requests } = bridgeWithResponses(({ method }) => {
+    if (method === "thread/resume") return { result: { thread: { id: "fixture" } } };
+    if (method === "turn/start") return { result: { turn: { id: "running" } } };
+    if (method === "turn/steer") return { result: { turnId: "running" } };
+    throw new Error(method);
+  });
+  await bridge.sendTurn("Hello", "fixture");
+  for (const [thread, turn] of [["other", "running"], ["fixture", "finished"]]) {
+    await bridge.steerTurn(thread, turn, "Clarification").then(() => { throw new Error("steer accepted a stale identity"); }, () => undefined);
+  }
+  await bridge.steerTurn("fixture", "running", "Clarification");
+  const steers = requests.filter(r => r.method === "turn/steer");
+  assert(steers.length === 1 && steers[0].params.expectedTurnId === "running" && steers[0].params.threadId === "fixture", "wrong steer identity");
+  assert(JSON.stringify(steers[0].params.input).includes("Clarification"), "missing steer text");
   bridge.dispose();
 }
 
@@ -280,6 +305,7 @@ async function testUnmaterializedThreadOpensEmpty() {
 }
 
 await testPaginatedHistory();
+await testSteerContract();
 await testUnsupportedPaginationFallback();
 await testEmptySummaryLoadsFullHistory();
 await testEmptySummaryPageLoadsFullHistory();

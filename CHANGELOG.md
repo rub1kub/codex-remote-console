@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0 - 2026-11-29
+
+- Open earlier messages on demand without losing your reading position. Fast chat switches ignore late responses, dropped WebSockets reconnect and the selected chat is restored. Drafts, attachments and queued instructions do not follow you to another project.
+- See the agent's live plan and use **Уточнить** to steer its current turn. Unsupported or stale turns leave the clarification in the composer. Completed replies can be copied as Markdown and new output no longer pulls readers away from earlier messages.
+- Memoized Markdown and syntax highlighting, improved conversation typography and keyboard focus in settings, and fixed disabled update checks contacting the network during startup.
+- Added isolated conversation regression tests, native Electron smoke tests and a manual macOS/Windows/Linux packaging workflow.
+
 ## 1.10.0 - 2026-08-04
 
 - Code blocks in chat now get syntax highlighting (via lowlight — the highlight tree is rendered straight to React elements, keeping the no-raw-HTML security boundary of the message renderer) plus a header bar with the language badge and a "Копировать" button with copied-state feedback. Language hints on fenced blocks are used instead of being stripped.

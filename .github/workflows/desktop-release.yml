@@ -1,0 +1,65 @@
+name: Desktop release
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: mac }
+          - { os: windows-latest, target: win }
+          - { os: ubuntu-22.04, target: linux }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm run test:codex-history
+      - run: npm run test:task-protocol
+      - run: npm run test:markdown
+      - if: runner.os == 'Linux'
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/test-ui.mjs
+          xvfb-run -a npm run test:native
+      - if: runner.os != 'Linux'
+        run: npm run test:native
+      - run: npx electron-builder --${{ matrix.target }} --x64 --arm64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            release/Codex-Remote-*
+            release/latest*.yml
+  verify:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: release
+      - run: npm run qa:release
+      - name: Hash verified assets
+        working-directory: release
+        run: sha256sum Codex-Remote-* latest*.yml > SHA256SUMS-$(node -p "require('../package.json').version").txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-checksums
+          retention-days: 3
+          path: release/SHA256SUMS-*.txt

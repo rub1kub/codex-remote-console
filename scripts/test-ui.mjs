@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { chromium } from "playwright";
+import { testChat } from "./test-chat.mjs";
 
 const port = Number(process.env.CODEX_REMOTE_UI_TEST_PORT || 5199);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -283,6 +284,9 @@ try {
   const darkBackground = await page.locator(".app-shell").evaluate((element) => getComputedStyle(element).backgroundColor);
   assert(darkBackground !== "rgb(255, 255, 255)", "system dark theme did not apply");
 
+  const conversation = await browser.newPage({ viewport: { width: 860, height: 620 } });
+  await testChat(conversation, baseUrl);
+  await conversation.close();
   console.log("ui e2e: ok");
 } catch (error) {
   if (serverError.trim()) console.error(serverError.trim());

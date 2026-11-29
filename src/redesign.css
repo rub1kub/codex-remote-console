@@ -889,6 +889,36 @@ html.theme-snap *::after {
 
 /* Conversation */
 
+.command-studio .messages { overflow-anchor: none; grid-column: 1; }
+.command-studio .history-earlier, .command-studio .follow-output, .command-studio .steer-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  width: fit-content; min-height: 30px; padding: 4px 12px;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface-3);
+  color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer;
+}
+.command-studio .history-earlier { flex: none; align-self: center; }
+.command-studio .chat > .follow-output {
+  grid-area: 5 / 1; align-self: end; justify-self: center; margin: 0 0 12px; z-index: 3;
+  box-shadow: var(--shadow-float);
+}
+.command-studio .history-earlier:hover, .command-studio .follow-output:hover, .command-studio .steer-button:hover { color: var(--text-1); border-color: var(--line-strong); }
+.command-studio .reply-copy {
+  display: inline-flex; align-items: center; gap: 5px; min-width: 28px; min-height: 28px; margin-top: 3px;
+  padding: 3px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--text-2); cursor: pointer;
+}
+.command-studio .reply-copy:hover, .command-studio .reply-copy:focus-visible { background: var(--surface-2); color: var(--text-1); }
+.command-studio .task-status:has(.agent-plan) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding-block: 6px; }
+.command-studio .agent-plan { grid-column: 1 / -1; color: var(--text-1); font-size: 12px; }
+.command-studio .agent-plan summary { padding: 5px; cursor: pointer; white-space: nowrap; }
+.command-studio .agent-plan ol {
+  max-height: min(150px, 20vh); overflow: auto; margin: 3px 0; padding: 4px 8px;
+  border-top: 1px solid var(--line); list-style: none;
+}
+.command-studio .agent-plan li { display: flex; gap: 8px; align-items: baseline; padding: 5px 0; overflow-wrap: anywhere; }
+.command-studio .agent-plan li span { flex: none; }
+.command-studio .agent-plan li[data-status="inProgress"] span { color: var(--ai-accent); }
+.command-studio .welcome > button { margin-top: 8px; }
+
 .command-studio .turn-group {
   display: grid;
   width: 100%;
@@ -953,9 +983,11 @@ html.theme-snap *::after {
 .command-studio .message-content,
 .command-studio .message-text {
   color: var(--text-1);
-  font-size: 13px;
-  line-height: 1.62;
+  font-size: 14px;
+  line-height: 1.6;
 }
+
+.command-studio .message.assistant .message-content { max-width: 78ch; overflow-wrap: anywhere; }
 
 .command-studio .message-content p,
 .command-studio .message-text p {

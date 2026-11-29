@@ -1,3 +1,5 @@
+import type { ViewCorrelation } from "../server/types";
+
 export type ConnectionMode = "ssh" | "local";
 export type ApprovalPolicy = "never" | "on-request" | "on-failure" | "untrusted";
 export type SandboxMode = "danger-full-access" | "workspace-write" | "read-only";
@@ -343,22 +345,24 @@ export type ChatMessage = {
   turnDurationMs?: number;
 };
 
-export type ServerMessage =
+export type ServerMessage = ViewCorrelation & (
   | { type: "connection"; status: "idle" | "connecting" | "connected"; profile?: CodexProfile }
   | { type: "codexStatus"; status: string }
   | { type: "threads"; result: { data: CodexThread[]; nextCursor?: string | null } }
-  | { type: "thread"; result: { thread: CodexThread } }
+  | { type: "thread"; result: { thread: CodexThread; nextCursor?: string | null } }
+  | { type: "olderTurns"; threadId: string; result: { turns: Turn[]; nextCursor: string | null } }
   | { type: "threadDeleted"; threadId: string; archived: boolean; archiveError?: string }
   | { type: "turn"; result: { turn: Turn } }
+  | { type: "steered"; threadId: string; turnId: string }
   | { type: "notification"; message: { id?: number | string; method?: string; params: any } }
   | { type: "log"; line: string }
   | { type: "codexCli"; phase: "checking" | "checked" | "updating" | "updated"; profileId?: string; result: CodexCliStatus | null }
   | { type: "models"; result: CodexModelList; error?: string }
-  | { type: "error"; message: string }
+  | { type: "error"; message: string; operation?: string }
   | { type: "interrupt"; result: unknown }
   | { type: "accountRateLimits"; result: AccountRateLimits | null; error?: string }
   | { type: "skills"; result: SkillsListResult | null; error?: string }
   | { type: "mcpServerStatus"; result: McpServerStatusResult | null; error?: string }
   | { type: "terminalOutput"; sessionId: string; data: string }
   | { type: "terminalExit"; sessionId: string; code: number | null }
-  | { type: "terminalError"; sessionId: string; message: string };
+  | { type: "terminalError"; sessionId: string; message: string });
