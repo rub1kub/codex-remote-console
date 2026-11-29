@@ -1184,6 +1184,9 @@ function isThreadNotFoundError(value: string) {
 }
 
 function friendlyErrorMessage(value: string) {
+  if (/^thread\/resume timed out after \d+ms\.?$/i.test(value)) {
+    return "Codex не успел возобновить чат.";
+  }
   if (isThreadNotFoundError(value)) {
     return "Codex app-server не вернул этот чат. История могла переехать, быть архивирована или не попасть в текущую папку проекта.";
   }
@@ -1401,6 +1404,9 @@ export default function App() {
   const settingsBodyRef = useRef<HTMLDivElement | null>(null);
   const themeSnapTimerRef = useRef<number | null>(null);
   const activeWorkspaceTaskIdRef = useRef("");
+  // Only retain the payload until the server acknowledges or rejects the send.
+  const pendingSends = useRef(new Map<string, { chatKey: string; text: string; attachments: ComposerAttachment[] }>());
+  const unsentAttachments = useRef(new Map<string, ComposerAttachment[]>());
   const pendingWorkspaceTabRef = useRef<WorkspaceChatTab | null>(null);
   const workspaceSaveTimerRef = useRef<number | null>(null);
   const didAutoConnectWindowRef = useRef(false);
@@ -1712,6 +1718,14 @@ export default function App() {
   }, [activeThread?.id]);
 
   useEffect(() => {
+    const saved = activeWorkspaceChatKey && unsentAttachments.current.get(activeWorkspaceChatKey);
+    if (activeWorkspaceChatKey && saved) {
+      unsentAttachments.current.delete(activeWorkspaceChatKey);
+      setAttachments(current => [...saved, ...current]);
+    }
+  }, [activeWorkspaceChatKey]);
+
+  useEffect(() => {
     if (!activeWorkspaceChatKey || connection !== "connected") return;
     setWorkspaceState((current) => {
       if (current.drafts[activeWorkspaceChatKey]?.text === input) return current;
@@ -1891,6 +1905,7 @@ export default function App() {
       };
       socket.onclose = () => {
         if (disposed) return;
+        pendingSends.current.clear();
         restoreOnSocketOpen.current = Boolean(wantedProfile.current) && !manualDisconnectRef.current;
         connectionRef.current = "idle";
         setSocketReady(false);
@@ -2933,7 +2948,7 @@ export default function App() {
     setMessages((current) => [
       ...current,
       {
-        id: `local-${Date.now()}`,
+        id: `local-${workspaceTaskId}`,
         role: "user",
         text: [
           clean,
@@ -2954,8 +2969,12 @@ export default function App() {
         return;
       }
       setTaskActivity("Отправляю задачу");
+      if (threadId) pendingSends.current.set(workspaceTaskId, {
+        chatKey: workspaceChatKey(profileId, threadId), text: clean, attachments: taskAttachments
+      });
       send({
         type: "sendMessage",
+        clientTaskId: workspaceTaskId,
         threadId,
         text: clean,
         input: inputItems,
@@ -3239,6 +3258,10 @@ export default function App() {
     }
 
     if (message.type === "turn") {
+      if (message.clientTaskId) {
+        pendingSends.current.delete(message.clientTaskId);
+        if (message.clientTaskId !== activeWorkspaceTaskIdRef.current) return;
+      }
       activeTaskIdentityRef.current = mergeTurnIdentity(
         activeTaskIdentityRef.current,
         message.result
@@ -3263,6 +3286,38 @@ export default function App() {
     }
 
     if (message.type === "error") {
+      if (message.operation === "sendMessage" && message.clientTaskId) {
+        const id = message.clientTaskId;
+        const draft = pendingSends.current.get(id);
+        pendingSends.current.delete(id);
+        if (message.notSent && draft) {
+          const summary = friendlyErrorMessage(message.message) + " Сообщение не отправлено и возвращено в черновик.";
+          const mergeText = (current: string) => [draft.text, current].filter(Boolean).join("\n\n");
+          if (activeWorkspaceChatKey === draft.chatKey) {
+            setMessages(current => current.filter(item => item.id !== `local-${id}`));
+            setInput(mergeText);
+            setAttachments(current => [...draft.attachments, ...current]);
+            setError(summary);
+          } else {
+            setWorkspaceState(current => ({ ...current, drafts: { ...current.drafts, [draft.chatKey]: {
+              text: mergeText(current.drafts[draft.chatKey]?.text || ""), updatedAt: Date.now()
+            } } }));
+            if (draft.attachments.length) unsentAttachments.current.set(draft.chatKey, [
+              ...draft.attachments, ...(unsentAttachments.current.get(draft.chatKey) || [])
+            ]);
+          }
+          updateWorkspaceTask(id, { status: "failed", completedAt: Date.now(), summary, unread: true });
+          if (id === activeWorkspaceTaskIdRef.current) {
+            activeWorkspaceTaskIdRef.current = "";
+            setBusy(false);
+            clearActiveTaskIdentity();
+            writeStoredActiveTask(null);
+            setRecoveryTask(null);
+          }
+          return;
+        }
+        if (id !== activeWorkspaceTaskIdRef.current) return;
+      }
       if (message.viewId !== undefined) {
         if (message.viewId !== (message.operation === "listThreads" ? listId.current : viewId.current)) return;
         if (message.operation === "steerTurn") {
@@ -3636,6 +3691,7 @@ export default function App() {
       return;
     }
     resetHistoryView();
+    pendingSends.current.clear();
     ++listId.current;
     if (wantedProfile.current && wantedProfile.current !== profileId && activeWorkspaceTaskIdRef.current) {
       updateWorkspaceTask(activeWorkspaceTaskIdRef.current, { status: "interrupted", completedAt: Date.now(), summary: "Окно переключено на другой проект" });
@@ -3820,6 +3876,7 @@ export default function App() {
   }
 
   function disconnect() {
+    pendingSends.current.clear();
     setApprovalRequests([]);
     wantedProfile.current = "";
     restoreOnSocketOpen.current = false;
@@ -4533,7 +4590,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.3";
+  const appVersion = "1.11.4";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(

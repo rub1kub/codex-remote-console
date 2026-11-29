@@ -1,4 +1,5 @@
-import { CodexBridge } from "../server/codexBridge";
+import { mock } from "node:test";
+import { CodexBridge, ThreadResumeError } from "../server/codexBridge";
 import type { CodexProfile, JsonRpcMessage } from "../server/types";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -30,7 +31,7 @@ type RecordedRequest = {
 };
 
 function bridgeWithResponses(
-  respond: (request: RecordedRequest) => { result?: unknown; error?: { code: number; message: string } }
+  respond: (request: RecordedRequest) => { result?: unknown; error?: { code: number; message: string } } | undefined
 ) {
   const bridge = new CodexBridge(profile);
   const testBridge = bridge as unknown as TestBridge;
@@ -42,6 +43,7 @@ function bridgeWithResponses(
       const request = JSON.parse(line) as RecordedRequest;
       requests.push(request);
       const response = respond(request);
+      if (!response) return true; // simulate a response still in transit
       queueMicrotask(() => {
         testBridge.handleLine(JSON.stringify({ id: request.id, ...response } satisfies JsonRpcMessage));
       });
@@ -128,6 +130,8 @@ async function testSteerContract() {
     throw new Error(method);
   });
   await bridge.sendTurn("Hello", "fixture");
+  assert(requests[0].method === "thread/resume" && requests[0].params.excludeTurns === true &&
+    requests[1].method === "turn/start", "a historical send must attach without downloading history");
   for (const [thread, turn] of [["other", "running"], ["fixture", "finished"]]) {
     await bridge.steerTurn(thread, turn, "Clarification").then(() => { throw new Error("steer accepted a stale identity"); }, () => undefined);
   }
@@ -136,6 +140,52 @@ async function testSteerContract() {
   assert(steers.length === 1 && steers[0].params.expectedTurnId === "running" && steers[0].params.threadId === "fixture", "wrong steer identity");
   assert(JSON.stringify(steers[0].params.input).includes("Clarification"), "missing steer text");
   bridge.dispose();
+}
+
+async function testResumeCompatibility() {
+  let legacyReads = 0;
+  const { bridge, requests } = bridgeWithResponses(({ method, params }) => {
+    if (method === "thread/resume") {
+      if (params.excludeTurns) return { error: { code: -32602, message: "Invalid params: unknown field `excludeTurns`" } };
+      legacyReads++;
+      return { result: { thread: { id: params.threadId, turns: [{ id: "old" }] } } };
+    }
+    if (method === "turn/start") return { result: { turn: { id: "new" } } };
+    throw new Error(method);
+  });
+  await bridge.sendTurn("First", "fixture");
+  await bridge.sendTurn("Later", "fixture");
+  assert(requests.map(r => r.method).join(",") === "thread/resume,thread/resume,turn/start,turn/start",
+    "strict legacy server must fall back once without replaying a turn or reattaching the same chat");
+  const full = await bridge.resumeThread("other") as { thread: { turns: unknown[] } };
+  assert(full.thread.turns.length === 1 && legacyReads === 2, "explicit full resume lost its transcript");
+  bridge.dispose();
+}
+
+async function testSlowResume() {
+  const { bridge, requests } = bridgeWithResponses(() => undefined);
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const failure = bridge.sendTurn("Never sent", "fixture").then(() => null, error => error);
+    mock.timers.tick(45_001);
+    await Promise.resolve();
+    const internals = bridge as unknown as TestBridge & { pending: Map<number | string, unknown> };
+    assert(internals.pending.has(requests[0].id), "slow historical attach still uses the old 45s timeout");
+    mock.timers.tick(135_000);
+    assert(await failure instanceof ThreadResumeError, "pre-start timeout must be identified as not sent");
+    internals.handleLine(JSON.stringify({ id: requests[0].id, result: { thread: { id: "fixture" } } }));
+    assert(requests.length === 1, "late attach must never start or retry the failed send");
+  } finally {
+    mock.timers.reset();
+    bridge.dispose();
+  }
+  const uncertain = bridgeWithResponses(({ method }) => method === "thread/resume"
+    ? { result: { thread: { id: "ok" } } }
+    : { error: { code: -32000, message: "turn/start timed out" } });
+  const error = await uncertain.bridge.sendTurn("Uncertain", "ok").then(() => null, e => e);
+  assert(error instanceof Error && !(error instanceof ThreadResumeError), "uncertain turn/start was classified as unsent");
+  assert(uncertain.requests.length === 2, "uncertain turn/start was retried");
+  uncertain.bridge.dispose();
 }
 
 async function testUnsupportedPaginationFallback() {
@@ -306,6 +356,8 @@ async function testUnmaterializedThreadOpensEmpty() {
 
 await testPaginatedHistory();
 await testSteerContract();
+await testResumeCompatibility();
+await testSlowResume();
 await testUnsupportedPaginationFallback();
 await testEmptySummaryLoadsFullHistory();
 await testEmptySummaryPageLoadsFullHistory();

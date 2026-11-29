@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 
-import { CodexBridge } from "./codexBridge";
+import { CodexBridge, ThreadResumeError } from "./codexBridge";
 import { endpointKey } from "./sshEndpoint";
 import {
   AgentsRevisionConflictError,
@@ -590,8 +590,9 @@ export async function startServer(
       let messageType = "";
       let epoch = connectionEpoch;
       let viewId: number | undefined;
+      let clientTaskId: string | undefined;
       const reply = (payload: Record<string, unknown>) => {
-        if (epoch === connectionEpoch) send(ws, { ...payload, viewId });
+        if (epoch === connectionEpoch) send(ws, { ...payload, viewId, clientTaskId });
       };
       try {
         const message = JSON.parse(raw.toString("utf8")) as ViewCorrelation & {
@@ -617,6 +618,7 @@ export async function startServer(
           data?: string;
         };
         messageType = message.type;
+        if (message.type === "sendMessage" && typeof message.clientTaskId === "string") clientTaskId = message.clientTaskId;
         if (typeof message.viewId === "number") viewId = message.viewId;
 
         if (message.type === "connect") {
@@ -896,6 +898,7 @@ export async function startServer(
         reply({
           type: "error",
           operation: messageType,
+          notSent: messageType === "sendMessage" && error instanceof ThreadResumeError || undefined,
           message: error instanceof Error ? error.message : String(error)
         });
       }

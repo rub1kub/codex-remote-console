@@ -358,7 +358,7 @@ export type ServerMessage = ViewCorrelation & (
   | { type: "log"; line: string }
   | { type: "codexCli"; phase: "checking" | "checked" | "updating" | "updated"; profileId?: string; result: CodexCliStatus | null }
   | { type: "models"; result: CodexModelList; error?: string }
-  | { type: "error"; message: string; operation?: string }
+  | { type: "error"; message: string; operation?: string; notSent?: boolean }
   | { type: "interrupt"; result: unknown }
   | { type: "accountRateLimits"; result: AccountRateLimits | null; error?: string }
   | { type: "skills"; result: SkillsListResult | null; error?: string }

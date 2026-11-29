@@ -406,6 +406,7 @@ ssh -T [options] target "bash -lc '<preflight && cd project && codex app-server 
 - по умолчанию имеет timeout 45 секунд;
 - страницы истории имеют timeout 60 секунд;
 - legacy fallback `thread/read includeTurns` имеет timeout 180 секунд;
+- возобновление сессии (`thread/resume`) имеет отдельный timeout 180 секунд;
 - resolve/reject происходит по response ID;
 - при disconnect все pending requests отклоняются.
 
@@ -440,7 +441,11 @@ ssh -T [options] target "bash -lc '<preflight && cd project && codex app-server 
 - В чате показывается `turn/plan/updated` для текущего шага. «Уточнить» отправляет текст через `turn/steer` без запуска нового turn. Ошибка совместимости не отправляет текст повторно. Проверка обновлений приложения ждёт загрузки сохранённых настроек.
 - Обычное чтение summary-истории не прикрепляет runtime turn state.
 - Поэтому перед отправкой в старый thread обязательно выполняется
-  `thread/resume`.
+  `thread/resume`. Перед `turn/start` и `review/start` он использует
+  `excludeTurns: true`: клиенту нужно подтверждение того же thread ID, а не ещё
+  одна копия истории. Явный `resumeThread` по-прежнему возвращает историю.
+  Старый CLI может проигнорировать поле; при явном отказе «unknown field
+  excludeTurns» запрос повторяется без него. При таймауте повтора нет.
 - Если thread отсутствует, `thread/start` создает новый.
 - Затем `turn/start` передает cwd, model, approvals, sandbox policy, effort и
   service tier.
@@ -1077,6 +1082,13 @@ isBusy`. Изменённые файлы/tests/commands по-прежнему в
 9. Формируется summary, отправляется system notification, обновляется history.
 10. Через 400 мс стартует следующая задача из queue.
 
+`sendMessage` связывает ответ с локальной задачей через `clientTaskId`. Если
+упал именно `thread/resume`, backend возвращает `notSent: true`: `turn/start`
+ещё не вызывался. UI убирает локальное сообщение и возвращает текст и вложения
+в черновик исходного чата, не затирая новый ввод. Вложения остаются в памяти
+окна. При неопределённом результате самого `turn/start` это правило не
+применяется. Ни один из этих сбоев не приводит к автоотправке.
+
 `src/taskProtocol.ts` отвечает за:
 
 - parsing разных shapes turn event;
@@ -1708,7 +1720,7 @@ Assistant text сам по себе не означает завершение.
 8. После закрытия WebSocket renderer не создает новый socket; reconnect bridge
    зависит от живого socket.
 9. Queue payload не персистентен.
-10. Долгие control requests вне постраничной истории всё ещё ограничены общим
+10. Долгие control requests, кроме истории и resume, всё ещё ограничены общим
     RPC timeout 45 секунд; старые app-server используют более тяжёлый legacy
     history fallback.
 11. Real SSH smoke не покрывает full Codex turn, approvals и reconnect.

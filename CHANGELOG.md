@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.4 - 2026-11-29
+
+- Continuing an existing chat now attaches without downloading the transcript again on compatible Codex servers. Slow resumes have a separate timeout, and a failed attach restores the unsent draft and its attachments without replaying the message.
+
 ## 1.11.3 - 2026-11-29
 
 - Drag chats up or down across dates. Manual order is saved per project, with pinned chats kept separately at the top. The context menu and Alt+Up/Down offer alternatives; the menu also restores date order.

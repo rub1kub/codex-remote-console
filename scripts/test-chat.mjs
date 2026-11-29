@@ -154,5 +154,40 @@ export async function testChat(page, url, capture) {
   assert.equal(reconnected.threadId, "A");
   respond(reconnected, turns("reconnected", 1));
   await transcript.getByText("Answer reconnected0", { exact: true }).waitFor();
+  // A failed historical attach occurs BEFORE turn/start. Never show the
+  // optimistic message as delivered, lose attachments or overwrite new work.
+  await page.route("**/api/project/checkpoint", route => route.fulfill({ json: { error: "Fixture workspace" } }));
+  const submit = page.locator(".composer-box .send-button:not(.queue):not(.stop)");
+  await composer.fill("Resume fixture");
+  await page.locator('.composer-box input[type="file"]').setInputFiles({
+    name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("fixture")
+  });
+  await page.locator(".attachment-chip").getByText("note.txt").waitFor();
+  await submit.click();
+  const first = await take("sendMessage");
+  assert(first.clientTaskId && first.threadId === "A");
+  await composer.fill("New draft");
+  const rejectResume = req => emit({ type: "error", operation: "sendMessage", clientTaskId: req.clientTaskId,
+    notSent: true, message: "thread/resume timed out after 180000ms." });
+  rejectResume(first);
+  await page.getByText(/Сообщение не отправлено и возвращено в черновик/).first().waitFor();
+  assert.equal(await composer.inputValue(), "Resume fixture\n\nNew draft");
+  assert.equal(await transcript.getByText(/Resume fixture/).count(), 0);
+  await page.locator(".attachment-chip").getByText("note.txt").waitFor();
+  // A late error after navigation belongs to the original chat.
+  await submit.click();
+  const second = await take("sendMessage");
+  await row("B").click(); respond(await take("readThread"), turns("other", 1));
+  await transcript.getByText("Answer other0", { exact: true }).waitFor();
+  await composer.fill("Other chat");
+  rejectResume(second);
+  await submit.waitFor();
+  assert.equal(await composer.inputValue(), "Other chat");
+  assert.equal(await page.locator(".attachment-chip").count(), 0);
+  await row("A").click(); respond(await take("readThread"), turns("returned", 1));
+  await transcript.getByText("Answer returned0", { exact: true }).waitFor();
+  await page.locator(".attachment-chip").getByText("note.txt").waitFor();
+  assert.equal(await composer.inputValue(), "Resume fixture\n\nNew draft");
+  assert(!requests.some(q => q.type === "sendMessage"), "resume failure triggered an automatic resend");
   assert.equal(updateChecks, 0, "disabled update check contacted the endpoint");
 }

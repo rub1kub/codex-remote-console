@@ -55,7 +55,10 @@ type BridgeEvents = {
 const REQUEST_TIMEOUT_MS = 45_000;
 const HISTORY_PAGE_TIMEOUT_MS = 60_000;
 const LEGACY_THREAD_READ_TIMEOUT_MS = 180_000;
+const THREAD_RESUME_TIMEOUT_MS = 180_000;
 const HISTORY_TURN_PAGE_SIZE = 20;
+
+export class ThreadResumeError extends Error {}
 
 function isUnsupportedHistoryPagination(error: unknown) {
   return error instanceof Error &&
@@ -361,7 +364,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       clientInfo: {
         name: "codex_remote_console",
         title: "Codex Remote Console",
-        version: "1.11.3"
+        version: "1.11.4"
       },
       capabilities: {
         experimentalApi: true
@@ -516,13 +519,28 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
     return result;
   }
 
-  async resumeThread(threadId: string) {
-    const result = (await this.request("thread/resume", {
-      threadId,
-      ...buildThreadParams(this.profile)
-    })) as { thread?: { id?: string } };
-    this.activeThreadId = result.thread?.id ?? threadId;
-    return result;
+  async resumeThread(threadId: string, excludeTurns = false) {
+    const params = { threadId, ...buildThreadParams(this.profile) };
+    const resume = (compact: boolean) => this.request("thread/resume",
+      compact ? { ...params, excludeTurns: true } : params, THREAD_RESUME_TIMEOUT_MS
+    ) as Promise<{ thread?: { id?: string } }>;
+    try {
+      let result;
+      try {
+        result = await resume(excludeTurns);
+      } catch (error) {
+        // Some old servers ignore unknown fields; strict ones reject the request
+        // before processing it. Never retry on a timeout or an unrelated error.
+        if (!excludeTurns || !(error instanceof Error) ||
+            !/unknown (?:field|parameter) [`'"]?excludeTurns\b/i.test(error.message)) throw error;
+        result = await resume(false);
+      }
+      if (result?.thread?.id !== threadId) throw new Error("Codex не подтвердил возобновление выбранного чата.");
+      this.activeThreadId = threadId;
+      return result;
+    } catch (error) {
+      throw new ThreadResumeError(error instanceof Error ? error.message : String(error));
+    }
   }
 
   async sendTurn(
@@ -532,7 +550,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
     options: { effort?: string | null; serviceTier?: string | null } = {}
   ) {
     if (threadId && threadId !== this.activeThreadId) {
-      await this.resumeThread(threadId);
+      await this.resumeThread(threadId, true);
     }
 
     let targetThreadId = threadId ?? this.activeThreadId;
@@ -561,7 +579,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
 
   async startReview(target: ReviewTarget, threadId?: string) {
     if (threadId && threadId !== this.activeThreadId) {
-      await this.resumeThread(threadId);
+      await this.resumeThread(threadId, true);
     }
 
     let targetThreadId = threadId ?? this.activeThreadId;
