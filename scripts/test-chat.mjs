@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
+import { checkControl } from "./test-control-states.mjs";
 
 // Exercise the shipped renderer with an explicitly scheduled transport.
 // No saved projects, real credentials or model turns are involved.
-export async function testChat(page, url) {
+export async function testChat(page, url, capture) {
   const profiles = ["Alpha", "Beta"].map(name => ({
     id: name, name, mode: "local", projectPath: "/fixture/" + name, codexBin: "codex",
     approvalPolicy: "on-request", sandboxMode: "read-only", sshTarget: ""
@@ -20,7 +21,7 @@ export async function testChat(page, url) {
   let updateChecks = 0;
   await page.route("**/api/profiles", route => route.fulfill({ json: { profiles } }));
   await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
-    autoCheckAppUpdates: false, autoCheckUpdates: false, animations: false, theme: "light"
+    autoCheckAppUpdates: false, autoCheckUpdates: false, animations: false, theme: "dark"
   } } }));
   await page.route("**/api/app-update", route => { updateChecks++; return route.fulfill({ json: {} }); });
   await page.routeWebSocket("**/ws", socket => {
@@ -46,14 +47,25 @@ export async function testChat(page, url) {
   const respond = (q, data, nextCursor = null) => emit({ type: "thread", viewId: q.viewId, result: { thread: { ...thread(q.threadId), turns: data }, nextCursor } });
   const row = id => page.locator(".thread-main").filter({ has: page.getByText(id, { exact: true }) });
   const composer = page.locator(".composer-box textarea");
-  const transcript = page.locator(".messages");
+  const transcript = page.getByRole("region", { name: "История чата" });
   await page.goto(url);
   await page.getByRole("heading", { name: "Проект не подключён" }).waitFor();
   assert.equal(await page.locator(".welcome-mark").evaluate(el => getComputedStyle(el, "::after").animationName), "none");
+  const emptyWidth = await transcript.evaluate(el => el.clientWidth);
   await page.getByRole("button", { name: "Подключить «Alpha»" }).click();
   await page.getByRole("button", { name: "Alpha. Подключено" }).waitFor();
   assert.equal(await page.locator("button button, [role=button] button.project-disconnect").count(), 0);
+  const firstRow = page.locator(".thread-row").filter({ has: row("A") });
+  const firstX = (await firstRow.boundingBox()).x;
+  await row("A").hover();
+  assert.equal((await firstRow.boundingBox()).x, firstX, "hover moves the chat row");
+  await page.mouse.move(1, 1);
+  await row("A").focus(); await page.keyboard.press("Tab");
+  assert(await firstRow.locator(".thread-action").evaluate(el => el.matches(":focus-visible")));
+  assert.equal(await firstRow.locator(".thread-actions").evaluate(el => getComputedStyle(el).opacity), "1");
   await row("A").click(); const a = await take("readThread");
+  await firstRow.locator(".thread-loading").waitFor();
+  assert.equal(await firstRow.locator(".thread-actions").evaluate(el => getComputedStyle(el).opacity), "1");
   await row("B").click(); const b = await take("readThread");
   await composer.fill("Only in B");
   respond(b, turns("b", 20), "earlier");
@@ -62,13 +74,41 @@ export async function testChat(page, url) {
   emit({ type: "error", operation: "readThread", viewId: a.viewId, message: "stale failure" });
   assert.equal(await composer.inputValue(), "Only in B");
   assert.equal(await page.locator(".chat-title h1").innerText(), "B");
+  const tail = () => transcript.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
+  assert.equal(await transcript.evaluate(el => el.clientWidth), emptyWidth, "scrollbar changed text width");
+  assert(await tail() <= 1, "opened history is not at its end");
+  await transcript.hover(); await page.mouse.wheel(0, -100);
+  await page.waitForFunction(() => { const el = document.querySelector(".messages"); return el.scrollHeight - el.clientHeight - el.scrollTop > 56; });
+  const thumb = await transcript.evaluate(el => {
+    const r = el.getBoundingClientRect(), h = el.clientHeight;
+    return { x: r.right - (r.width - el.clientWidth || 8) / 2,
+      y: r.top + h * (el.scrollTop + h / 2) / el.scrollHeight, top: el.scrollTop };
+  });
+  await page.mouse.move(thumb.x, thumb.y); await page.mouse.down();
+  try { await page.mouse.move(thumb.x, thumb.y - 70, { steps: 5 }); }
+  finally { await page.mouse.up(); }
+  assert((await transcript.evaluate(el => el.scrollTop)) < thumb.top - 120, "native thumb drag did not scroll the chat");
+  await transcript.focus();
+  const afterDrag = await transcript.evaluate(el => el.scrollTop);
+  await page.keyboard.press("PageUp");
+  await page.waitForFunction(top => document.querySelector(".messages").scrollTop < top, afterDrag);
+  await transcript.blur();
+  await transcript.hover(); await page.mouse.wheel(0, -600);
+  if (capture) await capture(transcript, "conversation-scroll-dark");
   await page.getByRole("button", { name: "Предыдущие сообщения" }).click();
   const old = await take("olderTurns");
   assert.equal(old.cursor, "earlier");
-  emit({ type: "olderTurns", threadId: "B", viewId: old.viewId, result: { turns: [...turns("old", 1), ...turns("b", 1)], nextCursor: null } });
-  await transcript.getByText("Answer old0", { exact: true }).waitFor();
-  assert.equal(await transcript.getByText("Answer b0", { exact: true }).count(), 1);
+  const preserved = transcript.getByText("Question b0", { exact: true });
+  const beforePrepend = (await preserved.boundingBox()).y;
   emit({ type: "notification", message: { method: "turn/started", params: { threadId: "B", turn: { id: "step" } } } });
+  emit({ type: "olderTurns", threadId: "B", viewId: old.viewId, result: { turns: [...turns("old", 1), ...turns("b", 1)], nextCursor: null } });
+  emit({ type: "notification", message: { method: "item/agentMessage/delta", params: {
+    threadId: "B", turnId: "step", itemId: "while-paging", delta: "Streaming during pagination. ".repeat(55) + "Page received."
+  } } });
+  await transcript.getByText("Answer old0", { exact: true }).waitFor();
+  await transcript.getByText(/Page received\.$/).last().waitFor({ state: "attached" });
+  assert(Math.abs((await preserved.boundingBox()).y - beforePrepend) <= 1, "loading older turns moved the reading position");
+  assert.equal(await transcript.getByText("Answer b0", { exact: true }).count(), 1);
   emit({ type: "notification", message: { method: "turn/plan/updated", params: { threadId: "B", turnId: "step", plan: [{ step: "Check fixtures", status: "inProgress" }] } } });
   await page.getByText("План · 0/1").click();
   await page.getByText("Check fixtures").waitFor();
@@ -78,7 +118,16 @@ export async function testChat(page, url) {
   await transcript.getByText("New stream", { exact: true }).waitFor({ state: "attached" });
   assert.equal(await transcript.evaluate(el => el.scrollTop), top);
   await page.getByRole("button", { name: "К последнему сообщению" }).click();
+  for (const end of ["Tail one", "Tail two"]) {
+    emit({ type: "notification", message: { method: "item/agentMessage/delta", params: {
+      threadId: "B", turnId: "step", itemId: "live", delta: "\n\n" + "Longer reply. ".repeat(55) + end
+    } } });
+    await transcript.getByText(new RegExp(end + "$")).last().waitFor({ state: "attached" });
+    assert(await tail() <= 1, "following output lost the bottom after a streaming update");
+  }
   const steer = page.getByRole("button", { name: "Уточнить", exact: true });
+  await checkControl(page, page.locator(".send-button.queue"), "queue", 3);
+  await checkControl(page, page.locator(".send-button.stop"), "stop", 3);
   await steer.click(); const s = await take("steerTurn");
   assert.equal(s.expectedTurnId, "step");
   emit({ type: "error", operation: "steerTurn", viewId: s.viewId, message: "method not found" });

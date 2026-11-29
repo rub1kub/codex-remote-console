@@ -310,12 +310,6 @@ button:active {
   padding: 0 9px;
 }
 
-.small-command:hover:not(:disabled),
-.new-dialog-button:hover:not(:disabled) {
-  border-color: #c7d1c9;
-  background: #f7f7f9;
-}
-
 .small-command:disabled,
 .new-dialog-button:disabled {
   cursor: not-allowed;
@@ -373,11 +367,6 @@ button:active {
   font-weight: 700;
 }
 
-.quick-paths button:hover {
-  border-color: #c7d1c9;
-  background: #ffffff;
-}
-
 .folder-browser {
   overflow: hidden;
   border: 1px solid #e1e1e6;
@@ -430,18 +419,13 @@ button:active {
   place-items: center;
   border-radius: 7px;
   background: transparent;
-  color: #4f5b54;
+  color: var(--text-2);
   cursor: pointer;
 }
 
 .folder-browser-head button:disabled {
   cursor: not-allowed;
   opacity: 0.35;
-}
-
-.folder-browser-head button:hover:not(:disabled) {
-  background: #f0f0f4;
-  color: var(--ai-accent, #007aff);
 }
 
 .folder-browser-head span {
@@ -485,8 +469,8 @@ button:active {
 }
 
 .folder-row:hover {
-  background: #ffffff;
-  color: var(--ai-accent, #007aff);
+  background: var(--surface-hover);
+  color: var(--text-1);
 }
 
 .folder-row:hover svg {
@@ -646,9 +630,7 @@ textarea:focus {
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.08);
 }
 
-.primary-button:hover:not(:disabled),
-.send-button:hover:not(:disabled) {
-  background: var(--primary-hover-bg);
+.primary-button:hover:not(:disabled, .disabled) {
   box-shadow: 0 10px 28px rgba(20, 20, 23, 0.16);
 }
 
@@ -673,12 +655,6 @@ textarea:focus {
   border: 1px solid #d9d9de;
   background: #ffffff;
   color: #3a3a3e;
-}
-
-.icon-button:hover:not(:disabled),
-.secondary-button:hover:not(:disabled) {
-  background: #f7f7f9;
-  border-color: #c8d2ca;
 }
 
 .icon-button:disabled,
@@ -891,9 +867,7 @@ textarea:focus {
 
 .thread-row:hover,
 .thread-row.active {
-  background: #ffffff;
-  box-shadow: 0 1px 0 rgba(25, 25, 28, 0.04);
-  transform: translateX(2px);
+  background: var(--surface-hover);
 }
 
 .thread-main {
@@ -3489,10 +3463,6 @@ textarea:focus {
   color: #ffffff;
 }
 
-.danger-button.strong:hover {
-  background: #a82929;
-}
-
 .project-workbench-layer {
   position: fixed;
   inset: 0;
@@ -5080,12 +5050,6 @@ textarea:focus {
   border-color: #3a3a3e;
   background: #242428;
   color: #cdd7d1;
-}
-
-.theme-dark .primary-button,
-.theme-dark .send-button {
-  background: #f0f0f2;
-  color: #161618;
 }
 
 .theme-dark .send-button.stop {

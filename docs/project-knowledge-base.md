@@ -1324,6 +1324,12 @@ redesign.css с меньшей специфичностью — проверят
 Темная и system-dark темы переопределяют полный набор tokens. Custom user
 colors прокидываются из preferences.
 
+Окно и порталы используют одни классы кнопок внутри `.command-studio`.
+Фон и текст кнопки задаются парой; hover/pressed не должны менять выключенную
+кнопку. `scripts/test-control-states.mjs` проверяет результат CSS-каскада в
+Chromium: 4,5:1 для обычных надписей и 3:1 для самостоятельных иконок, в
+светлой, тёмной и системной темах. [Критерий W3C для текста](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
+
 ### Motion/accessibility
 
 - `html.theme-snap` временно отключает transitions при смене темы, чтобы
@@ -1331,6 +1337,17 @@ colors прокидываются из preferences.
 - Есть `prefers-reduced-motion`.
 - Есть `prefers-reduced-transparency`.
 - Есть `prefers-contrast: more`.
+- История чата — фокусируемая с клавиатуры область, когда есть сообщения.
+  Нативный скроллбар имеет прозрачную дорожку; `scrollbar-gutter: stable`
+  резервирует место для классической полосы, но не для системной overlay-полосы.
+  При forced colors, повышенном контрасте или грубом указателе размеры и цвета
+  определяет браузер. Нет JS или таймера для оформления полосы.
+  [Поведение Chromium](https://developer.chrome.com/docs/css-ui/scrollbar-styling),
+  [обсуждение доступной ширины в CSSWG](https://github.com/w3c/csswg-drafts/issues/6675).
+  После сборки `node scripts/test-ui.mjs --screenshots` сохраняет примеры
+  наведения и прокрутки на синтетических данных в `output/playwright/`.
+- При догрузке история компенсирует только смещение существующего turn,
+  а не рост всего списка: новые сообщения ниже не двигают место чтения.
 - Dialog/drawer должен иметь входную и выходную анимацию и закрываться через
   Escape, кнопку и backdrop.
 - Portaled UI должен получать тот же `.command-studio theme-*` scope.

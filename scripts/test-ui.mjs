@@ -1,15 +1,21 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
 import { chromium } from "playwright";
 import { testChat } from "./test-chat.mjs";
+import { testControlStates } from "./test-control-states.mjs";
 
 const port = Number(process.env.CODEX_REMOTE_UI_TEST_PORT || 5199);
 const baseUrl = `http://127.0.0.1:${port}`;
 const dataDir = await mkdtemp(path.join(os.tmpdir(), "codex-remote-ui-"));
+const capture = process.argv.includes("--screenshots") ? async (locator, name) => {
+  const dir = path.resolve("output/playwright");
+  await mkdir(dir, { recursive: true });
+  await locator.screenshot({ path: path.join(dir, name + ".png"), animations: "disabled" });
+} : undefined;
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -46,7 +52,7 @@ server.stderr.on("data", (chunk) => {
 let browser;
 try {
   await waitForServer();
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.goto(baseUrl);
 
@@ -286,8 +292,12 @@ try {
   const darkBackground = await page.locator(".app-shell").evaluate((element) => getComputedStyle(element).backgroundColor);
   assert(darkBackground !== "rgb(255, 255, 255)", "system dark theme did not apply");
 
+  await page.close();
+  const controls = await browser.newPage({ viewport: { width: 1000, height: 800 } });
+  await testControlStates(controls, baseUrl, capture);
+  await controls.close();
   const conversation = await browser.newPage({ viewport: { width: 860, height: 620 } });
-  await testChat(conversation, baseUrl);
+  await testChat(conversation, baseUrl, capture);
   await conversation.close();
   console.log("ui e2e: ok");
 } catch (error) {

@@ -1345,7 +1345,7 @@ export default function App() {
   const wsRef = useRef<WebSocket | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
   const followingRef = useRef(true);
-  const prependAnchor = useRef<{ height: number; top: number } | null>(null);
+  const prependAnchor = useRef<{ element: Element; viewportTop: number } | null>(null);
   const viewId = useRef(0);
   const listId = useRef(0);
   const wantedProfile = useRef("");
@@ -1897,9 +1897,10 @@ export default function App() {
     const el = transcriptRef.current;
     if (!el) return;
     const anchor = prependAnchor.current;
-    if (anchor) {
-      el.scrollTop = anchor.top + el.scrollHeight - anchor.height;
-      prependAnchor.current = null;
+    prependAnchor.current = null;
+    if (anchor && el.contains(anchor.element)) {
+      // Growth below this turn (e.g. a streaming answer) is not a prepend.
+      el.scrollTop += anchor.element.getBoundingClientRect().top - anchor.viewportTop;
     } else if (followingRef.current) {
       el.scrollTop = el.scrollHeight;
     }
@@ -3119,8 +3120,8 @@ export default function App() {
       const current = activeThreadRef.current;
       if (message.viewId !== viewId.current || current?.id !== message.threadId) return;
       const earlier = threadToMessages({ ...current, turns: message.result.turns });
-      const el = transcriptRef.current;
-      if (el) prependAnchor.current = { height: el.scrollHeight, top: el.scrollTop };
+      const anchor = transcriptRef.current?.querySelector(".turn-group");
+      if (anchor) prependAnchor.current = { element: anchor, viewportTop: anchor.getBoundingClientRect().top };
       setMessages((items) => {
         const present = new Set(items.map((m) => m.id));
         return [...earlier.filter((m) => !present.has(m.id)), ...items];
@@ -4416,7 +4417,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.0";
+  const appVersion = "1.11.1";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -5193,6 +5194,7 @@ export default function App() {
         )}
 
         <div ref={transcriptRef} className={loadingThreadId || messages.length === 0 ? "messages empty" : "messages"}
+          role="region" aria-label="История чата" tabIndex={!loadingThreadId && messages.length ? 0 : undefined}
           onScroll={({ currentTarget: el }) => {
             const follow = el.scrollHeight - el.clientHeight - el.scrollTop < 56;
             if (follow !== followingRef.current) { followingRef.current = follow; setFollowingOutput(follow); }

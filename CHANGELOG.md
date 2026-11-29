@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.1 - 2026-11-29
+
+- Fixed the unreadable hover on the offline Connect button and its shared actions. Dialog and window controls use matching theme colors; keyboard focus reveals chat actions without shifting the row.
+- The conversation uses a native, theme-aware scrollbar with a transparent track and a system high-contrast fallback. Long histories support keyboard paging; prepending history anchors to the existing turn, not to the total height of a growing answer.
+
 ## 1.11.0 - 2026-11-29
 
 - Open earlier messages on demand without losing your reading position. Fast chat switches ignore late responses, dropped WebSockets reconnect and the selected chat is restored. Drafts, attachments and queued instructions do not follow you to another project.

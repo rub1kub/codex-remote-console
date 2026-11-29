@@ -21,9 +21,9 @@
   --connected-accent: #248a3d;
   --warning-accent: #c93400;
   --danger-accent: #d70015;
-  --primary-bg: #007aff;
+  --primary-bg: #006bd6;
   --primary-color: #ffffff;
-  --primary-hover-bg: #0071e3;
+  --primary-hover-bg: #005fbe;
   --switch-on: #34c759;
   --user-message-bg: #e8eff8;
   --user-message-ink: var(--text-1);
@@ -82,7 +82,7 @@
   --warning-accent: #ff9f0a;
   --danger-accent: #ff6961;
   --primary-bg: #0a84ff;
-  --primary-color: #ffffff;
+  --primary-color: #141416;
   --primary-hover-bg: #3395ff;
   --switch-on: #30d158;
   --user-message-bg: #293546;
@@ -121,7 +121,7 @@
     --warning-accent: #ff9f0a;
     --danger-accent: #ff6961;
     --primary-bg: #0a84ff;
-    --primary-color: #ffffff;
+    --primary-color: #141416;
     --primary-hover-bg: #3395ff;
     --switch-on: #30d158;
     --user-message-bg: #293546;
@@ -187,6 +187,60 @@ html.theme-snap *::after {
 .command-studio .composer textarea:focus,
 .app-portal.command-studio .command-search input:focus {
   box-shadow: none;
+}
+
+/* The window and its portals share this scope. Keep surface and ink together
+   for each state so an enabled hover cannot inherit the other theme's fill. */
+.command-studio .primary-button {
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--primary-color);
+}
+
+.command-studio .primary-button:hover:not(:disabled, .disabled) {
+  background: var(--primary-hover-bg);
+  color: var(--primary-color);
+}
+
+.command-studio :is(.secondary-button, .icon-button, .danger-button),
+.command-studio .quick-paths button {
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text-2);
+}
+
+.command-studio :is(.secondary-button, .icon-button):enabled:hover,
+.command-studio .quick-paths button:enabled:hover,
+.command-studio .folder-browser-head button:enabled:hover {
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--text-1) 8%, var(--surface-3));
+  color: var(--text-1);
+}
+
+.command-studio :is(.secondary-button, .icon-button):enabled:active,
+.command-studio .quick-paths button:enabled:active,
+.command-studio .folder-browser-head button:enabled:active {
+  background: color-mix(in srgb, var(--text-1) 14%, var(--surface-3));
+  color: var(--text-1);
+}
+
+.command-studio .danger-button {
+  border-color: color-mix(in srgb, var(--danger-accent) 28%, var(--line));
+  color: var(--danger-accent);
+}
+
+.command-studio .danger-button:enabled:hover {
+  background: color-mix(in srgb, var(--danger-accent) 8%, var(--surface-3));
+}
+
+.command-studio .danger-button.strong {
+  background: var(--danger-accent);
+  color: var(--primary-color);
+}
+
+.command-studio .danger-button.strong:enabled:hover {
+  background: color-mix(in srgb, var(--danger-accent) 90%, var(--text-1));
 }
 
 /* Window chrome: no title strip. The sidebar material runs full height and
@@ -395,8 +449,8 @@ html.theme-snap *::after {
   font-weight: 680;
 }
 
-.command-studio .small-command:hover,
-.command-studio .new-dialog-button:hover:not(:disabled) {
+.command-studio .small-command:enabled:hover,
+.command-studio .new-dialog-button:enabled:hover {
   border-color: var(--line-strong);
   background: var(--surface-3);
   color: var(--text-1);
@@ -637,13 +691,10 @@ html.theme-snap *::after {
   opacity: 0;
 }
 
-.command-studio .thread-row:hover .thread-actions,
+.command-studio .thread-row:is(:hover, :focus-within) .thread-actions,
+.command-studio .thread-actions:has(> .thread-loading),
 .command-studio .thread-row.pinned:not(.active) .thread-actions {
   opacity: 1;
-}
-
-.command-studio .thread-row.active .thread-actions {
-  opacity: 0;
 }
 
 .command-studio .thread-action {
@@ -852,6 +903,33 @@ html.theme-snap *::after {
   width: 100%;
   padding: 28px max(var(--messages-padding), calc((100% - 960px) / 2)) 34px;
   scroll-padding-bottom: 150px;
+  grid-column: 1;
+  overflow-anchor: none;
+  color-scheme: light;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-3) transparent;
+}
+
+.command-studio.theme-dark .messages {
+  color-scheme: dark;
+}
+
+.command-studio .messages:is(:hover, :focus-within) {
+  scrollbar-color: var(--text-2) transparent;
+}
+
+.command-studio .messages:focus-visible {
+  outline: 2px solid var(--ai-accent);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active), (prefers-contrast: more), (pointer: coarse) {
+  .command-studio .messages,
+  .command-studio .messages:is(:hover, :focus-within) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
 }
 
 .command-studio .messages.empty {
@@ -910,7 +988,6 @@ html.theme-snap *::after {
 
 /* Conversation */
 
-.command-studio .messages { overflow-anchor: none; grid-column: 1; }
 .command-studio .history-earlier, .command-studio .follow-output, .command-studio .steer-button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   width: fit-content; min-height: 30px; padding: 4px 12px;
@@ -1476,7 +1553,7 @@ html.theme-snap *::after {
   box-shadow: var(--shadow-control);
 }
 
-.command-studio .send-button:hover:not(:disabled) {
+.command-studio .send-button:enabled:hover:not(.stop, .queue) {
   background: var(--primary-hover-bg);
   box-shadow:
     0 6px 16px rgba(25, 31, 38, 0.13),
@@ -1494,6 +1571,19 @@ html.theme-snap *::after {
   border: 1px solid color-mix(in srgb, var(--danger-accent) 34%, transparent);
   background: color-mix(in srgb, var(--danger-accent) 9%, var(--surface-2));
   color: var(--danger-accent);
+}
+
+.command-studio .send-button.stop:enabled:hover {
+  background: color-mix(in srgb, var(--danger-accent) 12%, var(--surface-3));
+}
+
+.command-studio .send-button.queue:enabled {
+  background: var(--ai-accent-soft);
+  color: var(--ai-accent-strong);
+}
+
+.command-studio .send-button.queue:enabled:hover {
+  border-color: var(--ai-accent-strong);
 }
 
 .command-studio .attachment-strip {
@@ -1940,33 +2030,6 @@ html.theme-snap *::after {
 .app-portal.command-studio input::placeholder,
 .app-portal.command-studio textarea::placeholder {
   color: var(--text-3);
-}
-
-.app-portal.command-studio .primary-button {
-  border-color: var(--primary-bg);
-  background: var(--primary-bg);
-  color: var(--primary-color);
-}
-
-.app-portal.command-studio .secondary-button,
-.app-portal.command-studio .icon-button,
-.app-portal.command-studio .danger-button {
-  border-color: var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-1);
-  color: var(--text-2);
-}
-
-.app-portal.command-studio .secondary-button:hover,
-.app-portal.command-studio .icon-button:hover {
-  border-color: var(--line-strong);
-  background: var(--surface-3);
-  color: var(--text-1);
-}
-
-.app-portal.command-studio .danger-button {
-  border-color: color-mix(in srgb, var(--danger-accent) 28%, var(--line));
-  color: var(--danger-accent);
 }
 
 .app-portal.command-studio .segmented-control button,
@@ -2605,7 +2668,7 @@ html.theme-snap *::after {
 }
 
 /* A disabled primary action goes quiet; only enabled actions carry color. */
-.app-portal.command-studio .primary-button:disabled {
+.command-studio .primary-button:disabled {
   border-color: transparent;
   background: color-mix(in srgb, var(--text-3) 26%, var(--surface-1));
   color: color-mix(in srgb, var(--text-3) 70%, var(--surface-3));

@@ -58,6 +58,19 @@ runtime path is:
 - `src/styles.css`: legacy/base layout; `src/redesign.css`: final visual-system
   overrides, imported after the base stylesheet.
 
+## Team coordination
+
+For coordinated product work, reuse the project's specialist chats:
+`Codex Remote · История и соединения` (engineering and regression scenarios),
+`Codex Remote · Интерфейс и доступность` (visual design and accessibility),
+`Codex Remote · Психология интерфейса` (perception and usability), and
+`Codex Remote · Скорость и платформы` (performance and platform behavior).
+The lead integrates changes; one writer and one local build at a time.
+For relevant design or platform decisions ask reviewers to distinguish
+standards, research, firsthand forum reports and their own hypotheses, then
+translate the evidence into an acceptance check. Never share real chats,
+screenshots with private details or server identifiers in external searches.
+
 ## Minimum verification
 
 Choose checks by the changed surface:
