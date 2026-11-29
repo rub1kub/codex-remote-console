@@ -6,6 +6,7 @@
 - See the agent's live plan and use **Уточнить** to steer its current turn. Unsupported or stale turns leave the clarification in the composer. Completed replies can be copied as Markdown and new output no longer pulls readers away from earlier messages.
 - Memoized Markdown and syntax highlighting, improved conversation typography and keyboard focus in settings, and fixed disabled update checks contacting the network during startup.
 - Added isolated conversation regression tests, native Electron smoke tests and a manual macOS/Windows/Linux packaging workflow.
+- Local macOS packaging permits one native-architecture job at reduced scheduling priority. Other targets belong on hosted runners.
 
 ## 1.10.0 - 2026-08-04
 

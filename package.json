@@ -18,6 +18,7 @@
     "test:markdown": "tsx scripts/test-markdown.ts",
     "test:ui": "npm run build && node scripts/test-ui.mjs",
     "test:native": "node scripts/test-native.mjs",
+    "test:pack-policy": "node scripts/test-local-pack-policy.cjs",
     "test:project-tools": "npm run build:server && node scripts/test-project-tools.mjs",
     "test:shell": "npm run build:server && node scripts/test-shell-commands.mjs",
     "smoke:ssh": "npm run build && node scripts/smoke-ssh.mjs",
@@ -58,6 +59,7 @@
     "appId": "com.rub1kub.codexremote",
     "productName": "Codex Remote",
     "npmRebuild": false,
+    "beforePack": "./scripts/local-pack-policy.cjs",
     "directories": {
       "output": "release"
     },

@@ -90,6 +90,12 @@ The release version must match in:
 
 Builds are unsigned unless signing/notarization is configured externally.
 
+On the user's Mac, package at most one native architecture at a time. Use the
+Desktop release workflow for the full matrix. An unavailable runner is a
+release blocker, not a reason to fan out compression jobs on the laptop.
+If the user reports overheating, stop agent-owned builds, tests and local
+servers first. Do not automatically restart them or launch a replacement app.
+
 ## Before finishing
 
 - Update `docs/project-knowledge-base.md` when architecture, routes, messages,
