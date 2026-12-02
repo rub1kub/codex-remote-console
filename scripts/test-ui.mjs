@@ -19,11 +19,12 @@ import { testSidebarWidth } from "./test-sidebar-width.mjs";
 import { testTransportRecovery } from "./test-transport-recovery.mjs";
 import { testApprovalInput } from "./test-approval-input.mjs";
 import { testTerminalInput } from "./test-terminal-input.mjs";
+import { testNewChatDraft } from "./test-new-chat-draft.mjs";
 
 const focusedChecks = {
   "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
   "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput, "terminal-input": testTerminalInput,
-  "thread-order": testThreadOrder
+  "thread-order": testThreadOrder, "new-chat-draft": testNewChatDraft
 };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 const selectedChecks = only?.split(",");

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.33 - 2026-12-03
+
+- Double-clicking New Chat starts one chat. Text and attachments prepared while waiting belong to that chat when it opens, even if a file is still being read. A failed creation keeps the draft for retry.
+
 ## 1.11.32 - 2026-12-03
 
 - Moving a chat in one project no longer blocks reordering in another. Save errors appear beside the affected list and clear when its retry succeeds, without dismissing unrelated chat errors.

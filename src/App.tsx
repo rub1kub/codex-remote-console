@@ -63,6 +63,7 @@ import { ReportCopyButton } from "./ReportCopyButton";
 import { useApprovalGestures } from "./useApprovalGestures";
 import { useTerminalInput } from "./useTerminalInput";
 import { useThreadOrders } from "./useThreadOrders";
+import { DraftFileReads } from "./draftFileReads";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import { DeleteProfileDialog } from "./DeleteProfileDialog";
@@ -1250,6 +1251,8 @@ export default function App() {
   const [taskActivity, setTaskActivity] = useState("Готовлю задачу");
   const [taskTokens, setTaskTokens] = useState<TaskTokenStats | null>(null);
   const [loadingThreadId, setLoadingThreadId] = useState("");
+  const pendingCreation = useRef<{ viewId: number; profileId: string } | null>(null);
+  const [creatingChat, setCreatingChat] = useState(false);
   const [historyFailed, setHistoryFailed] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
@@ -1338,18 +1341,18 @@ export default function App() {
   // Files are drafts too, but must not be written to browser storage.
   const [attachmentDrafts, setAttachmentDrafts] = useState<Record<string, ComposerAttachment[]>>({});
   const attachmentDraftsRef = useRef(attachmentDrafts);
-  const fileImportQueues = useRef(new Map<string, Promise<void>>());
+  const [fileImportQueues] = useState(() => new DraftFileReads());
   const [fileFeedback, setFileFeedback] = useState<Record<string, { reading: boolean; notice: string }>>({});
   const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
   const attachments = attachmentDrafts[composerKey] ?? [];
   const readingFiles = fileFeedback[composerKey]?.reading ?? false;
   const attachmentNotice = fileFeedback[composerKey]?.notice ?? "";
-  function updateFileFeedback(change: { reading?: boolean; notice?: string }) {
+  function updateFileFeedback(change: { reading?: boolean; notice?: string }, key = composerKey) {
     setFileFeedback(previous => {
-      const state = { ...(previous[composerKey] ?? { reading: false, notice: "" }), ...change };
+      const state = { ...(previous[key] ?? { reading: false, notice: "" }), ...change };
       const next = { ...previous };
-      if (state.reading || state.notice) next[composerKey] = state;
-      else delete next[composerKey];
+      if (state.reading || state.notice) next[key] = state;
+      else delete next[key];
       return next;
     });
   }
@@ -1363,6 +1366,34 @@ export default function App() {
   }
   function setAttachments(update: ComposerAttachment[] | ((previous: ComposerAttachment[]) => ComposerAttachment[])) {
     changeAttachments(composerKey, typeof update === "function" ? update : () => update);
+  }
+
+  function adoptCreatedDraft(profileId: string, threadId: string) {
+    const from = workspaceChatKey(profileId, "new"), to = workspaceChatKey(profileId, threadId);
+    if (from === to) return;
+    const files = attachmentDraftsRef.current[from];
+    if (files?.length) {
+      changeAttachments(to, current => [...files, ...current]);
+      changeAttachments(from, () => []);
+    }
+    fileImportQueues.move(from, to);
+    setFileFeedback(previous => {
+      if (!previous[from]) return previous;
+      const next = { ...previous, [to]: { reading: fileImportQueues.has(to), notice: previous[to]?.notice || previous[from].notice } };
+      delete next[from];
+      return next;
+    });
+    setWorkspaceState(current => {
+      if (!current.drafts[from]) return current;
+      const drafts = { ...current.drafts };
+      if (!drafts[to]?.text) drafts[to] = drafts[from];
+      delete drafts[from];
+      return { ...current, drafts };
+    });
+  }
+  function finishCreation() {
+    pendingCreation.current = null;
+    setCreatingChat(false);
   }
   const [approvalRequests, setApprovalRequests] = useState<ApprovalRequest[]>([]);
   const approvalGestures = useApprovalGestures();
@@ -1958,6 +1989,7 @@ export default function App() {
       };
       socket.onclose = () => {
         if (disposed || wsRef.current !== socket) return;
+        finishCreation();
         setTerminalSession(null);
         leaveTaskConnection();
         restoreOnSocketOpen.current = Boolean(wantedProfile.current) && !manualDisconnectRef.current;
@@ -2237,6 +2269,10 @@ export default function App() {
       }
       if (["readThread", "newThread", "forkThread", "resumeThread"].includes(payload.type)) {
         payload = { ...payload, viewId: ++viewId.current };
+        if (payload.type === "newThread") {
+          pendingCreation.current = { viewId: viewId.current, profileId: selectedProfileIdRef.current };
+          setCreatingChat(true);
+        }
         if (payload.type !== "readThread") payload.model = turnSettingsRef.current.model;
       } else if (payload.type === "listThreads") {
         payload = { archived: showArchivedThreads, ...payload, viewId: ++listId.current };
@@ -2725,8 +2761,8 @@ export default function App() {
     };
   }
 
-  function remainingAttachmentSlots() {
-    return Math.max(0, maxComposerAttachments - (attachmentDraftsRef.current[composerKey]?.length ?? 0));
+  function remainingAttachmentSlots(owner = composerKey) {
+    return Math.max(0, maxComposerAttachments - (attachmentDraftsRef.current[owner]?.length ?? 0));
   }
 
   function attachmentLimitNotice(names: string[]) {
@@ -2736,32 +2772,25 @@ export default function App() {
   function addFiles(fileList: FileList | File[]) {
     const files = Array.from(fileList);
     if (!files.length || connectionRef.current !== "connected") return;
-    const importBatch = async () => {
+    const importBatch = async (owner: () => string) => {
       const read: ComposerAttachment[] = [], failed: string[] = [];
       let index = 0;
-      while (index < files.length && read.length < remainingAttachmentSlots()) {
+      while (index < files.length && read.length < remainingAttachmentSlots(owner())) {
         const file = files[index++];
         try { read.push(await buildAttachmentFromFile(file)); }
         catch { failed.push(file.name); }
       }
-      const accepted = read.slice(0, remainingAttachmentSlots());
+      const accepted = read.slice(0, remainingAttachmentSlots(owner()));
       const skipped = [...read.slice(accepted.length), ...files.slice(index)].map(file => file.name);
       if (accepted.length) {
-        setAttachments(current => [...current, ...accepted]);
+        changeAttachments(owner(), current => [...current, ...accepted]);
         addLog(`Добавлено вложений: ${accepted.length}`);
       }
-      updateFileFeedback({ notice: [attachmentLimitNotice(skipped), failed.length ? `Не удалось прочитать: ${failed.join(", ")}.` : ""].filter(Boolean).join(" ") });
+      updateFileFeedback({ notice: [attachmentLimitNotice(skipped), failed.length ? `Не удалось прочитать: ${failed.join(", ")}.` : ""].filter(Boolean).join(" ") }, owner());
     };
     // Queue picks in selection order within a draft, never behind another chat.
-    const queues = fileImportQueues.current;
-    const job = (queues.get(composerKey) ?? Promise.resolve()).then(importBatch, importBatch);
-    queues.set(composerKey, job);
     updateFileFeedback({ reading: true });
-    void job.finally(() => {
-      if (queues.get(composerKey) !== job) return;
-      queues.delete(composerKey);
-      updateFileFeedback({ reading: false });
-    });
+    fileImportQueues.run(composerKey, importBatch, owner => updateFileFeedback({ reading: false }, owner));
   }
 
   function removeAttachment(id: string, button: HTMLButtonElement) {
@@ -3047,6 +3076,7 @@ export default function App() {
 
   function handleServerMessage(message: ServerMessage) {
     if (message.type === "connection") {
+      if (message.status === "idle") finishCreation();
       if (message.status !== "connecting") setRecoveringTransport(false);
       if (message.status === "idle") setApprovalRequests([]);
       const previousConnection = connectionRef.current;
@@ -3194,6 +3224,12 @@ export default function App() {
     }
 
     if (message.type === "thread") {
+      const creation = pendingCreation.current;
+      const created = creation !== null && creation.viewId === message.viewId;
+      if (created) {
+        finishCreation();
+        adoptCreatedDraft(creation.profileId, message.result.thread.id);
+      }
       if (message.viewId !== undefined && message.viewId !== viewId.current) return;
       setHistoryFailed(false);
       setHistoryError("");
@@ -3201,7 +3237,7 @@ export default function App() {
       setOlderCursor(message.result.nextCursor || null);
       setActiveThread(message.result.thread);
       setMessages(threadToMessages(message.result.thread));
-      if (activeThreadRef.current && activeThreadRef.current.id !== message.result.thread.id) {
+      if (!created && activeThreadRef.current && activeThreadRef.current.id !== message.result.thread.id) {
         setInput(workspaceDraft(selectedProfileIdRef.current, message.result.thread.id));
       }
       setLoadingThreadId("");
@@ -3299,6 +3335,7 @@ export default function App() {
     }
 
     if (message.type === "error") {
+      if (message.operation === "newThread" && pendingCreation.current?.viewId === message.viewId) finishCreation();
       if (message.operation === "deleteThread") setPendingDeleteThreadId("");
       if (message.operation === "sendMessage" && message.clientTaskId) {
         const id = message.clientTaskId;
@@ -3337,7 +3374,7 @@ export default function App() {
           setLoadingThreadId("");
           setHistoryFailed(message.operation === "readThread");
         }
-        if (message.operation === "readThread" || message.operation === "olderTurns") {
+        if (message.operation === "readThread" || message.operation === "olderTurns" || message.operation === "newThread") {
           setHistoryError(message.message);
         } else {
           setError(friendlyErrorMessage(message.message));
@@ -3711,6 +3748,7 @@ export default function App() {
       setProfileOpen(true);
       return;
     }
+    finishCreation();
     setTerminalSession(null);
     resetHistoryView();
     if (pendingWorkspaceTabRef.current?.profileId !== profileId) pendingWorkspaceTabRef.current = null;
@@ -3857,6 +3895,7 @@ export default function App() {
   }
 
   function disconnect() {
+    finishCreation();
     setTerminalSession(null);
     if (isSocketReady) setRecoveringTransport(false);
     pendingWorkspaceTabRef.current = null;
@@ -4009,6 +4048,7 @@ export default function App() {
   }
 
   function newThread() {
+    if (pendingCreation.current || connectionRef.current !== "connected" || wsRef.current?.readyState !== WebSocket.OPEN) return;
     resetHistoryView();
     clearQueuedContext();
     didRestoreThreadRef.current = true;
@@ -4018,7 +4058,7 @@ export default function App() {
     setOpenStepGroups({});
     setTaskCompletedAt(null);
     setLastTaskSummary(null);
-    setInput(workspaceDraft(selectedProfileId));
+    if (activeThreadRef.current) setInput(workspaceDraft(selectedProfileId));
     send({ type: "newThread" });
   }
 
@@ -4333,7 +4373,7 @@ export default function App() {
   function submit(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
-    if (connection !== "connected" || loadingThreadId || steering || backgroundTask || fileImportQueues.current.has(composerKey)) return;
+    if (connection !== "connected" || loadingThreadId || steering || backgroundTask || fileImportQueues.has(composerKey)) return;
     if (openTemplateCommand(input)) return;
     const outgoingAttachments = attachments;
     const inputItems = attachmentsToInput(text, outgoingAttachments);
@@ -4556,7 +4596,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.32";
+  const appVersion = "1.11.33";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -4573,7 +4613,7 @@ export default function App() {
         label: "Новый диалог",
         detail: selectedProfile ? projectTitleOf(selectedProfile) : "сначала подключите проект",
         icon: <MessageSquare size={15} />,
-        disabled: connection !== "connected",
+        disabled: connection !== "connected" || creatingChat,
         run: newThread
       },
       {
@@ -4829,6 +4869,7 @@ export default function App() {
     [
       appUpdateLabel,
       connection,
+      creatingChat,
       isCliWorking,
       logs,
       quickCommands,
@@ -5263,9 +5304,10 @@ export default function App() {
                 <span>Чаты</span>
                 <small>{visibleThreads.length}</small>
               </div>
-              <button className="new-dialog-button" aria-label="Новый диалог" onClick={newThread} disabled={connection !== "connected"}>
+              <button className="new-dialog-button" aria-label="Новый диалог"
+                onClick={event => { if (event.detail <= 1) newThread(); }} disabled={connection !== "connected" || creatingChat}>
                 <Plus size={14} />
-                <span>Новый диалог</span>
+                <span>{creatingChat ? "Создаю…" : "Новый диалог"}</span>
               </button>
             </div>
 
@@ -5409,8 +5451,8 @@ export default function App() {
           {loadingThreadId ? (
             <div className="thread-loading-state">
               <Loader2 size={26} className="spin" />
-              <h2>Загружаю чат</h2>
-              <p>Поднимаю историю с сервера.</p>
+              <h2>{creatingChat && loadingThreadId === "new" ? "Создаю диалог" : "Загружаю чат"}</h2>
+              <p>{creatingChat && loadingThreadId === "new" ? "Пока можно подготовить текст и вложения." : "Поднимаю историю с сервера."}</p>
             </div>
           ) : showCodexBootstrap ? (
             <div className="bootstrap-card">
