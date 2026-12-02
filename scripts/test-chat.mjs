@@ -164,8 +164,20 @@ export async function testChat(page, url, capture) {
   const missing = banner("Codex app-server не вернул этот чат");
   await missing.waitFor();
   await page.locator(".error-banner").filter({ has: missing }).getByRole("button", { name: "Обновить" }).waitFor();
-  await row("B").click(); respond(await take("readThread"), turns("fresh", 1));
+  const fresh = turns("fresh", 1);
+  const columns = Array.from({ length: 18 }, (_, i) => "Поле " + (i + 1));
+  fresh[0].items[1].text += "\n\n" + [columns, columns.map(() => "---"), columns.map((_, i) => "v" + i)]
+    .map(cells => "| " + cells.join(" | ") + " |").join("\n");
+  await row("B").click(); respond(await take("readThread"), fresh);
   await transcript.getByText("Answer fresh0", { exact: true }).waitFor();
+  const tableRegion = transcript.getByRole("group", { name: "Таблица сообщения" });
+  assert.equal(await tableRegion.getByRole("columnheader").count(), columns.length);
+  assert.equal(await tableRegion.getByRole("cell").last().innerText(), "v17");
+  await tableRegion.focus(); await page.keyboard.press("ArrowRight");
+  await page.waitForFunction(() => document.querySelector(".message-table-scroll").scrollLeft > 0);
+  assert(await tableRegion.evaluate(el => el.scrollWidth > el.clientWidth &&
+    document.documentElement.scrollWidth <= window.innerWidth && el.getBoundingClientRect().right <= window.innerWidth),
+    "wide table expanded the chat instead of scrolling inside the message");
   assert.equal(await missing.count(), 0, "history warning leaked to another chat");
   pageFailure("Устаревшая ошибка страницы");
   await row("A").click(); const reopen = await take("readThread");

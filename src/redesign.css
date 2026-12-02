@@ -1098,6 +1098,24 @@ html.theme-snap *::after {
 
 .command-studio .message.assistant .message-content { max-width: 78ch; overflow-wrap: anywhere; }
 
+.command-studio .message-table-scroll {
+  max-width: 100%;
+  margin: 0 0 9px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.command-studio .message-table-scroll:focus-visible { outline: 2px solid var(--ai-accent); outline-offset: -2px; }
+.command-studio .message-table-scroll table { width: 100%; border-collapse: collapse; }
+.command-studio .message-table-scroll :is(th, td) {
+  min-width: 7ch;
+  padding: 5px 9px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.command-studio .message-table-scroll th { background: color-mix(in srgb, currentColor 7%, transparent); }
+.command-studio .message-table-scroll tbody tr { border-top: 1px solid var(--line); }
+
 .command-studio .message-content p,
 .command-studio .message-text p {
   margin: 0 0 9px;

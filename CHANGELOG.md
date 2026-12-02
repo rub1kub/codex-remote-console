@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.22 - 2026-12-03
+
+- Markdown tables in chat replies now show column headings and rows. Wide tables scroll inside the message without pushing the composer off screen.
+
 ## 1.11.21 - 2026-12-03
 
 - Switching models takes effect without reconnecting. The composer shows and sends a supported reasoning level without changing the saved preference for your other models.

@@ -3,6 +3,7 @@ import { Check, Copy } from "lucide-react";
 import type { ReactNode } from "react";
 import { common, createLowlight } from "lowlight";
 import type { ChatMessage } from "./types";
+import { tableCells, tableHeader } from "./markdownTable";
 
 const lowlight = createLowlight(common);
 
@@ -201,11 +202,33 @@ export function renderMarkdownBlock(text: string, keyPrefix: string, muted: bool
       continue;
     }
 
+    const header = tableHeader(lines, index);
+    if (header) {
+      const start = index;
+      index += 2;
+      while (index < lines.length && markdownLineKind(lines[index]) === "text") index++;
+      // Ragged input could otherwise expand a few KB into millions of empty cells.
+      if (header.labels.length * (index - start - 1) > 8192) {
+        blocks.push(<pre key={key} className="message-code">{lines.slice(start, index).join("\n")}</pre>);
+        continue;
+      }
+      const rows = lines.slice(start + 2, index).map(tableCells);
+      blocks.push(<div className="message-table-scroll" key={key} role="group" aria-label="Таблица сообщения" tabIndex={0}>
+        <table><thead><tr>{header.labels.map((label, col) =>
+          <th key={col} scope="col" style={{ textAlign: header.align[col] }}>{renderInlineText(label, key + "-h" + col)}</th>
+        )}</tr></thead>
+        {rows.length > 0 && <tbody>{rows.map((row, r) => <tr key={r}>{header.labels.map((_, col) =>
+          <td key={col} style={{ textAlign: header.align[col] }}>{renderInlineText(row[col] ?? "", key + "-" + r + "-" + col)}</td>
+        )}</tr>)}</tbody>}</table>
+      </div>);
+      continue;
+    }
+
     const paragraph: string[] = [];
-    while (index < lines.length && markdownLineKind(lines[index]) === "text") {
+    do {
       paragraph.push(lines[index]);
       index += 1;
-    }
+    } while (index < lines.length && markdownLineKind(lines[index]) === "text" && !tableHeader(lines, index));
     blocks.push(
       <p key={key} className={textClass}>
         {renderInlineText(paragraph.join(" ").trim(), key)}

@@ -77,4 +77,21 @@ const plainRendered = html(renderTextBlocks(plainMessage) as unknown as ReactNod
 assert(plainRendered.includes("some text"), "unknown-language code block lost its text");
 assert(!plainRendered.includes("<b>"), "code content was interpreted as HTML");
 
+const renderTable = (text: string) => html(renderMarkdownBlock(text, "table", false));
+const tabular = renderTable("Intro\nName | Amount\n:-- | --:\n**Item** | `a\\|b`\nshort\n\nAfter");
+assert(tabular.includes("<p") && tabular.includes("Intro</p>") && tabular.includes("After</p>"), "swallowed adjacent paragraph");
+assert(tabular.includes("<table>") && tabular.includes('<th scope="col"') && tabular.includes("text-align:right"), "missing table headers/alignment");
+assert(tabular.includes("<strong>Item</strong>") && tabular.includes("a|b</code>") && tabular.includes("short</td>"),
+  "inline cell text or a short row was lost");
+assert((tabular.match(/<td /g) ?? []).length === 4, "short row must keep its empty column");
+assert(!renderTable("| A | B |\n| --- |\n| one |").includes("<table"), "mismatched columns became a table");
+assert(!renderTable("echo abc | cat\nNo separator").includes("<table"), "ordinary pipes became a table");
+const cells = renderTable("| A | B |\n| :-: | --- |\n| <i>raw</i> | 2 | ignored |\n> end");
+assert(cells.includes("&lt;i&gt;raw&lt;/i&gt;") && !cells.includes("ignored") && cells.includes("<blockquote"), "invalid row or raw HTML handling");
+const fenced = html(renderTextBlocks({ id: "fence", role: "assistant", text: "```\n| A |\n| --- |\n```" }));
+assert(!fenced.includes("<table"), "parsed a table inside fenced code");
+const many = Array(128).fill("a").join("|") + "\n" + Array(128).fill("---").join("|") + "\n" + "value\n".repeat(75);
+const bounded = renderTable(many);
+assert(!bounded.includes("<table") && bounded.includes("<pre") && bounded.includes("value"), "ragged table expanded or lost its source");
+
 console.log("markdown rendering: ok");
