@@ -143,6 +143,7 @@ export async function testUserJourney(page, base) {
   };
   await openRename(); await title.fill("Отмена"); await title.press("Escape");
   await rename.waitFor({ state: "detached" });
+  assert(await focused(row), "cancel did not return focus to the visible chat");
   await openRename(); assert.equal(await title.inputValue(), "Заметки");
   await title.fill("   "); await title.press("Enter");
   await rename.getByRole("alert").getByText("Название чата не может быть пустым.").waitFor();
@@ -161,7 +162,11 @@ export async function testUserJourney(page, base) {
   await title.press("Enter"); await rename.waitFor({ state: "detached" });
   assert.deepEqual(submittedTitles, [alias, alias]);
   await page.locator(".chat-title h1", { hasText: alias }).waitFor();
-  await search.fill(alias.toUpperCase()); await page.locator(".thread-main", { hasText: alias }).waitFor();
+  assert.equal(await page.locator('.thread-row[data-thread-id="A"]').count(), 0, "old query kept the renamed chat");
+  assert(await focused(search), "filtered-out rename target left focus outside the sidebar");
+  await page.keyboard.insertText(alias.toUpperCase());
+  assert.equal(await search.inputValue(), alias.toUpperCase());
+  await page.locator(".thread-main", { hasText: alias }).waitFor();
   assert.equal(await composer.inputValue(), "Черновик перед переименованием");
   await search.fill("не найдено");
   await page.getByText("По этому запросу чаты не найдены.").waitFor();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.11 - 2026-12-02
+
+- After renaming a chat that no longer matches the search, type immediately to replace the old query. If the chat is still visible, keyboard focus returns to its row.
+
 ## 1.11.10 - 2026-12-02
 
 - Renaming a chat keeps the entered name and shows errors inside the dialog. Retry there without typing it again. The chat list and header show the new name only after the save succeeds.

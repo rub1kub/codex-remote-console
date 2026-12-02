@@ -1291,11 +1291,22 @@ export default function App() {
   const [renameError, setRenameError] = useState("");
   const [savingTitle, setSavingTitle] = useState(false);
   const renameInputRef = useRef<HTMLInputElement>(null);
+  const renameOpenerRef = useRef<HTMLElement | null>(null);
+  const chatSearchRef = useRef<HTMLInputElement>(null);
   const renamePending = useRef(false);
   useLayoutEffect(() => {
     if (renamingThread) {
       renameInputRef.current?.focus();
       renameInputRef.current?.select();
+    } else if (renameOpenerRef.current) {
+      const opener = renameOpenerRef.current;
+      renameOpenerRef.current = null;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (opener.isConnected) opener.focus({ preventScroll: true });
+      else if (chatSearchRef.current && !chatSearchRef.current.disabled) {
+        chatSearchRef.current.focus({ preventScroll: true });
+        chatSearchRef.current.select();
+      }
     }
   }, [renamingThread]);
   const [deletingThread, setDeletingThread] = useState<CodexThread | null>(null);
@@ -3335,7 +3346,9 @@ export default function App() {
               : thread
           );
         }
-        return [message.result.thread, ...current];
+        // Reading a local-alias match must not turn it into a server search
+        // result. Otherwise it remains in the list after the alias changes.
+        return searchRef.current.trim() ? current : [message.result.thread, ...current];
       });
       return;
     }
@@ -4184,7 +4197,8 @@ export default function App() {
     }
   }
 
-  function openRenameThread(thread: CodexThread) {
+  function openRenameThread(thread: CodexThread, opener: HTMLElement) {
+    renameOpenerRef.current = opener;
     setRenameError("");
     setRenamingThread(thread);
     setRenameValue(displayTitleOf(thread, threadMetadata[thread.id]));
@@ -4671,7 +4685,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.10";
+  const appVersion = "1.11.11";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -5346,6 +5360,7 @@ export default function App() {
             <div className="search-box">
               <Search size={15} />
               <input
+                ref={chatSearchRef}
                 value={search}
                 disabled={connection !== "connected"}
                 onChange={(event) => refreshThreads(event.target.value)}
@@ -7356,7 +7371,7 @@ export default function App() {
             type="button"
             role="menuitem"
             onClick={() => {
-              openRenameThread(threadMenu.thread);
+              openRenameThread(threadMenu.thread, threadMenu.opener);
               setThreadMenu(null);
             }}
           >
