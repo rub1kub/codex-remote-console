@@ -121,6 +121,48 @@ export async function testUserJourney(page, base) {
   await page.getByRole("menuitem", { name: "Архивировать" }).click();
   await page.getByText(/Не удалось архивировать чат/).first().waitFor();
   assert(await row.isVisible(), "archive failure removed the original chat");
+  await composer.fill("Черновик перед переименованием");
+  const rename = dialog("Переименовать чат"), title = rename.getByRole("textbox", { name: "Название" });
+  const submittedTitles = [];
+  let releaseRefusal;
+  const refusalGate = new Promise(resolve => { releaseRefusal = resolve; });
+  await page.route("**/api/thread-metadata/A", async route => {
+    const name = route.request().postDataJSON().title;
+    submittedTitles.push(name);
+    if (submittedTitles.length === 1) {
+      await refusalGate;
+      return route.fulfill({ status: 409, json: { error: "Не удалось записать имя" } });
+    }
+    return route.fulfill({ json: { metadata: { title: name } } });
+  });
+  const openRename = async () => {
+    await row.press("Shift+F10");
+    await chatMenu.getByRole("menuitem", { name: "Переименовать" }).press("Enter");
+    await title.waitFor();
+    assert(await focused(title), "rename dialog does not receive immediate typing");
+  };
+  await openRename(); await title.fill("Отмена"); await title.press("Escape");
+  await rename.waitFor({ state: "detached" });
+  await openRename(); assert.equal(await title.inputValue(), "Заметки");
+  await title.fill("   "); await title.press("Enter");
+  await rename.getByRole("alert").getByText("Название чата не может быть пустым.").waitFor();
+  assert.equal(submittedTitles.length, 0);
+  const alias = "Имя после повтора";
+  await title.fill(alias);
+  const pendingRequest = page.waitForRequest(r => r.method() === "PATCH" && r.url().endsWith("/api/thread-metadata/A"));
+  await title.press("Enter"); await pendingRequest;
+  await rename.getByRole("button", { name: "Сохраняю…" }).waitFor();
+  await title.press("Enter"); assert(await row.isVisible());
+  assert.equal(await page.locator(".chat-title h1").innerText(), "Заметки");
+  releaseRefusal();
+  await rename.getByRole("alert").getByText("Не удалось записать имя").waitFor();
+  assert.equal(await title.inputValue(), alias); assert(await focused(title));
+  assert.deepEqual(submittedTitles, [alias]);
+  await title.press("Enter"); await rename.waitFor({ state: "detached" });
+  assert.deepEqual(submittedTitles, [alias, alias]);
+  await page.locator(".chat-title h1", { hasText: alias }).waitFor();
+  await search.fill(alias.toUpperCase()); await page.locator(".thread-main", { hasText: alias }).waitFor();
+  assert.equal(await composer.inputValue(), "Черновик перед переименованием");
   await search.fill("не найдено");
   await page.getByText("По этому запросу чаты не найдены.").waitFor();
   await page.keyboard.press("Control+j");

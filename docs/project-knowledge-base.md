@@ -230,7 +230,9 @@ JSON body ограничен 25 MiB. Отдельного bearer token межд�
 | PATCH | `/api/thread-metadata/:threadId` | Pin, local title, local hidden state |
 
 Метаданные не переписывают upstream Codex transcript. Они являются локальным
-presentation layer.
+presentation layer. При переименовании список и заголовок получают новое имя
+только после успешного PATCH. Ошибка валидации или записи показывается у поля;
+введённый текст остаётся доступен для исправления или повтора.
 
 ### Read-only инструменты проекта
 

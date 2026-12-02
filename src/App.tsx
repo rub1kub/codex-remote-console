@@ -1288,6 +1288,16 @@ export default function App() {
   const [openComposerSubmenu, setOpenComposerSubmenu] = useState<"model" | "speed" | null>(null);
   const [renamingThread, setRenamingThread] = useState<CodexThread | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [renameError, setRenameError] = useState("");
+  const [savingTitle, setSavingTitle] = useState(false);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const renamePending = useRef(false);
+  useLayoutEffect(() => {
+    if (renamingThread) {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [renamingThread]);
   const [deletingThread, setDeletingThread] = useState<CodexThread | null>(null);
   const [pendingDeleteThreadId, setPendingDeleteThreadId] = useState("");
   const [isCommandOpen, setCommandOpen] = useState(false);
@@ -4175,31 +4185,30 @@ export default function App() {
   }
 
   function openRenameThread(thread: CodexThread) {
+    setRenameError("");
     setRenamingThread(thread);
     setRenameValue(displayTitleOf(thread, threadMetadata[thread.id]));
   }
 
   async function saveThreadTitle(event: FormEvent) {
     event.preventDefault();
-    if (!renamingThread) return;
+    if (!renamingThread || renamePending.current) return;
 
     const nextTitle = renameValue.trim();
     if (!nextTitle) {
-      setError("Название чата не может быть пустым.");
+      setRenameError("Название чата не может быть пустым.");
+      renameInputRef.current?.focus();
       return;
     }
 
     const threadId = renamingThread.id;
-    const previous = threadMetadata;
-    setRenamingThread(null);
-    setThreadMetadata((current) => ({
-      ...current,
-      [threadId]: { ...current[threadId], title: nextTitle }
-    }));
-
+    renamePending.current = true;
+    setSavingTitle(true);
+    setRenameError("");
     try {
       const response = await fetch(`/api/thread-metadata/${encodeURIComponent(threadId)}`, {
         method: "PATCH",
+        signal: AbortSignal.timeout(15000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title: nextTitle })
       });
@@ -4207,18 +4216,18 @@ export default function App() {
       if (!response.ok) {
         throw new Error(data.error || "Не удалось переименовать чат.");
       }
-      setThreadMetadata((current) => {
-        const next = { ...current };
-        if (hasThreadMetadata(data.metadata)) {
-          next[threadId] = data.metadata;
-        } else {
-          delete next[threadId];
-        }
-        return next;
-      });
-    } catch (renameError) {
-      setThreadMetadata(previous);
-      setError(renameError instanceof Error ? renameError.message : "Не удалось переименовать чат.");
+      setThreadMetadata(current => ({
+        ...current, [threadId]: { ...current[threadId], title: data.metadata?.title ?? nextTitle }
+      }));
+      setRenamingThread(null);
+    } catch (failure) {
+      setRenameError(failure instanceof Error && failure.name === "TimeoutError"
+        ? "Нет ответа о сохранении. Можно повторить попытку."
+        : failure instanceof Error ? failure.message : "Не удалось переименовать чат.");
+      renameInputRef.current?.focus();
+    } finally {
+      renamePending.current = false;
+      setSavingTitle(false);
     }
   }
 
@@ -4662,7 +4671,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.9";
+  const appVersion = "1.11.10";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -6376,14 +6385,14 @@ export default function App() {
       )}
 
       {renamingThread && renderLayer(
-        <DialogBackdrop label="Переименовать чат" dismiss={() => setRenamingThread(null)}>
-          <form className="profile-modal chat-modal" onSubmit={saveThreadTitle}>
+        <DialogBackdrop label="Переименовать чат" dismiss={() => { if (!renamePending.current) setRenamingThread(null); }}>
+          <form className="profile-modal chat-modal" onSubmit={saveThreadTitle} aria-busy={savingTitle}>
             <div className="modal-head">
               <div>
                 <h2>Переименовать чат</h2>
                 <p>{renamingThread.cwd || selectedProfile?.projectPath}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setRenamingThread(null)}>
+              <button type="button" className="icon-button" aria-label="Закрыть" disabled={savingTitle} onClick={() => setRenamingThread(null)}>
                 <X size={16} />
               </button>
             </div>
@@ -6391,17 +6400,21 @@ export default function App() {
               Название
               <input
                 value={renameValue}
-                onChange={(event) => setRenameValue(event.target.value)}
-                autoFocus
+                ref={renameInputRef}
+                onChange={(event) => { setRenameValue(event.target.value); setRenameError(""); }}
+                aria-describedby={renameError ? "chat-rename-error" : undefined}
+                aria-invalid={Boolean(renameError && !renameValue.trim())}
+                readOnly={savingTitle}
                 autoComplete="off"
               />
             </label>
+            {renameError && <p className="profile-save-error" id="chat-rename-error" role="alert">{renameError}</p>}
             <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => setRenamingThread(null)}>
+              <button type="button" className="secondary-button" disabled={savingTitle} onClick={() => setRenamingThread(null)}>
                 Отмена
               </button>
-              <button type="submit" className="primary-button">
-                Сохранить
+              <button type="submit" className="primary-button" disabled={savingTitle}>
+                {savingTitle ? "Сохраняю…" : "Сохранить"}
               </button>
             </div>
           </form>

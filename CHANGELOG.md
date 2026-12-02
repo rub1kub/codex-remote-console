@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.10 - 2026-12-02
+
+- Renaming a chat keeps the entered name and shows errors inside the dialog. Retry there without typing it again. The chat list and header show the new name only after the save succeeds.
+
 ## 1.11.9 - 2026-12-02
 
 - Selecting a task template appends it to the draft and returns the caret to the editor. Opening the picker with `/templates` preserves attachments and any text after the command. Neither action sends a message.
