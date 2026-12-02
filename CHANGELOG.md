@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.15 - 2026-12-03
+
+- The approval dialog's × button is labeled “Отклонить запрос” (decline request). Close buttons in project, chat and tool dialogs also name their actions for screen readers.
+
 ## 1.11.14 - 2026-12-02
 
 - Switch chats while a file is being read: the file stays with the original draft, and the next chat can accept its own files immediately.

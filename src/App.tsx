@@ -4741,7 +4741,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.14";
+  const appVersion = "1.11.15";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -6508,7 +6508,7 @@ export default function App() {
                 <h2>Удалить чат?</h2>
                 <p>{displayTitleOf(deletingThread, threadMetadata[deletingThread.id])}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setDeletingThread(null)}>
+              <button type="button" className="icon-button" aria-label="Отменить удаление чата" onClick={() => setDeletingThread(null)}>
                 <X size={16} />
               </button>
             </div>
@@ -6540,7 +6540,7 @@ export default function App() {
                   {approvalRequests.length > 1 ? ` · ещё ${approvalRequests.length - 1}` : ""}
                 </p>
               </div>
-              <button type="button" className="icon-button" onClick={() => respondApproval("decline")}>
+              <button type="button" className="icon-button" aria-label="Отклонить запрос" title="Отклонить запрос" onClick={() => respondApproval("decline")}>
                 <X size={16} />
               </button>
             </div>
@@ -6583,7 +6583,7 @@ export default function App() {
                 <h2>Изменения</h2>
                 <p>{diffPanel.files.length ? `${diffPanel.files.length} файлов` : selectedProfile?.projectPath}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setDiffPanel({ open: false, loading: false, files: [] })}>
+              <button type="button" className="icon-button" aria-label="Закрыть изменения" onClick={() => setDiffPanel({ open: false, loading: false, files: [] })}>
                 <X size={16} />
               </button>
             </div>
@@ -6634,7 +6634,7 @@ export default function App() {
                 <h2>Проверка проекта</h2>
                 <p>{selectedProfile?.projectPath || "Проект не выбран"}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setHealthPanel({ open: false, loading: false })}>
+              <button type="button" className="icon-button" aria-label="Закрыть проверку проекта" onClick={() => setHealthPanel({ open: false, loading: false })}>
                 <X size={16} />
               </button>
             </div>
@@ -6701,7 +6701,7 @@ export default function App() {
                 <h2>Команды проекта</h2>
                 <p>{selectedProfile?.projectPath || "Проект не выбран"}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setCommandRunner({ open: false, running: false, command: "" })}>
+              <button type="button" className="icon-button" aria-label="Закрыть команды проекта" onClick={() => setCommandRunner({ open: false, running: false, command: "" })}>
                 <X size={16} />
               </button>
             </div>
@@ -7039,7 +7039,7 @@ export default function App() {
                 <h2>MCP</h2>
                 <p>{selectedProfile?.projectPath || "Проект не выбран"}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setMcpPanel((current) => ({ ...current, open: false }))}>
+              <button type="button" className="icon-button" aria-label="Закрыть список MCP-серверов" onClick={() => setMcpPanel((current) => ({ ...current, open: false }))}>
                 <X size={16} />
               </button>
             </div>
@@ -7150,7 +7150,7 @@ export default function App() {
                 <h2>Ход работы</h2>
                 <p>{activeThreadTitle || selectedProfile?.projectPath}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setTimelinePanel({ open: false })}>
+              <button type="button" className="icon-button" aria-label="Закрыть ход работы" onClick={() => setTimelinePanel({ open: false })}>
                 <X size={16} />
               </button>
             </div>
@@ -7227,7 +7227,7 @@ export default function App() {
                     <RefreshCw size={15} />
                   </button>
                 )}
-                <button type="button" className="icon-button" onClick={() => setTerminalOpen(false)}>
+                <button type="button" className="icon-button" aria-label="Скрыть терминал" onClick={() => setTerminalOpen(false)}>
                   <X size={16} />
                 </button>
               </div>
@@ -7302,7 +7302,7 @@ export default function App() {
                 <button type="button" className="secondary-button" onClick={() => void copyErrorReport()}>
                   Отчет
                 </button>
-                <button type="button" className="icon-button" onClick={() => setJournalOpen(false)}>
+                <button type="button" className="icon-button" aria-label="Закрыть журнал событий" onClick={() => setJournalOpen(false)}>
                   <X size={16} />
                 </button>
               </div>
@@ -7522,7 +7522,7 @@ export default function App() {
                 <h2>Удалить проект?</h2>
                 <p>{projectTitleOf(deletingProfile)}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setDeletingProfile(null)}>
+              <button type="button" className="icon-button" aria-label="Отменить удаление проекта" onClick={() => setDeletingProfile(null)}>
                 <X size={16} />
               </button>
             </div>

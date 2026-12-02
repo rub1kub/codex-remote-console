@@ -207,6 +207,23 @@ export async function testChat(page, url, capture) {
   assert.equal(await chip("fast-B.txt").count(), 0);
   assert.equal(await composer.inputValue(), "Draft A while reading");
   await chip("slow-A.txt").click();
+  await composer.focus();
+  const approval = page.getByRole("dialog", { name: "Запрос подтверждения" });
+  for (const id of [41, 42]) emit({ type: "notification", message: { id, method: "item/commandExecution/requestApproval", params: { command: "fixture-" + id } } });
+  await approval.getByText(/ещё 1/).waitFor();
+  await page.keyboard.press("Escape"); await page.keyboard.press("Tab");
+  const decline = approval.getByRole("button", { name: "Отклонить запрос", exact: true });
+  assert(await decline.evaluate(el => el === document.activeElement));
+  assert(!requests.some(r => r.type === "respondRequest"));
+  await decline.press("Enter");
+  const declined = await take("respondRequest");
+  assert.equal(declined.requestId, 41); assert.equal(declined.result.decision, "decline");
+  await approval.getByText("fixture-42").waitFor();
+  await approval.getByRole("button", { name: "Разрешить", exact: true }).press("Enter");
+  const approved = await take("respondRequest");
+  assert.equal(approved.requestId, 42); assert.equal(approved.result.decision, "accept");
+  await approval.waitFor({ state: "detached" });
+  assert(await composer.evaluate(el => el === document.activeElement));
   // A failed historical attach occurs BEFORE turn/start. Never show the
   // optimistic message as delivered, lose attachments or overwrite new work.
   await page.route("**/api/project/checkpoint", route => route.fulfill({ json: { error: "Fixture workspace" } }));
