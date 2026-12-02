@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.36 - 2026-12-03
+
+- Search results now distinguish an open line from a match outside the preview or one that changed. An unavailable line shows its search excerpt without reading more of the file.
+- File previews preserve leading blank lines, indentation and literal section markers, keeping line numbers aligned with search.
+
 ## 1.11.35 - 2026-12-03
 
 - Saving project instructions keeps the editor focused and preserves its caret after a refusal or a successful save. If you switch tabs while saving, the response does not move focus back.

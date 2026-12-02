@@ -18,6 +18,7 @@ const {
   searchProjectFiles
 } = require("../build/server/remoteExec.js");
 const execFileAsync = promisify(execFile);
+const previewFixture = "\n\n  indented\r\n__CODEX_REMOTE_SECTION__ content\nword here  \n\n";
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -51,6 +52,8 @@ async function verifyProjectCommands(profile, canonicalRoot, label) {
   assert(file.path === "src/index.js", `${label}: file preview returns wrong path`);
   assert(file.content.includes("console.log"), `${label}: file preview misses content`);
   assert(!file.binary, `${label}: text file marked as binary`);
+  const preserved = await readProjectFile(profile, {}, "src/layout.txt");
+  assert(preserved.content === previewFixture, `${label}: preview shifted or cut literal file lines`);
 
   const matches = await searchProjectFiles(profile, {}, "untracked");
   assert(matches.some((match) => match.path === "notes/untracked.txt"), `${label}: file search misses untracked file`);
@@ -129,6 +132,7 @@ async function main() {
       }
     }, null, 2));
     await writeFile(path.join(root, "src", "index.js"), "console.log('ok')\n");
+    await writeFile(path.join(root, "src", "layout.txt"), previewFixture);
     await writeFile(path.join(root, "staged.txt"), "committed staged content\n");
     await writeFile(path.join(root, "tracked-unstaged.txt"), "committed unstaged content\n");
     await writeFile(path.join(root, "renamed-old.txt"), "rename content\n");

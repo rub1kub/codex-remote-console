@@ -65,6 +65,7 @@ import { useTerminalInput } from "./useTerminalInput";
 import { useThreadOrders } from "./useThreadOrders";
 import { DraftFileReads } from "./draftFileReads";
 import { useSkillCatalog } from "./useSkillCatalog";
+import { fileMatchPreview } from "./fileMatchPreview";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import { DeleteProfileDialog } from "./DeleteProfileDialog";
@@ -236,7 +237,7 @@ type FilePanelState = {
   contentQuery?: string;
   contentLoading?: boolean;
   contentResults?: ContentSearchMatch[];
-  pendingLine?: number;
+  selectedMatch?: ContentSearchMatch;
   listing?: ProjectFileListing;
   file?: ProjectFileContent;
   error?: string;
@@ -1314,6 +1315,7 @@ export default function App() {
     path: "."
   });
   const fileRequests = useRef({ preview: 0, names: 0, contents: 0 });
+  const preview = useMemo(() => fileMatchPreview(filePanel.file, filePanel.selectedMatch), [filePanel.file, filePanel.selectedMatch]);
   const mcpSequence = useRef(0);
   const pendingMcpStatus = useRef<{ viewId: number; signal: AbortSignal } | null>(null);
   const [mcpServerStatus, setMcpServerStatus] = useState<McpServerStatusResult | null>(null);
@@ -1911,12 +1913,12 @@ export default function App() {
   }, [skillMentionQuery, skills]);
 
   useEffect(() => {
-    if (!filePanel.pendingLine || !filePanel.file || filePanel.loading) return;
+    if (!preview?.activeLine) return;
     const container = filePreviewRef.current;
     if (!container) return;
-    const target = container.querySelector(`[data-line="${filePanel.pendingLine}"]`);
+    const target = container.querySelector(`[data-line="${preview.activeLine}"]`);
     target?.scrollIntoView({ block: "center" });
-  }, [filePanel.pendingLine, filePanel.file, filePanel.loading]);
+  }, [preview]);
 
   useEffect(() => {
     if (!isTerminalOpen) return;
@@ -2473,9 +2475,9 @@ export default function App() {
     }
   }
 
-  async function openProjectFile(pathValue: string, line?: number) {
+  async function openProjectFile(pathValue: string, match?: ContentSearchMatch) {
     const ticket = ++fileRequests.current.preview;
-    setFilePanel((current) => ({ ...current, loading: true, file: undefined, pendingLine: undefined, error: undefined }));
+    setFilePanel((current) => ({ ...current, loading: true, file: undefined, selectedMatch: undefined, error: undefined }));
     try {
       const response = await fetch("/api/project/file", {
         method: "POST",
@@ -2487,7 +2489,7 @@ export default function App() {
       if (!response.ok || !data.file) {
         throw new Error(data.error || "Не удалось прочитать файл.");
       }
-      setFilePanel((current) => ({ ...current, loading: false, file: data.file, pendingLine: line }));
+      setFilePanel((current) => ({ ...current, loading: false, file: data.file, selectedMatch: match }));
     } catch (fileError) {
       if (ticket !== fileRequests.current.preview) return;
       setFilePanel((current) => ({
@@ -4602,7 +4604,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.35";
+  const appVersion = "1.11.36";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6785,8 +6787,9 @@ export default function App() {
                                 <button
                                   key={`${match.line}-${index}`}
                                   type="button"
-                                  className={`content-match-row ${filePanel.file?.path === match.path && filePanel.pendingLine === match.line ? "active" : ""}`}
-                                  onClick={() => void openProjectFile(match.path, match.line)}
+                                  className={`content-match-row ${preview?.match.path === match.path && preview.activeLine === match.line ? "active" : ""}`}
+                                  aria-current={preview?.match.path === match.path && preview.activeLine === match.line ? "location" : undefined}
+                                  onClick={() => void openProjectFile(match.path, match)}
                                 >
                                   <small>{match.line}</small>
                                   <span>{highlightQueryIn(match.text.trim(), query, `${groupIndex}-${index}`)}</span>
@@ -6912,13 +6915,25 @@ export default function App() {
                     </div>
                     {filePanel.file.binary ? (
                       <div className="file-empty-preview">Бинарный файл. Предпросмотр скрыт.</div>
-                    ) : filePanel.pendingLine ? (
+                    ) : preview?.notice ? (
+                      <div className="file-match-fallback">
+                        <div role="status">
+                          <strong>{preview.notice}</strong>
+                          <p>Совпадение из поиска:</p>
+                          <code>{preview.match.text}</code>
+                        </div>
+                        <details key={preview.match.line + preview.match.path}>
+                          <summary>{filePanel.file.truncated ? "Показать начало файла" : "Показать текущее содержимое"}</summary>
+                          <pre className="file-preview-content">{filePanel.file.content || "Файл пустой."}</pre>
+                        </details>
+                      </div>
+                    ) : preview ? (
                       <pre className="file-preview-content lined" ref={filePreviewRef}>
-                        {(filePanel.file.content || "").split("\n").map((lineText, index) => (
+                        {preview.lines.map((lineText, index) => (
                           <div
                             key={index}
                             data-line={index + 1}
-                            className={filePanel.pendingLine === index + 1 ? "preview-line active" : "preview-line"}
+                            className={preview.activeLine === index + 1 ? "preview-line active" : "preview-line"}
                           >
                             <span className="preview-line-number">{index + 1}</span>
                             <span className="preview-line-text">{lineText || " "}</span>

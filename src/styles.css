@@ -3016,6 +3016,19 @@ textarea:focus {
   padding: 8px 0;
 }
 
+.file-match-fallback {
+  min-width: 0;
+  padding: 14px;
+  overflow: auto;
+  color: var(--text-1);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.file-match-fallback p { margin: 8px 0 2px; color: var(--text-2); }
+.file-match-fallback code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-match-fallback details { margin-top: 16px; }
+.file-match-fallback summary { cursor: pointer; }
+
 .preview-line {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);

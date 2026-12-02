@@ -901,7 +901,7 @@ export async function readProjectFile(
     'if [ -z "$TARGET_PATH" ]; then printf "not a file or outside project\\n" >&2; exit 2; fi',
     'SIZE="$(wc -c < "$TARGET_PATH" 2>/dev/null | tr -d " ")";',
     'printf "__CODEX_REMOTE_SECTION__ meta\\n"',
-    'printf "path=%s\\nsize=%s\\n" "$REQUESTED" "${SIZE:-0}"',
+    'printf "size=%s\\n" "${SIZE:-0}"',
     'if ! LC_ALL=C grep -Iq . "$TARGET_PATH" 2>/dev/null && [ "${SIZE:-0}" != "0" ]; then printf "binary=1\\n__CODEX_REMOTE_SECTION__ content\\n"; exit 0; fi',
     'printf "binary=0\\ntruncated=%s\\n" "$([ "${SIZE:-0}" -gt 120000 ] && printf 1 || printf 0)"',
     'printf "__CODEX_REMOTE_SECTION__ content\\n"',
@@ -911,17 +911,20 @@ export async function readProjectFile(
   if (result.exitCode !== 0) {
     throw new Error(result.stderr.trim() || "Не удалось прочитать файл.");
   }
-  const sections = parseSections(result.stdout);
-  const meta = parseKeyValue(sectionBody(sections, "meta"));
+  // Only the header is structured; file text can contain whitespace, CRLF
+  // or even a section marker. Do not feed the payload to the section parser.
+  const marker = "\n__CODEX_REMOTE_SECTION__ content\n";
+  const boundary = result.stdout.indexOf(marker);
+  if (boundary < 0) throw new Error("Не удалось прочитать содержимое файла.");
+  const meta = parseKeyValue(sectionBody(parseSections(result.stdout.slice(0, boundary)), "meta"));
   const size = Number(meta.size) || 0;
   const binary = meta.binary === "1";
-  const content = binary ? "" : sectionBody(sections, "content");
   return {
-    path: meta.path || relativePath,
-    content,
+    path: relativePath,
+    content: binary ? "" : result.stdout.slice(boundary + marker.length),
     size,
     binary,
-    truncated: meta.truncated === "1" || content.length >= 120000
+    truncated: meta.truncated === "1"
   };
 }
 
