@@ -1447,6 +1447,8 @@ export default function App() {
   const viewId = useRef(0);
   const listId = useRef(0);
   const indexRequest = useRef(0);
+  const listScope = useRef<{ term: string; archived: boolean } | null>(null);
+  const [listStatus, setListStatus] = useState<{ phase: "ready" | "loading" } | { phase: "error"; text: string }>({ phase: "ready" });
   const [searchIndex, setSearchIndex] = useState<CodexThread[]>([]);
   const wantedProfile = useRef("");
   const restoreOnSocketOpen = useRef(false);
@@ -1849,6 +1851,8 @@ export default function App() {
     setSearchIndex([]);
     setThreads([]);
     indexRequest.current = 0;
+    listScope.current = null;
+    setListStatus({ phase: "ready" });
     if (connection === "connected") {
       send({ type: "listThreads", searchTerm: "", archived: showArchivedThreads });
       if (searchRef.current) send({ type: "listThreads", searchTerm: searchRef.current, archived: showArchivedThreads });
@@ -2305,6 +2309,12 @@ export default function App() {
         if (payload.type !== "readThread") payload.model = turnSettingsRef.current.model;
       } else if (payload.type === "listThreads") {
         payload = { archived: showArchivedThreads, ...payload, viewId: ++listId.current };
+        const scope = { term: String(payload.searchTerm ?? ""), archived: Boolean(payload.archived) };
+        if (scope.term !== listScope.current?.term || scope.archived !== listScope.current?.archived) {
+          setThreads([]);
+        }
+        listScope.current = scope;
+        setListStatus({ phase: "loading" });
         if (!payload.searchTerm) indexRequest.current = listId.current;
       }
       wsRef.current.send(JSON.stringify(payload));
@@ -3242,6 +3252,7 @@ export default function App() {
       if (message.viewId === indexRequest.current) setSearchIndex(message.result.data || []);
       if (message.viewId !== undefined && message.viewId !== listId.current) return;
       const nextThreads = message.result.data || [];
+      setListStatus({ phase: "ready" });
       setThreads(nextThreads);
       setActiveThread((current) => {
         if (!current) return current;
@@ -3287,7 +3298,7 @@ export default function App() {
         }
         // Reading a local-alias match must not turn it into a server search
         // result. Otherwise it remains in the list after the alias changes.
-        return searchRef.current.trim() ? current : [message.result.thread, ...current];
+        return listScope.current?.term.trim() || listScope.current?.archived ? current : [message.result.thread, ...current];
       });
       return;
     }
@@ -3405,8 +3416,12 @@ export default function App() {
         }
         if (id !== activeWorkspaceTaskIdRef.current) return;
       }
+      if (message.operation === "listThreads") {
+        if (message.viewId === listId.current) setListStatus({ phase: "error", text: friendlyErrorMessage(message.message) });
+        return;
+      }
       if (message.viewId !== undefined) {
-        if (message.viewId !== (message.operation === "listThreads" ? listId.current : viewId.current)) return;
+        if (message.viewId !== viewId.current) return;
         if (message.operation === "steerTurn") {
           pendingSteer.current = null;
           setSteering(false);
@@ -3414,7 +3429,7 @@ export default function App() {
           return;
         }
         if (message.operation === "olderTurns") setOlderPending(false);
-        else if (message.operation !== "listThreads") {
+        else {
           setLoadingThreadId("");
           setHistoryFailed(message.operation === "readThread");
         }
@@ -3574,7 +3589,10 @@ export default function App() {
         replaceQueue(taskQueueRef.current.map(t => t.chatKey === newKey ? { ...t, chatKey: key } : t));
         updateWorkspaceTask(activeWorkspaceTaskIdRef.current, { threadId: params.thread.id });
       }
-      setThreads((current) => [params.thread, ...current.filter((thread) => thread.id !== params.thread.id)]);
+      // Only a list reply can add a server match to a search or archived view.
+      if (!listScope.current?.term.trim() && !listScope.current?.archived) {
+        setThreads((current) => [params.thread, ...current.filter((thread) => thread.id !== params.thread.id)]);
+      }
     }
 
     if (method === "turn/started") {
@@ -4665,7 +4683,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.39";
+  const appVersion = "1.11.40";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5419,7 +5437,19 @@ export default function App() {
                   {group.items.map(renderThreadRow)}
                 </section>
               ))}
-              {connection === "connected" && visibleThreads.length === 0 && (
+              {connection === "connected" && listStatus.phase === "error" && (
+                <div className="thread-list-failure">
+                  <span role="alert">Не удалось загрузить список чатов. {listStatus.text}</span>
+                  <button type="button" className="secondary-button" onClick={() => {
+                    chatSearchRef.current?.focus();
+                    refreshThreads();
+                  }}>Повторить загрузку</button>
+                </div>
+              )}
+              {connection === "connected" && listStatus.phase === "loading" && !visibleThreads.length && (
+                <div className="empty-note" role="status">{search.trim() ? "Ищу чаты…" : "Загружаю список чатов…"}</div>
+              )}
+              {connection === "connected" && listStatus.phase === "ready" && visibleThreads.length === 0 && (
                 <div className="empty-note">{search.trim() ? "По этому запросу чаты не найдены." : showArchivedThreads ? "В архиве пусто." : "В этой папке пока нет чатов."}</div>
               )}
             </ThreadReorderList>

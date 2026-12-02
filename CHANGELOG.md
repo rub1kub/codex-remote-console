@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.40 - 2026-12-03
+
+- Switching the chat search or archive no longer leaves unrelated results under the new filter. The sidebar distinguishes loading, no matches and failure, and offers a retry without disturbing the open conversation.
+
 ## 1.11.39 - 2026-12-03
 
 - Edits made while a project is being saved stay in the form for a second explicit save. When creating a project, that second save updates the same project instead of adding a duplicate.

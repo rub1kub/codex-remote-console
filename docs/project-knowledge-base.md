@@ -297,7 +297,7 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `checkCodexCli` | `profileId` | version/path/latest diagnostics |
 | `updateCodexCli` | `profileId` | install/update, затем повторная проверка |
 | `listModels` | — | `model/list` с pagination |
-| `listThreads` | optional search/archived | `thread/list` |
+| `listThreads` | `viewId`, optional search/archived | `thread/list`; новый фильтр убирает прежнюю выдачу. Ошибка и повтор относятся к списку, не к открытому чату. |
 | `newThread` | — | `thread/start` |
 | `readThread` | `threadId` | `thread/read includeTurns` |
 | `olderTurns` | `threadId`, `cursor`, `viewId` | одна предыдущая страница в хронологическом порядке |
@@ -1581,7 +1581,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
 `--only=terminal-input`, `--only=thread-order`, `--only=new-chat-draft`, `--only=skill-mentions`
-а также `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. В одноразовых локальных
+а также `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. В одноразовых локальных
 проектах эти проверки используют настоящее сохранение инструкций и поиск по содержимому,
 соответственно, без запуска Codex CLI.
 Имена через запятую запускают сценарии по очереди в одном браузере.
