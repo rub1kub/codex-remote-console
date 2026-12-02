@@ -998,6 +998,9 @@ Checkpoint не является backup ignored files и не заменяет r
 
 Если меняется редактор инструкций, нельзя убирать revision check: иначе два
 окна могут молча перезаписать изменения друг друга.
+Сохранение кнопкой или Cmd/Ctrl+S оставляет каретку в редакторе. Во время
+запроса поле доступно для выделения и копирования, но не для ввода. Ответ
+не управляет фокусом: если пользователь перешёл на другую вкладку, он остаётся там.
 
 ## 15. Frontend state machine
 
@@ -1556,7 +1559,9 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 Для готовой сборки можно запустить только затронутый сценарий:
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
-`--only=terminal-input`, `--only=thread-order`, `--only=new-chat-draft` или `--only=skill-mentions`.
+`--only=terminal-input`, `--only=thread-order`, `--only=new-chat-draft`, `--only=skill-mentions`
+или `--only=instruction-save`. Последний проверяет реальное сохранение в одноразовом
+локальном проекте и конфликт ревизии без запуска Codex CLI.
 Имена через запятую запускают сценарии по очереди в одном браузере.
 Это тот же изолированный сервер и один браузер без пересборки.
 

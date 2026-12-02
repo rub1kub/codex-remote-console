@@ -344,6 +344,7 @@ export function ProjectWorkbench({
 
   const drawerRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const instructionsEditorRef = useRef<HTMLTextAreaElement>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const requestIdentity = `${profileId}\u0000${password ?? ""}`;
@@ -734,6 +735,9 @@ export function ProjectWorkbench({
   async function saveInstructions() {
     if (!agentsFile || !agentsDirty || agentsTooLarge || instructionsSaving || instructionsLoading) return;
     const identity = requestIdentity;
+    // Keep the caret when the Save button becomes disabled. Do this on the
+    // gesture, never on a late response after the user has moved elsewhere.
+    instructionsEditorRef.current?.focus({ preventScroll: true });
     setInstructionsSaving(true);
     setInstructionConflict(null);
     setTabFeedback("instructions", null);
@@ -1234,10 +1238,10 @@ export function ProjectWorkbench({
                   </div>
                   <textarea
                     className="project-workbench-editor"
+                    ref={instructionsEditorRef}
                     value={agentsContent}
-                    readOnly={instructionsLoading}
-                    aria-busy={instructionsLoading}
-                    disabled={instructionsSaving}
+                    readOnly={instructionsLoading || instructionsSaving}
+                    aria-busy={instructionsLoading || instructionsSaving}
                     spellCheck={false}
                     aria-label="Содержимое AGENTS.md"
                     onChange={(event) => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.35 - 2026-12-03
+
+- Saving project instructions keeps the editor focused and preserves its caret after a refusal or a successful save. If you switch tabs while saving, the response does not move focus back.
+
 ## 1.11.34 - 2026-12-03
 
 - Switching projects while the skill picker is loading no longer leaves the new project waiting for the old catalog. A failed search is distinct from an empty result and can be retried without reconnecting.
