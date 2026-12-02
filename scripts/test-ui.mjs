@@ -18,13 +18,15 @@ import { testJournalReport } from "./test-journal-report.mjs";
 import { testSidebarWidth } from "./test-sidebar-width.mjs";
 import { testTransportRecovery } from "./test-transport-recovery.mjs";
 import { testApprovalInput } from "./test-approval-input.mjs";
+import { testTerminalInput } from "./test-terminal-input.mjs";
 
 const focusedChecks = {
   "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
-  "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput
+  "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput, "terminal-input": testTerminalInput
 };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
-if (only !== undefined && !Object.hasOwn(focusedChecks, only)) throw new Error("Unknown UI check: " + only);
+const selectedChecks = only?.split(",");
+for (const check of selectedChecks ?? []) if (!Object.hasOwn(focusedChecks, check)) throw new Error("Unknown UI check: " + check);
 
 const port = Number(process.env.CODEX_REMOTE_UI_TEST_PORT || 5199);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -71,7 +73,9 @@ let browser;
 try {
   await waitForServer();
   browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
-  if (only) await runFocused(focusedChecks[only]);
+  if (selectedChecks) {
+    for (const name of new Set(selectedChecks)) await runFocused(focusedChecks[name]);
+  }
   else await runFull();
   console.log(only ? "ui e2e: " + only + ": ok" : "ui e2e: ok");
 } catch (error) {

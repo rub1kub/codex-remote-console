@@ -48,6 +48,14 @@ export async function testApprovalInput(page, base) {
   assert.equal(checkpoints, 0); assert.equal(sends, 0);
   assert.deepEqual(decisions, [[11, "decline"], ["11", "acceptForSession"]]);
 
+  ask("mouse-a", "Первый щелчок"); ask("mouse-b", "Отдельное решение");
+  await dialog.getByText(/ещё 1/).waitFor();
+  await action("Отклонить").dblclick();
+  await dialog.getByText("Отдельное решение").waitFor();
+  assert.deepEqual(decisions.slice(2), [["mouse-a", "decline"]]);
+  await action("Разрешить").press("Enter"); await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(decisions.slice(2), [["mouse-a", "decline"], ["mouse-b", "accept"]]);
+
   ask("stale-a", "Запрос до отключения"); ask("stale-b", "Другой старый запрос");
   await dialog.getByText(/ещё 1/).waitFor();
   emit({ type: "connection", status: "idle" });
@@ -58,7 +66,7 @@ export async function testApprovalInput(page, base) {
   await project.click(); await page.getByRole("button", { name: profile.name + ". Подключено" }).waitFor();
   ask("stale-a", "Запрос новой сессии"); await dialog.getByText("Запрос новой сессии").waitFor();
   await action("Отклонить").press("Space"); await dialog.waitFor({ state: "detached" });
-  assert.deepEqual(decisions, [[11, "decline"], ["11", "acceptForSession"], ["stale-a", "decline"]]);
+  assert.deepEqual(decisions.slice(4), [["stale-a", "decline"]]);
   assert.equal(await editor.inputValue(), draft); assert.equal(sends, 0);
   await editor.press("Enter");
   await page.getByRole("alert").filter({ hasText: "Тест получил явную отправку" }).waitFor();

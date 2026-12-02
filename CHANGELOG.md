@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.31 - 2026-12-03
+
+- Double-clicking an approval decision no longer answers the next request.
+- Reopening a hidden terminal keeps its running session and output. Each project keeps its own input line and command history in memory, and pressing Down past the newest entry restores the line you were typing.
+
 ## 1.11.30 - 2026-12-03
 
 - Holding Enter on an approval answers only that request. It no longer answers the next prompt or sends the draft when focus returns to chat. Disconnecting a project dismisses its pending approvals without responding to them.

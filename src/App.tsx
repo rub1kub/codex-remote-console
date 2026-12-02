@@ -60,6 +60,8 @@ import { usePreferences } from "./usePreferences";
 import { useProfileTransfer } from "./useProfileTransfer";
 import { FileMentionPicker } from "./FileMentionPicker";
 import { ReportCopyButton } from "./ReportCopyButton";
+import { useApprovalGestures } from "./useApprovalGestures";
+import { useTerminalInput } from "./useTerminalInput";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import { DeleteProfileDialog } from "./DeleteProfileDialog";
@@ -215,6 +217,7 @@ type ApprovalRequest = {
 };
 type TerminalSessionState = {
   id: string;
+  profileId: string;
   output: string;
   running: boolean;
   error?: string;
@@ -1312,10 +1315,16 @@ export default function App() {
   const [templatesPanel, setTemplatesPanel] = useState<TemplatesPanelState>({ open: false });
   const [timelinePanel, setTimelinePanel] = useState<TimelinePanelState>({ open: false });
   const [isTerminalOpen, setTerminalOpen] = useState(false);
-  const [terminalSession, setTerminalSession] = useState<TerminalSessionState | null>(null);
-  const [terminalInput, setTerminalInput] = useState("");
-  const terminalHistoryRef = useRef<string[]>([]);
-  const terminalHistoryIndexRef = useRef<number | null>(null);
+  const [terminalSession, renderTerminalSession] = useState<TerminalSessionState | null>(null);
+  const terminalSessionRef = useRef<TerminalSessionState | null>(null);
+  const terminalLine = useTerminalInput(selectedProfileId);
+  function setTerminalSession(change: TerminalSessionState | null | ((session: TerminalSessionState | null) => TerminalSessionState | null)) {
+    const previous = terminalSessionRef.current;
+    const next = typeof change === "function" ? change(previous) : change;
+    if (previous === next) return;
+    terminalSessionRef.current = next;
+    renderTerminalSession(next);
+  }
   const terminalOutputRef = useRef<HTMLPreElement | null>(null);
   const [secretStatus, setSecretStatus] = useState<SecretStoreStatus | null>(null);
   const [appUpdate, setAppUpdate] = useState<AppUpdatePanelState>({ loading: false });
@@ -1354,7 +1363,7 @@ export default function App() {
     changeAttachments(composerKey, typeof update === "function" ? update : () => update);
   }
   const [approvalRequests, setApprovalRequests] = useState<ApprovalRequest[]>([]);
-  const approvalActivationKey = useRef("");
+  const approvalGestures = useApprovalGestures();
   const [showArchivedThreads, setShowArchivedThreads] = useState(false);
   const [recoveryTask, setRecoveryTask] = useState<StoredActiveTask | null>(() => readStoredActiveTask());
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
@@ -1947,6 +1956,7 @@ export default function App() {
       };
       socket.onclose = () => {
         if (disposed || wsRef.current !== socket) return;
+        setTerminalSession(null);
         leaveTaskConnection();
         restoreOnSocketOpen.current = Boolean(wantedProfile.current) && !manualDisconnectRef.current;
         connectionRef.current = "idle";
@@ -2653,49 +2663,27 @@ export default function App() {
 
   function openTerminalDrawer() {
     setTerminalOpen(true);
-    if (!terminalSession?.running && connectionRef.current === "connected") {
+    const profileId = selectedProfileIdRef.current;
+    const previous = terminalSessionRef.current;
+    if (connectionRef.current === "connected" && profileId && !(previous?.running && previous.profileId === profileId)) {
       const sessionId = `term-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const previousOutput = terminalSession && !terminalSession.error ? `${terminalSession.output}\n` : "";
-      setTerminalSession({ id: sessionId, output: previousOutput, running: true });
+      const previousOutput = previous?.profileId === profileId && !previous.error ? `${previous.output}\n` : "";
+      setTerminalSession({ id: sessionId, profileId, output: previousOutput, running: true });
       send({ type: "terminalOpen", sessionId });
     }
   }
 
-  function sendTerminalCommand(command: string) {
-    if (!terminalSession || !terminalSession.running || !command.trim()) return;
+  function sendTerminalCommand(command: string, fromInput = false) {
+    const live = terminalSessionRef.current;
+    if (!live?.running || terminalSession?.id !== live.id || live.profileId !== selectedProfileIdRef.current ||
+        connectionRef.current !== "connected" || !command.trim()) return;
     if (selectedProfile?.mode === "local") {
       setTerminalSession((current) =>
         current ? { ...current, output: `${current.output}$ ${command}\n` } : current
       );
     }
     send({ type: "terminalWrite", sessionId: terminalSession.id, data: `${command}\n` });
-    const history = terminalHistoryRef.current;
-    if (history[history.length - 1] !== command) history.push(command);
-    if (history.length > 100) history.shift();
-    terminalHistoryIndexRef.current = null;
-  }
-
-  function sendTerminalInput() {
-    sendTerminalCommand(terminalInput);
-    setTerminalInput("");
-  }
-
-  function navigateTerminalHistory(direction: -1 | 1) {
-    const history = terminalHistoryRef.current;
-    if (history.length === 0) return;
-    const currentIndex = terminalHistoryIndexRef.current;
-    let nextIndex: number | null;
-    if (direction === -1) {
-      nextIndex = currentIndex === null ? history.length - 1 : Math.max(0, currentIndex - 1);
-    } else if (currentIndex === null) {
-      return;
-    } else if (currentIndex >= history.length - 1) {
-      nextIndex = null;
-    } else {
-      nextIndex = currentIndex + 1;
-    }
-    terminalHistoryIndexRef.current = nextIndex;
-    setTerminalInput(nextIndex === null ? "" : history[nextIndex]);
+    terminalLine.record(command, fromInput);
   }
 
   function stopTerminalSession() {
@@ -3730,6 +3718,7 @@ export default function App() {
       setProfileOpen(true);
       return;
     }
+    setTerminalSession(null);
     resetHistoryView();
     if (pendingWorkspaceTabRef.current?.profileId !== profileId) pendingWorkspaceTabRef.current = null;
     leaveTaskConnection();
@@ -3875,6 +3864,7 @@ export default function App() {
   }
 
   function disconnect() {
+    setTerminalSession(null);
     if (isSocketReady) setRecoveringTransport(false);
     pendingWorkspaceTabRef.current = null;
     leaveTaskConnection();
@@ -4467,6 +4457,7 @@ export default function App() {
   }
 
   function finishProfileRemoval(id: string) {
+    terminalLine.forget(id);
     setDeletingProfile(null);
     setProfiles(current => current.filter(profile => profile.id !== id));
     if (selectedProfileIdRef.current !== id) return;
@@ -4571,7 +4562,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.30";
+  const appVersion = "1.11.31";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5133,21 +5124,7 @@ export default function App() {
   }
 
   return (
-    <main className={rootClassName} style={themeTokenStyle} ref={shellRef}
-      onKeyDownCapture={event => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        const inApproval = event.target instanceof Element && Boolean(event.target.closest(".approval-modal"));
-        // Portal events bubble through this React root. A held key can outlive
-        // the dialog and its final repeat would otherwise activate the opener.
-        if (!event.repeat) approvalActivationKey.current = inApproval ? event.key : "";
-        else if (inApproval || approvalActivationKey.current === event.key) {
-          event.preventDefault();
-          event.stopPropagation();
-        }
-      }}
-      onKeyUpCapture={event => {
-        if (approvalActivationKey.current === event.key) approvalActivationKey.current = "";
-      }}>
+    <main className={rootClassName} style={themeTokenStyle} ref={shellRef} {...approvalGestures}>
       <div className="window-titlebar">
         <button
           type="button"
@@ -7143,22 +7120,19 @@ export default function App() {
               className="terminal-command-row"
               onSubmit={(event) => {
                 event.preventDefault();
-                sendTerminalInput();
+                sendTerminalCommand(terminalLine.text, true);
               }}
             >
               <input
-                value={terminalInput}
-                onChange={(event) => {
-                  terminalHistoryIndexRef.current = null;
-                  setTerminalInput(event.target.value);
-                }}
+                value={terminalLine.text}
+                onChange={event => terminalLine.edit(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "ArrowUp") {
                     event.preventDefault();
-                    navigateTerminalHistory(-1);
+                    terminalLine.navigate(-1);
                   } else if (event.key === "ArrowDown") {
                     event.preventDefault();
-                    navigateTerminalHistory(1);
+                    terminalLine.navigate(1);
                   }
                 }}
                 placeholder={terminalSession?.running ? "Команда и Enter · ↑ история" : "Сессия остановлена"}
@@ -7168,7 +7142,7 @@ export default function App() {
               <button
                 type="submit"
                 className="primary-button"
-                disabled={!terminalSession?.running || !terminalInput.trim()}
+                disabled={!terminalSession?.running || !terminalLine.text.trim()}
               >
                 <Terminal size={15} />
                 Отправить
