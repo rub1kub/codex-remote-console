@@ -309,7 +309,7 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `interrupt` | `threadId`, `expectedTurnId` | `turn/interrupt` только для этой пары |
 | `accountRateLimits` | — | явный повторный запрос `account/rateLimits/read` (пассивно также приходит push сразу после `connect`) |
 | `listSkills` | optional `forceReload` | с 1.6.0: `CodexBridge.listSkills()` -> native `skills/list` |
-| `mcpServerStatus` | — | с 1.7.0: `CodexBridge.listMcpServerStatus()` -> native `mcpServerStatus/list`, paginated |
+| `mcpServerStatus` | `viewId` текущего запроса панели | с 1.7.0: `CodexBridge.listMcpServerStatus()` -> native `mcpServerStatus/list`, paginated |
 | `terminalOpen` | `sessionId` | с 1.9.0: открыть persistent terminal session (требует активного `connect`) |
 | `terminalWrite` | `sessionId`, `data` | записать байты/строку в stdin сессии |
 | `terminalInterrupt` | `sessionId` | локально: `SIGINT` process group; по SSH: сырой байт `\x03` в real PTY |
@@ -545,6 +545,10 @@ RPC и отсутствуют в текстовом выводе команды.
 resources/версию, для остальных — старый текстовый статус. Кнопки
 "Войти"/"Удалить" по-прежнему шлют shell-команды (`mcp login/remove`) — RPC не
 даёт mutating methods для этого.
+
+Закрытие панели, повторное открытие и смена проекта делают старый HTTP-ответ
+недействительным. Дополнительный WS-статус содержит тот же `viewId`, что и
+запрос панели. Этот счётчик не меняет выбранный чат и его `viewId`.
 
 ### Sandbox mapping
 

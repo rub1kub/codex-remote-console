@@ -262,6 +262,6 @@ export async function testChat(page, url, capture) {
   assert(!requests.some(q => q.type === "sendMessage"), "resume failure triggered an automatic resend");
   await testQueueRecovery({ page, composer, take, emit, row, respond, turns, requests });
   await testProjectCommandPanel(page);
-  await testProjectInspectionPanels(page);
+  await testProjectInspectionPanels(page, { take, emit, requests });
   assert.equal(updateChecks, 0, "disabled update check contacted the endpoint");
 }

@@ -28,9 +28,9 @@ export function useProjectInspection<T>(owner: string) {
     } catch (failure) {
       if (!controller.signal.aborted) setSnapshot({ owner, caption, loading: false,
         error: failure instanceof Error ? failure.message : fallback });
-    } finally {
-      if (request.current === controller) request.current = null;
     }
+    // Keep the signal until dismissal: the MCP native status request can
+    // outlive its primary HTTP read.
   }
   const current = snapshot?.owner === owner ? snapshot : null;
   return { ...current, open: Boolean(current), load, close };

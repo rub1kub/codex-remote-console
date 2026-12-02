@@ -45,14 +45,14 @@ export async function testProjectCommandPanel(page) {
   await page.keyboard.press("Escape");
 }
 
-export async function testProjectInspectionPanels(page) {
+export async function testProjectInspectionPanels(page, { take, emit, requests }) {
   // Deliberately deliver a response even after abort, as if body parsing
   // finished after dismissal. Every inspection is intercepted in this page.
   await page.evaluate(() => {
     const fetch = window.fetch.bind(window);
     window.fixtureInspections = {};
     window.fetch = (url, init) => {
-      if (!["/api/project/health", "/api/project/diff"].includes(url)) return fetch(url, init);
+      if (!["/api/project/health", "/api/project/diff", "/api/codex/mcp"].includes(url)) return fetch(url, init);
       const key = JSON.parse(init.body).profileId + url;
       return new Promise(resolve => { window.fixtureInspections[key] = { signal: init.signal, resolve }; });
     };
@@ -61,6 +61,7 @@ export async function testProjectInspectionPanels(page) {
     await page.waitForFunction(k => !!window.fixtureInspections[k], key);
     return page.evaluate(async ({ key, body, status }) => {
       const req = window.fixtureInspections[key];
+      delete window.fixtureInspections[key];
       req.resolve(new Response(JSON.stringify(body), { status }));
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return req.signal?.aborted || false;
@@ -79,5 +80,28 @@ export async function testProjectInspectionPanels(page) {
   assert(await reply("Alpha/api/project/diff", { error: "ошибка проекта А" }, 409));
   assert(await diff.getByText("+B-only").isVisible());
   assert.equal(await diff.getByText("ошибка проекта А").count(), 0);
+  await page.keyboard.press("Escape");
+
+  const mcp = page.getByRole("dialog", { name: "MCP серверы", exact: true });
+  const list = name => ({ mcp: { servers: name ? [{ name, raw: name }] : [], raw: "", exitCode: 0 } });
+  const details = (viewId, name) => emit({ type: "mcpServerStatus", viewId,
+    result: { data: [{ name, authStatus: "unsupported", tools: {}, resources: [], resourceTemplates: [] }] } });
+  await openPanel(page, "MCP серверы"); await page.keyboard.press("Escape");
+  await page.locator(".project-row").filter({ hasText: "Alpha" }).click();
+  assert(await reply("Beta/api/codex/mcp", list("obsolete HTTP")));
+  assert.equal(await mcp.count(), 0);
+  assert(!requests.some(r => r.type === "mcpServerStatus"), "closed MCP panel sent a native status request");
+  await openPanel(page, "MCP серверы"); await reply("Alpha/api/codex/mcp", list("HTTP-A"));
+  const first = await take("mcpServerStatus");
+  await mcp.getByRole("button", { name: "Обновить" }).click();
+  await reply("Alpha/api/codex/mcp", list(""));
+  const refresh = await take("mcpServerStatus");
+  assert(Number.isInteger(first.viewId) && first.viewId !== refresh.viewId);
+  await mcp.getByText("Читаю статус MCP…").waitFor();
+  details(refresh.viewId, "WS-current"); await mcp.getByText("WS-current", { exact: true }).waitFor();
+  details(first.viewId, "WS-obsolete");
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await mcp.getByText("WS-obsolete", { exact: true }).count(), 0);
+  assert(await mcp.getByText("WS-current", { exact: true }).isVisible());
   await page.keyboard.press("Escape");
 }

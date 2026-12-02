@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.18 - 2026-12-03
+
+- Closing the MCP panel discards its pending server list. Refreshing accepts native status only for the current request, so older replies cannot replace the list on screen.
+
 ## 1.11.17 - 2026-12-03
 
 - Closing Project Health or Changes discards the pending response. A late result or error can no longer reopen the dialog or replace another project's diagnostics or diff.

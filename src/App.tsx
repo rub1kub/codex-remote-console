@@ -229,12 +229,6 @@ type FilePanelState = {
   file?: ProjectFileContent;
   error?: string;
 };
-type McpPanelState = {
-  open: boolean;
-  loading: boolean;
-  result?: McpStatus;
-  error?: string;
-};
 type TemplatesPanelState = {
   open: boolean;
 };
@@ -1306,10 +1300,8 @@ export default function App() {
     path: "."
   });
   const fileRequests = useRef({ preview: 0, names: 0, contents: 0 });
-  const [mcpPanel, setMcpPanel] = useState<McpPanelState>({
-    open: false,
-    loading: false
-  });
+  const mcpSequence = useRef(0);
+  const pendingMcpStatus = useRef<{ viewId: number; signal: AbortSignal } | null>(null);
   const [mcpServerStatus, setMcpServerStatus] = useState<McpServerStatusResult | null>(null);
   const [mcpServerStatusLoading, setMcpServerStatusLoading] = useState(false);
   const [templatesPanel, setTemplatesPanel] = useState<TemplatesPanelState>({ open: false });
@@ -1468,6 +1460,7 @@ export default function App() {
   const commandRunner = useProjectCommands(projectScope, quickCommands[0]);
   const healthPanel = useProjectInspection<ProjectHealth>(projectScope);
   const diffPanel = useProjectInspection<ProjectDiff>(projectScope);
+  const mcpPanel = useProjectInspection<McpStatus>(projectScope);
   const modelOptions = useMemo(() => {
     const options = modelPickerOptions(availableModels);
     if (selectedModelValue && !options.some((option) => option.value === selectedModelValue)) {
@@ -1925,7 +1918,7 @@ export default function App() {
         closeTransientMenus();
         closeCommand();
         closeFilePanel();
-        setMcpPanel((current) => ({ ...current, open: false }));
+        mcpPanel.close();
         setTemplatesPanel({ open: false });
         setTimelinePanel({ open: false });
         setTerminalOpen(false);
@@ -1966,6 +1959,7 @@ export default function App() {
         leaveTaskConnection();
         restoreOnSocketOpen.current = Boolean(wantedProfile.current) && !manualDisconnectRef.current;
         connectionRef.current = "idle";
+        clearMcpStatus();
         setSocketReady(false);
         setConnection("idle");
         setCodexStatus("connection closed");
@@ -2590,36 +2584,38 @@ export default function App() {
     }
   }
 
+  function clearMcpStatus() {
+    pendingMcpStatus.current = null;
+    setMcpServerStatusLoading(false);
+    setMcpServerStatus(null);
+  }
+
   async function refreshMcpPanel() {
     if (!selectedProfileIdRef.current) {
       setProfileOpen(true);
       return;
     }
-    setMcpPanel((current) => ({ ...current, open: true, loading: true, error: undefined }));
-    try {
-      const response = await fetch("/api/codex/mcp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(projectApiBody())
-      });
-      const data = (await response.json()) as { mcp?: McpStatus; error?: string };
-      if (!response.ok || !data.mcp) {
-        throw new Error(data.error || "Не удалось прочитать MCP.");
+    clearMcpStatus();
+    const fallback = "Не удалось прочитать MCP.";
+    await mcpPanel.load(async signal => {
+      try {
+        const response = await fetch("/api/codex/mcp", {
+          method: "POST", signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(projectApiBody())
+        });
+        const data = (await response.json()) as { mcp?: McpStatus; error?: string };
+        if (!response.ok || !data.mcp) throw new Error(data.error || fallback);
+        return data.mcp;
+      } finally {
+        if (!signal.aborted && connectionRef.current === "connected" && wsRef.current?.readyState === WebSocket.OPEN) {
+          const viewId = ++mcpSequence.current;
+          pendingMcpStatus.current = { viewId, signal };
+          setMcpServerStatusLoading(true);
+          send({ type: "mcpServerStatus", viewId });
+        }
       }
-      setMcpPanel({ open: true, loading: false, result: data.mcp });
-    } catch (mcpError) {
-      setMcpPanel({
-        open: true,
-        loading: false,
-        error: mcpError instanceof Error ? mcpError.message : "Не удалось прочитать MCP."
-      });
-    }
-    if (connection === "connected") {
-      setMcpServerStatusLoading(true);
-      send({ type: "mcpServerStatus" });
-    } else {
-      setMcpServerStatus(null);
-    }
+    }, fallback);
   }
 
   function openMcpPanel() {
@@ -3177,7 +3173,7 @@ export default function App() {
       if (message.status !== "connected") {
         setLoadingThreadId("");
         setAccountRateLimits(null);
-        setMcpServerStatus(null);
+        clearMcpStatus();
         setSkills(null);
         setTerminalSession(null);
       }
@@ -3264,6 +3260,9 @@ export default function App() {
     }
 
     if (message.type === "mcpServerStatus") {
+      const request = pendingMcpStatus.current;
+      if (!request || request.signal.aborted || message.viewId !== request.viewId) return;
+      pendingMcpStatus.current = null;
       setMcpServerStatusLoading(false);
       setMcpServerStatus(message.result);
       return;
@@ -4678,7 +4677,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.17";
+  const appVersion = "1.11.18";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -6972,14 +6971,14 @@ export default function App() {
       )}
 
       {mcpPanel.open && renderLayer(
-        <DialogBackdrop label="MCP серверы" className="modal-backdrop panel-backdrop" dismiss={() => setMcpPanel(current => ({ ...current, open: false }))}>
+        <DialogBackdrop label="MCP серверы" className="modal-backdrop panel-backdrop" dismiss={mcpPanel.close}>
           <section className="profile-modal command-runner-panel mcp-panel">
             <div className="modal-head">
               <div>
                 <h2>MCP</h2>
                 <p>{selectedProfile?.projectPath || "Проект не выбран"}</p>
               </div>
-              <button type="button" className="icon-button" aria-label="Закрыть список MCP-серверов" onClick={() => setMcpPanel((current) => ({ ...current, open: false }))}>
+              <button type="button" className="icon-button" aria-label="Закрыть список MCP-серверов" onClick={mcpPanel.close}>
                 <X size={16} />
               </button>
             </div>
@@ -7010,6 +7009,8 @@ export default function App() {
                   const names = new Set<string>(shellServers.map((server) => server.name));
                   (mcpServerStatus?.data ?? []).forEach((entry) => names.add(entry.name));
                   if (names.size === 0) {
+                    if (mcpServerStatusLoading) return <div className="folder-empty" role="status">Читаю статус MCP…</div>;
+                    if (mcpPanel.error) return null;
                     return <div className="folder-empty">MCP серверы не настроены.</div>;
                   }
                   return Array.from(names).map((name) => {
