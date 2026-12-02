@@ -64,7 +64,11 @@ For coordinated product work, reuse the project's specialist chats:
 `Codex Remote · История и соединения` (engineering and regression scenarios),
 `Codex Remote · Интерфейс и доступность` (visual design and accessibility),
 `Codex Remote · Психология интерфейса` (perception and usability), and
-`Codex Remote · Скорость и платформы` (performance and platform behavior).
+`Codex Remote · Скорость и платформы` (performance and platform behavior),
+and `Codex Remote · Обычный пользователь` (hands-on user journeys and retests).
+The user tester exercises the shipped UI with isolated, synthetic profiles,
+reports expected versus observed behavior, and lists any untested surfaces.
+Do not use the user's installed session, SSH profiles, or real conversations.
 The lead integrates changes; one writer and one local build at a time.
 For relevant design or platform decisions ask reviewers to distinguish
 standards, research, firsthand forum reports and their own hypotheses, then
