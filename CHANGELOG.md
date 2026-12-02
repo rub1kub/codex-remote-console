@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.25 - 2026-12-03
+
+- Import and export now report their results next to the buttons in Settings. Retrying an import replaces the previous error with the number of projects added or skipped.
+
 ## 1.11.24 - 2026-12-03
 
 - If deleting a project fails, its chat stays connected and the confirmation dialog shows the reason and lets you retry.

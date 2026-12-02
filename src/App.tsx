@@ -57,6 +57,7 @@ import { useDialogFocus } from "./useDialogFocus";
 import { useProjectCommands } from "./useProjectCommands";
 import { useProjectInspection } from "./useProjectInspection";
 import { usePreferences } from "./usePreferences";
+import { useProfileTransfer } from "./useProfileTransfer";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import { DeleteProfileDialog } from "./DeleteProfileDialog";
@@ -1429,6 +1430,7 @@ export default function App() {
     }
   }, [templatesPanel.open]);
   const profileImportRef = useRef<HTMLInputElement | null>(null);
+  const profileTransfer = useProfileTransfer(loadProfiles, addLog);
   const didCheckAppUpdateRef = useRef(false);
   const workspaceStateRef = useRef(workspaceState);
   const commandDialogRef = useRef<HTMLDivElement | null>(null);
@@ -1664,7 +1666,7 @@ export default function App() {
   );
 
   useEffect(() => {
-    void loadProfiles();
+    void loadProfiles().catch(cause => setError(cause instanceof Error ? cause.message : "Не удалось загрузить список проектов."));
     snapThemeChanges();
     void preferenceStore.load();
     void loadThreadMetadata();
@@ -2031,7 +2033,8 @@ export default function App() {
 
   async function loadProfiles() {
     const response = await fetch("/api/profiles");
-    const data = (await response.json()) as { profiles: CodexProfile[] };
+    const data = (await response.json()) as { profiles: CodexProfile[]; error?: string };
+    if (!response.ok || !Array.isArray(data?.profiles)) throw new Error(data?.error || "Не удалось загрузить список проектов.");
     setProfiles(data.profiles);
     setSelectedProfileId((current) => {
       if (current && data.profiles.some((profile) => profile.id === current)) {
@@ -2047,41 +2050,6 @@ export default function App() {
       }
       return data.profiles[0]?.id || "";
     });
-  }
-
-  async function exportProfiles() {
-    try {
-      const response = await fetch("/api/profiles/export");
-      const data = await response.json() as { bundle?: unknown; error?: string };
-      if (!response.ok || !data.bundle) throw new Error(data.error || "Не удалось экспортировать проекты.");
-      const blob = new Blob([`${JSON.stringify(data.bundle, null, 2)}\n`], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `codex-remote-projects-${new Date().toISOString().slice(0, 10)}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-      addLog("Проекты экспортированы без паролей");
-    } catch (exportError) {
-      setError(exportError instanceof Error ? exportError.message : "Не удалось экспортировать проекты.");
-    }
-  }
-
-  async function importProfiles(file: File) {
-    try {
-      const bundle = JSON.parse(await file.text()) as unknown;
-      const response = await fetch("/api/profiles/import", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bundle })
-      });
-      const data = await response.json() as { imported?: CodexProfile[]; skipped?: string[]; error?: string };
-      if (!response.ok) throw new Error(data.error || "Не удалось импортировать проекты.");
-      await loadProfiles();
-      addLog(`Импортировано проектов: ${data.imported?.length ?? 0}; пропущено: ${data.skipped?.length ?? 0}`);
-    } catch (importError) {
-      setError(importError instanceof Error ? importError.message : "Не удалось импортировать проекты.");
-    }
   }
 
   async function loadThreadMetadata() {
@@ -4644,7 +4612,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.24";
+  const appVersion = "1.11.25";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7688,24 +7656,29 @@ export default function App() {
                   <span>Перенос проектов</span>
                   <small>Пароли и токены не экспортируются.</small>
                 </div>
+                {profileTransfer.notice && <p role={profileTransfer.notice.kind}
+                  className={profileTransfer.notice.kind === "alert" ? "profile-save-error" : "transfer-status"}>
+                  {profileTransfer.notice.text}
+                </p>}
                 <div>
-                  <button type="button" className="secondary-button" onClick={() => void exportProfiles()}>
+                  <button type="button" className="secondary-button" disabled={profileTransfer.busy} onClick={() => void profileTransfer.exportFile()}>
                     <Download size={14} />
                     Экспорт
                   </button>
-                  <button type="button" className="secondary-button" onClick={() => profileImportRef.current?.click()}>
+                  <button type="button" className="secondary-button" disabled={profileTransfer.busy} onClick={() => profileImportRef.current?.click()}>
                     <Upload size={14} />
                     Импорт
                   </button>
                   <input
                     ref={profileImportRef}
                     type="file"
+                    disabled={profileTransfer.busy}
                     accept="application/json,.json"
                     className="hidden-file-input"
                     onChange={(event) => {
                       const file = event.target.files?.[0];
-                      if (file) void importProfiles(file);
                       event.currentTarget.value = "";
+                      if (file) void profileTransfer.importFile(file);
                     }}
                   />
                 </div>

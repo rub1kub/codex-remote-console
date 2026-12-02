@@ -2252,6 +2252,13 @@ html.theme-snap *::after {
   overflow-wrap: anywhere;
 }
 
+.app-portal.command-studio .profile-transfer-card .transfer-status {
+  margin: 0;
+  color: var(--text-1);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 .app-portal.command-studio .project-workbench-select-all {
   color: var(--text-1);
   white-space: nowrap;

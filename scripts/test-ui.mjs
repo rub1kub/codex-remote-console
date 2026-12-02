@@ -12,6 +12,7 @@ import { testUserJourney } from "./test-user-journey.mjs";
 import { testPreferenceSaves } from "./test-preference-saves.mjs";
 import { testModelSelection } from "./test-model-selection.mjs";
 import { testProfileRemoval } from "./test-profile-removal.mjs";
+import { testProfileTransfer } from "./test-profile-transfer.mjs";
 
 const port = Number(process.env.CODEX_REMOTE_UI_TEST_PORT || 5199);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -316,6 +317,9 @@ try {
   const removal = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testProfileRemoval(removal, baseUrl);
   await removal.close();
+  const transfer = await browser.newPage({ viewport: { width: 860, height: 620 } });
+  await testProfileTransfer(transfer, baseUrl);
+  await transfer.close();
   console.log("ui e2e: ok");
 } catch (error) {
   if (serverError.trim()) console.error(serverError.trim());
