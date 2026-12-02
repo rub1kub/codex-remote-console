@@ -1264,6 +1264,7 @@ export default function App() {
   const [taskTokens, setTaskTokens] = useState<TaskTokenStats | null>(null);
   const [loadingThreadId, setLoadingThreadId] = useState("");
   const [historyFailed, setHistoryFailed] = useState(false);
+  const [historyError, setHistoryError] = useState("");
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
   const [olderPending, setOlderPending] = useState(false);
   const [followingOutput, setFollowingOutput] = useState(true);
@@ -2298,6 +2299,7 @@ export default function App() {
     setSteering(false);
     ++viewId.current;
     setHistoryFailed(false);
+    setHistoryError("");
     setOlderCursor(null);
     setOlderPending(false);
     setLoadingThreadId("");
@@ -2329,7 +2331,7 @@ export default function App() {
     setLogs((current) => [`${stamp} · ${line}`.trim(), ...current].filter(Boolean).slice(0, 80));
   }
 
-  function buildErrorReport() {
+  function buildErrorReport(reason: string) {
     const profile = selectedProfileRef.current;
     return [
       "Codex Remote error report",
@@ -2337,7 +2339,7 @@ export default function App() {
       `time=${new Date().toISOString()}`,
       `connection=${connectionRef.current}`,
       `codexStatus=${codexStatus || "empty"}`,
-      `error=${error || "empty"}`,
+      `error=${reason || "empty"}`,
       `profile=${profile ? `${profile.name} ${profile.mode} ${profile.sshTarget || "local"} ${profile.projectPath}` : "none"}`,
       `thread=${activeThreadRef.current?.id || "none"}`,
       "",
@@ -2346,8 +2348,8 @@ export default function App() {
     ].join("\n");
   }
 
-  async function copyErrorReport() {
-    const report = buildErrorReport();
+  async function copyErrorReport(reason = historyError ? friendlyErrorMessage(historyError) : error) {
+    const report = buildErrorReport(reason);
     try {
       await navigator.clipboard?.writeText(report);
       addLog("Диагностический отчет скопирован");
@@ -3323,6 +3325,7 @@ export default function App() {
     if (message.type === "thread") {
       if (message.viewId !== undefined && message.viewId !== viewId.current) return;
       setHistoryFailed(false);
+      setHistoryError("");
       setOlderPending(false);
       setOlderCursor(message.result.nextCursor || null);
       setActiveThread(message.result.thread);
@@ -3356,6 +3359,7 @@ export default function App() {
     if (message.type === "olderTurns") {
       const current = activeThreadRef.current;
       if (message.viewId !== viewId.current || current?.id !== message.threadId) return;
+      setHistoryError("");
       const earlier = threadToMessages({ ...current, turns: message.result.turns });
       const anchor = transcriptRef.current?.querySelector(".turn-group");
       if (anchor) prependAnchor.current = { element: anchor, viewportTop: anchor.getBoundingClientRect().top };
@@ -3458,7 +3462,11 @@ export default function App() {
           setLoadingThreadId("");
           setHistoryFailed(message.operation === "readThread");
         }
-        setError(friendlyErrorMessage(message.message));
+        if (message.operation === "readThread" || message.operation === "olderTurns") {
+          setHistoryError(message.message);
+        } else {
+          setError(friendlyErrorMessage(message.message));
+        }
         return;
       }
       setError(friendlyErrorMessage(message.message));
@@ -4657,7 +4665,6 @@ export default function App() {
     Boolean(selectedProfile) &&
     connection !== "connected" &&
     Boolean(selectedCliStatus?.missing || selectedCliStatus?.broken);
-  const threadNotFoundRecovery = isThreadNotFoundError(error);
   const rootClassName = [
     "app-shell",
     "command-studio",
@@ -4685,7 +4692,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.11";
+  const appVersion = "1.11.12";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -5436,36 +5443,40 @@ export default function App() {
           </div>
         </header>
 
-        {error && (
-          <div className="error-banner">
-            <span>{error}</span>
-            <div className="error-banner-actions">
-              {isCodexBroken && (
-                <button type="button" onClick={updateCodexCli} disabled={isCliWorking}>
-                  {cliPhase === "updating" ? "Восстанавливаю…" : "Восстановить Codex"}
-                </button>
-              )}
-              {threadNotFoundRecovery && (
-                <>
-                  <button type="button" onClick={() => refreshThreads()}>
-                    Обновить
-                  </button>
-                  {activeThread && (
-                    <button type="button" onClick={() => void hideActiveThreadLocally()}>
-                      Скрыть
+        {(error || historyError) && <div className="chat-errors">
+          {([["general", error], ["history", historyError]] as const).map(([scope, reason]) => {
+            if (!reason) return null;
+            const text = scope === "history" ? friendlyErrorMessage(reason) : reason;
+            return <div className="error-banner" key={scope}>
+                <span role="alert">{text}</span>
+                <div className="error-banner-actions">
+                  {isCodexBroken && (
+                    <button type="button" onClick={updateCodexCli} disabled={isCliWorking}>
+                      {cliPhase === "updating" ? "Восстанавливаю…" : "Восстановить Codex"}
                     </button>
                   )}
-                </>
-              )}
-              <button type="button" onClick={() => void copyErrorReport()}>
-                Отчет
-              </button>
-              <button type="button" className="icon-only" onClick={() => setError("")} aria-label="Закрыть">
-                <X size={14} />
-              </button>
-            </div>
-          </div>
-        )}
+                  {isThreadNotFoundError(reason) && (
+                    <>
+                      <button type="button" onClick={() => refreshThreads()}>
+                        Обновить
+                      </button>
+                      {activeThread && (
+                        <button type="button" onClick={() => void hideActiveThreadLocally()}>
+                          Скрыть
+                        </button>
+                      )}
+                    </>
+                  )}
+                  <button type="button" onClick={() => void copyErrorReport(text)}>
+                    Отчет
+                  </button>
+                  <button type="button" className="icon-only" onClick={() => scope === "history" ? setHistoryError("") : setError("")} aria-label="Закрыть">
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>;
+          })}
+        </div>}
 
         {connection !== "connected" && reconnectAttempt > 0 && !isReconnectPaused && (
           <div className="reconnect-banner">
@@ -5532,7 +5543,7 @@ export default function App() {
             </div>
           ) : historyFailed && activeThread ? (
             <div className="welcome"><History size={26} /><h2>Не удалось открыть переписку</h2>
-              <button className="secondary-button" onClick={() => { setError(""); selectThread(activeThread); }}>Повторить загрузку</button>
+              <button className="secondary-button" onClick={() => selectThread(activeThread)}>Повторить загрузку</button>
             </div>
           ) : messages.length === 0 && !olderCursor ? (
             <div className="welcome">

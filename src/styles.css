@@ -1175,8 +1175,12 @@ textarea:focus {
   border-left: 3px solid var(--danger-accent) !important;
 }
 
-.error-banner {
+.chat-errors {
   grid-row: 3;
+  min-width: 0;
+}
+
+.error-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;

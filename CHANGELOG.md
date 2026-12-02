@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.12 - 2026-12-02
+
+- A failed history request no longer leaves a warning in the next chat or after a successful retry. Other errors stay visible until dismissed.
+
 ## 1.11.11 - 2026-12-02
 
 - After renaming a chat that no longer matches the search, type immediately to replace the old query. If the chat is still visible, keyboard focus returns to its row.
