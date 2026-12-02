@@ -2823,10 +2823,10 @@ html.theme-snap *::after {
 .command-studio .bootstrap-card p {
   text-wrap: pretty;
 }
-.report-copy {
+.feedback-copy {
   display: grid;
   justify-items: center;
   gap: 2px;
 }
-.report-copy small { font-size: 11px; }
-.report-copy small:empty { display: none; }
+.feedback-copy small { font-size: 11px; }
+.feedback-copy small:empty { display: none; }

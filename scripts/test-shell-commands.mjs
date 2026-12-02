@@ -77,6 +77,11 @@ async function verifyProjectCommands(profile, canonicalRoot, label) {
   assert(diff.diff.includes("diff --git a/staged.txt b/staged.txt"), `${label}: diff misses staged changes`);
   assert(diff.diff.includes("diff --git a/tracked-unstaged.txt b/tracked-unstaged.txt"), `${label}: diff misses unstaged changes`);
   assert(diff.diff.includes("rename from renamed-old.txt"), `${label}: diff misses staged rename`);
+  const exact = await readProjectDiff(profile, {}, ["tracked-unstaged.txt"]);
+  const raw = await execFileAsync("git", ["diff", "--no-ext-diff", "--minimal", "--", "tracked-unstaged.txt"], { cwd: canonicalRoot });
+  assert(exact.diff === raw.stdout, `${label}: copy would change Git's patch whitespace or final newline`);
+  const status = await execFileAsync("git", ["status", "--short", "--", "."], { cwd: canonicalRoot });
+  assert(diff.status === status.stdout, `${label}: status columns must match Git`);
 
   const selectedDiff = await readProjectDiff(profile, {}, ["staged.txt", "tracked-unstaged.txt"]);
   assert(selectedDiff.diff.includes("staged change"), `${label}: selected diff misses staged file`);
@@ -146,7 +151,7 @@ async function main() {
     await writeFile(path.join(root, "staged.txt"), "committed staged content\nstaged change\n");
     await git(root, "add", "staged.txt");
     await git(root, "mv", "renamed-old.txt", "renamed-new.txt");
-    await writeFile(path.join(root, "tracked-unstaged.txt"), "committed unstaged content\nunstaged change\n");
+    await writeFile(path.join(root, "tracked-unstaged.txt"), "committed unstaged content\nunstaged change  \n");
     await mkdir(path.join(root, "notes"));
     await writeFile(path.join(root, "notes", "untracked.txt"), "untracked content\n");
 

@@ -59,7 +59,7 @@ import { useProjectInspection } from "./useProjectInspection";
 import { usePreferences } from "./usePreferences";
 import { useProfileTransfer } from "./useProfileTransfer";
 import { FileMentionPicker } from "./FileMentionPicker";
-import { ReportCopyButton } from "./ReportCopyButton";
+import { FeedbackCopyButton, ReportCopyButton } from "./ReportCopyButton";
 import { useApprovalGestures } from "./useApprovalGestures";
 import { useTerminalInput } from "./useTerminalInput";
 import { useThreadOrders } from "./useThreadOrders";
@@ -4683,7 +4683,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.40";
+  const appVersion = "1.11.41";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6608,14 +6608,9 @@ export default function App() {
                 <section>
                   <div className="diff-head">
                     <h3>Diff</h3>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      disabled={!diffPanel.result?.diff}
-                      onClick={() => void navigator.clipboard?.writeText(diffPanel.result?.diff || "")}
-                    >
-                      Копировать patch
-                    </button>
+                    <FeedbackCopyButton label="Копировать patch" retryLabel="Повторить копирование patch"
+                      className="secondary-button" disabled={!diffPanel.result?.diff}
+                      copy={() => navigator.clipboard.writeText(diffPanel.result?.diff || "")} />
                   </div>
                   <div className="diff-lines">
                     {(diffPanel.result?.diff || "Diff пустой.").split("\n").map((line, index) => (

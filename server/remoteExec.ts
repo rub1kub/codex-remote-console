@@ -719,11 +719,14 @@ export async function readProjectDiff(
     `git --literal-pathspecs diff --cached --no-ext-diff --minimal${fileArgs}`
   ].join("\n");
   const result = await runProfileCommand(profile, secrets, command);
-  const sections = parseSections(result.stdout);
-
+  // Unlike diagnostic sections these are Git payloads: leading spaces in
+  // status columns and trailing hunk whitespace/newlines are significant.
+  const header = /^__CODEX_REMOTE_SECTION__ status\r?\n/m.exec(result.stdout);
+  const body = header ? result.stdout.slice(header.index + header[0].length) : "";
+  const divider = /^__CODEX_REMOTE_SECTION__ diff\r?\n/m.exec(body);
   return {
-    status: sectionBody(sections, "status"),
-    diff: sectionBody(sections, "diff"),
+    status: divider ? body.slice(0, divider.index) : "",
+    diff: divider ? body.slice(divider.index + divider[0].length) : "",
     command,
     exitCode: result.exitCode
   };

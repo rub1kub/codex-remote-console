@@ -248,7 +248,7 @@ presentation layer. При переименовании список и заго
 |---|---|---|---|
 | POST | `/api/project/health` | — | cwd, diagnostics, Git/package/checks |
 | POST | `/api/project/runtime` | — | processes, logs, systemctl/pm2/docker |
-| POST | `/api/project/diff` | `files?: string[]` | status + staged/unstaged diff |
+| POST | `/api/project/diff` | `files?: string[]` | status + staged/unstaged diff; значимые пробелы и переводы строк сохраняются для копирования patch. Отказ буфера допускает повтор в панели. |
 | POST | `/api/project/tree` | `path?: string` | directory listing |
 | POST | `/api/project/file` | `path: string` | text preview до 120 KB |
 | POST | `/api/project/files` | `query: string` | до 30 найденных файлов по имени |
@@ -1581,7 +1581,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
 `--only=terminal-input`, `--only=thread-order`, `--only=new-chat-draft`, `--only=skill-mentions`
-а также `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. В одноразовых локальных
+а также `--only=diff-copy`, `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. В одноразовых локальных
 проектах эти проверки используют настоящее сохранение инструкций и поиск по содержимому,
 соответственно, без запуска Codex CLI.
 Имена через запятую запускают сценарии по очереди в одном браузере.

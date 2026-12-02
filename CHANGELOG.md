@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.41 - 2026-12-03
+
+- Copying a patch reports success or clipboard refusal and lets you retry from the keyboard. Git status columns, hunk whitespace and the final newline are preserved.
+
 ## 1.11.40 - 2026-12-03
 
 - Switching the chat search or archive no longer leaves unrelated results under the new filter. The sidebar distinguishes loading, no matches and failure, and offers a retry without disturbing the open conversation.
