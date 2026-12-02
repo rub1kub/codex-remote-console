@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.42 - 2026-12-03
+
+- Copying a file’s relative path or text now confirms what was copied and offers a retry on clipboard refusal. For large files the control explicitly copies only the preview, without reading the full file.
+
 ## 1.11.41 - 2026-12-03
 
 - Copying a patch reports success or clipboard refusal and lets you retry from the keyboard. Git status columns, hunk whitespace and the final newline are preserved.

@@ -59,7 +59,7 @@ import { useProjectInspection } from "./useProjectInspection";
 import { usePreferences } from "./usePreferences";
 import { useProfileTransfer } from "./useProfileTransfer";
 import { FileMentionPicker } from "./FileMentionPicker";
-import { FeedbackCopyButton, ReportCopyButton } from "./ReportCopyButton";
+import { FeedbackCopyButton, FileCopyActions, ReportCopyButton } from "./CopyActions";
 import { useApprovalGestures } from "./useApprovalGestures";
 import { useTerminalInput } from "./useTerminalInput";
 import { useThreadOrders } from "./useThreadOrders";
@@ -4683,7 +4683,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.41";
+  const appVersion = "1.11.42";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6958,8 +6958,8 @@ export default function App() {
                   <>
                     <div className="file-preview-head">
                       <div>
-                        <strong>{filePanel.file.path}</strong>
-                        <span>{formatBytes(filePanel.file.size)}{filePanel.file.truncated ? " · обрезано" : ""}</span>
+                        <strong title={filePanel.file.path}>{filePanel.file.path}</strong>
+                        <span>{formatBytes(filePanel.file.size)}{filePanel.file.truncated ? " · показано только начало" : ""}</span>
                       </div>
                       <div>
                         <button
@@ -6986,21 +6986,7 @@ export default function App() {
                           <FileText size={14} />
                           Diff
                         </button>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          onClick={() => void navigator.clipboard?.writeText(filePanel.file?.path || "")}
-                        >
-                          Путь
-                        </button>
-                        <button
-                          type="button"
-                          className="secondary-button"
-                          disabled={filePanel.file.binary}
-                          onClick={() => void navigator.clipboard?.writeText(filePanel.file?.content || "")}
-                        >
-                          Текст
-                        </button>
+                        <FileCopyActions key={filePanel.file.path} file={filePanel.file} />
                       </div>
                     </div>
                     {filePanel.file.binary ? (

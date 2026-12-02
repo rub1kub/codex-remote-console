@@ -2830,3 +2830,7 @@ html.theme-snap *::after {
 }
 .feedback-copy small { font-size: 11px; }
 .feedback-copy small:empty { display: none; }
+.feedback-copy-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.file-preview-head { flex-wrap: wrap; }
+.file-preview-head > div:first-child { flex: 1 1 12rem; }
+.file-preview-head > div:last-child { align-items: flex-start; }
