@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.7 - 2026-12-02
+
+- Failed project saves show the reason next to Save and keep the form open for another attempt.
+- Cmd/Ctrl+K accepts typing immediately. Use the arrow keys to choose a command; open a chat or project menu with Shift+F10. Escape from the task center returns the caret to the draft.
+- Git selection and branch labels stay legible in dark mode. The selection checkbox no longer stretches and the upstream label sits beneath the branch.
+
 ## 1.11.6 - 2026-12-02
 
 - Stop can cancel before a message is sent, including while a checkpoint is pending. Once sent, interrupts target the specific chat and turn.

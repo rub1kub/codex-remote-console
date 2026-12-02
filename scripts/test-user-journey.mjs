@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { paint } from "./test-control-states.mjs";
 
 // No real servers, credentials, Git writes or model turns. Delay selected
 // replies to catch lost input and actions completing in the wrong view.
@@ -37,7 +38,39 @@ export async function testUserJourney(page, base) {
   const search = page.getByPlaceholder("Поиск чатов");
   await byButton("Подключить «Учебный проект»").waitFor();
   assert(await search.isDisabled(), "offline sidebar accepts a search it cannot execute");
+  const projectRow = page.locator(".project-open");
+  await projectRow.focus(); await page.keyboard.press("Shift+F10");
+  const projectMenu = page.getByRole("menu", { name: "Действия с проектом" });
+  await projectMenu.waitFor();
+  const focused = loc => loc.evaluate(el => document.activeElement === el);
+  assert(await focused(projectMenu.getByRole("menuitem", { name: "Изменить" })));
+  await page.keyboard.press("End");
+  assert(await focused(projectMenu.getByRole("menuitem", { name: "Удалить" })));
+  await page.keyboard.press("Escape");
+  assert(await focused(projectRow));
+  await page.keyboard.press("Control+k");
+  const commandSearch = page.getByPlaceholder("Что сделать?");
+  await commandSearch.waitFor();
+  assert(await focused(commandSearch), "shortcut loses immediate typing");
+  await page.keyboard.insertText("Настройки");
+  assert.equal(await commandSearch.inputValue(), "Настройки");
+  await page.keyboard.press("ArrowDown");
+  assert(await focused(page.locator(".command-item:not(:disabled)").first()));
+  await page.keyboard.press("Enter");
+  await dialog("Настройки").waitFor();
+  await page.keyboard.press("Escape");
+  await dialog("Настройки").waitFor({ state: "detached" });
   await byButton("Добавить проект").first().click();
+  await dialog("Проект").getByLabel("Где работать").selectOption("local");
+  await dialog("Проект").getByPlaceholder("~/Projects/my-project").fill("/fixture");
+  await page.route("**/api/profiles", r => r.fulfill({ status: 400, json: { error: "Отказ тестовой формы" } }), { times: 1 });
+  await byButton("Сохранить").click();
+  const refusal = dialog("Проект").getByRole("alert");
+  await refusal.waitFor();
+  assert.equal(await refusal.textContent(), "Отказ тестовой формы");
+  assert(await refusal.evaluate(el => {
+    const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  }), "save error is hidden behind another layer");
   await page.getByText("Параметры Codex", { exact: true }).click();
   const commands = page.getByLabel(/Быстрые команды проекта/);
   await commands.pressSequentially("git status");
@@ -47,6 +80,20 @@ export async function testUserJourney(page, base) {
   await byButton("Подключить «Учебный проект»").click();
   const row = page.locator(".thread-main").filter({ hasText: "Заметки" });
   await row.waitFor();
+  const composer = page.locator(".composer textarea");
+  await composer.fill("До"); await page.keyboard.press("Control+j");
+  await dialog("Центр задач").waitFor();
+  await page.keyboard.press("Escape"); await dialog("Центр задач").waitFor({ state: "detached" });
+  await page.keyboard.insertText(" после");
+  assert.equal(await composer.inputValue(), "До после", "closing Tasks lost the caret");
+  await row.focus(); await page.keyboard.press("Shift+F10");
+  const chatMenu = page.getByRole("menu", { name: "Действия с чатом" });
+  await chatMenu.waitFor();
+  assert(await focused(chatMenu.locator("button:enabled").first()));
+  await page.keyboard.press("ArrowDown");
+  assert(await focused(chatMenu.locator("button:enabled").nth(1)));
+  await page.keyboard.press("Escape");
+  assert(await focused(row));
   await search.fill("заметки");
   await page.waitForFunction(() => document.querySelector(".thread-main")?.textContent.includes("Заметки"));
   await row.click(); await page.locator(".chat-title h1", { hasText: "Заметки" }).waitFor();
@@ -107,6 +154,16 @@ export async function testUserJourney(page, base) {
     return r.fulfill({ json: { status: { branch, files } } });
   });
   await page.keyboard.press("Control+Shift+g");
+  for (const selector of [".project-workbench-select-all span", ".project-workbench-branch-summary span"]) {
+    const label = page.locator(selector); await label.waitFor();
+    for (const theme of ["light", "dark"]) {
+      const shell = page.locator(".app-portal:has(.project-workbench)");
+      const previous = await shell.getAttribute("class");
+      await shell.evaluate((el, theme) => { el.classList.remove("theme-dark", "theme-light", "theme-system"); el.classList.add("theme-" + theme); }, theme);
+      assert((await label.evaluate(paint)).contrast >= 4.5, theme + " low contrast: " + selector);
+      await shell.evaluate((el, classes) => el.setAttribute("class", classes), previous);
+    }
+  }
   await page.getByLabel("Выбрать все").check();
   await byButton("В индекс 101").click();
   await page.getByText("Добавлено в индекс: 101.").waitFor();

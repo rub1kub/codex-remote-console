@@ -2208,6 +2208,47 @@ html.theme-snap *::after {
   backdrop-filter: blur(18px) saturate(145%);
 }
 
+.app-portal.command-studio .profile-save-error {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger-accent) 35%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger-accent) 7%, var(--surface-3));
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.app-portal.command-studio .project-workbench-select-all {
+  color: var(--text-1);
+  white-space: nowrap;
+}
+.app-portal.command-studio .project-workbench-selection-bar {
+  border-color: var(--line);
+  background: var(--surface-1);
+}
+.app-portal.command-studio .project-workbench input[type="checkbox"] {
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  min-height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--ai-accent);
+}
+.app-portal.command-studio .project-workbench-branch-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.app-portal.command-studio .project-workbench-branch-summary > div {
+  display: grid;
+  min-width: 0;
+}
+.app-portal.command-studio .project-workbench :is(.project-workbench-branch-summary span, .project-workbench-section-title span,
+  .project-workbench-muted, .project-workbench-status-code, .project-workbench-form-meta, .project-workbench-editor-meta) {
+  color: var(--text-2);
+}
+
 .app-portal.command-studio .project-workbench-tabs {
   gap: 4px;
   padding: 5px;

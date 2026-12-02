@@ -25,8 +25,17 @@ export function useDialogFocus(ref: RefObject<HTMLElement>, open: boolean) {
     return () => {
       document.removeEventListener("keydown", cycle);
       dialogs.splice(dialogs.indexOf(dialog), 1);
-      if (previous instanceof HTMLElement && previous.isConnected &&
-          (!dialogs.length || dialogs.at(-1)?.contains(previous))) previous.focus({ preventScroll: true });
+      const restore = () => {
+        if (previous instanceof HTMLElement && previous.isConnected &&
+            (!dialogs.length || dialogs.at(-1)?.contains(previous))) previous.focus({ preventScroll: true });
+      };
+      restore();
+      // React may restore selection to a still-mounted exit animation after
+      // layout cleanup. Only repair that specific case, never steal focus
+      // from another control or a newly opened dialog.
+      queueMicrotask(() => {
+        if (dialog.contains(document.activeElement) && !dialogs.includes(dialog)) restore();
+      });
     };
   }, [open, ref]);
 }

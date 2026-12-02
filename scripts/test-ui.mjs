@@ -115,14 +115,11 @@ try {
   await page.getByTitle("Настройки").click();
   const settingsLayer = page.locator(".settings-backdrop");
   await settingsLayer.waitFor({ state: "visible" });
-  const settingsHeaderBox = await page.locator(".settings-drawer > .modal-head").boundingBox();
   const settingsBody = page.locator(".settings-body");
-  const settingsBodyBox = await settingsBody.boundingBox();
-  assert(settingsHeaderBox && settingsBodyBox, "settings geometry is unavailable");
-  assert(
-    settingsBodyBox.y >= settingsHeaderBox.y + settingsHeaderBox.height - 1,
-    "settings content overlaps the header"
-  );
+  // Measure both boxes in the same animation frame during drawer entry.
+  const gap = await settingsLayer.evaluate(el => el.querySelector(".settings-body").getBoundingClientRect().top -
+    el.querySelector(".settings-drawer > .modal-head").getBoundingClientRect().bottom);
+  assert(gap >= -1, "settings content overlaps the header");
   await settingsBody.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });

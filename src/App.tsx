@@ -54,6 +54,7 @@ import { dedupeThreadItems } from "./messageHistory";
 import { MessageContent } from "./messageMarkdown";
 import { ElapsedTime } from "./ElapsedTime";
 import { useDialogFocus } from "./useDialogFocus";
+import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import {
   fallbackCodexModels,
@@ -1225,6 +1226,11 @@ export default function App() {
   const [editingProfile, setEditingProfile] = useState<CodexProfile | null>(null);
   const [draft, setDraft] = useState<ProfileDraft>(emptyDraft);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSaveError, setProfileSaveError] = useState("");
+  const profileErrorRef = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (profileSaveError) profileErrorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [profileSaveError]);
   const profileSaveInFlight = useRef(false);
   const [directoryListing, setDirectoryListing] = useState<DirectoryListing | null>(null);
   const directoryRequest = useRef(0);
@@ -1269,11 +1275,13 @@ export default function App() {
     thread: CodexThread;
     x: number;
     y: number;
+    opener: HTMLElement;
   } | null>(null);
   const [projectMenu, setProjectMenu] = useState<{
     profile: CodexProfile;
     x: number;
     y: number;
+    opener: HTMLElement;
   } | null>(null);
   const [deletingProfile, setDeletingProfile] = useState<CodexProfile | null>(null);
   const [isComposerMenuOpen, setComposerMenuOpen] = useState(false);
@@ -1283,7 +1291,6 @@ export default function App() {
   const [deletingThread, setDeletingThread] = useState<CodexThread | null>(null);
   const [pendingDeleteThreadId, setPendingDeleteThreadId] = useState("");
   const [isCommandOpen, setCommandOpen] = useState(false);
-  const [isCommandClosing, setCommandClosing] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const [isSettingsClosing, setSettingsClosing] = useState(false);
   const [taskQueue, setTaskQueue] = useState<QueuedTask[]>([]);
@@ -1397,8 +1404,7 @@ export default function App() {
   const didRestoreThreadRef = useRef(false);
   const settingsVisibleRef = useRef(false);
   const settingsCloseTimerRef = useRef<number | null>(null);
-  const commandVisibleRef = useRef(false);
-  const commandCloseTimerRef = useRef<number | null>(null);
+  const keyboardPalette = useRef(false);
   const selectedProfileIdRef = useRef("");
   const selectedProfileRef = useRef<CodexProfile | null>(null);
   const activeThreadRef = useRef<CodexThread | null>(null);
@@ -1421,6 +1427,9 @@ export default function App() {
   const settingsDialogRef = useRef<HTMLElement | null>(null);
   useDialogFocus(settingsDialogRef, isSettingsOpen);
   useDialogFocus(commandDialogRef, isCommandOpen);
+  useLayoutEffect(() => {
+    if (isCommandOpen && keyboardPalette.current) commandDialogRef.current?.querySelector("input")?.focus();
+  }, [isCommandOpen]);
   useLayoutEffect(() => { liveCallbacks.current = { handleServerMessage, connectProject }; });
   const settingsBodyRef = useRef<HTMLDivElement | null>(null);
   const themeSnapTimerRef = useRef<number | null>(null);
@@ -1877,7 +1886,7 @@ export default function App() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         closeTransientMenus();
-        openCommand();
+        openCommand(true);
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "j") {
@@ -2182,40 +2191,14 @@ export default function App() {
     }, 260);
   }
 
-  function openCommand() {
-    if (commandCloseTimerRef.current) {
-      window.clearTimeout(commandCloseTimerRef.current);
-      commandCloseTimerRef.current = null;
-    }
-    commandVisibleRef.current = true;
-    setCommandClosing(false);
+  function openCommand(fromKeyboard = false) {
+    keyboardPalette.current = fromKeyboard;
     setCommandQuery("");
     setCommandOpen(true);
-    window.requestAnimationFrame(() => {
-      commandDialogRef.current?.focus({ preventScroll: true });
-    });
   }
 
   function closeCommand() {
-    if (!commandVisibleRef.current) return;
-
-    if (!preferencesRef.current.animations) {
-      commandVisibleRef.current = false;
-      setCommandClosing(false);
-      setCommandOpen(false);
-      return;
-    }
-
-    setCommandClosing(true);
-    if (commandCloseTimerRef.current) {
-      window.clearTimeout(commandCloseTimerRef.current);
-    }
-    commandCloseTimerRef.current = window.setTimeout(() => {
-      commandVisibleRef.current = false;
-      setCommandOpen(false);
-      setCommandClosing(false);
-      commandCloseTimerRef.current = null;
-    }, 180);
+    setCommandOpen(false);
   }
 
   function updateDraft(patch: Partial<ProfileDraft>, resetBrowser = false) {
@@ -3847,27 +3830,16 @@ export default function App() {
     }
   }
 
-  function openThreadContextMenu(event: MouseEvent, thread: CodexThread) {
-    event.preventDefault();
-    const menuWidth = 220;
-    const menuHeight = reorderEnabled ? 400 : 286;
-    setThreadMenu({
-      thread,
-      x: Math.min(event.clientX, window.innerWidth - menuWidth - 8),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight - 8))
-    });
+  function openThreadContextMenu(event: MouseEvent | React.KeyboardEvent, thread: CodexThread) {
+    const opener = event.currentTarget.closest(".thread-row")?.querySelector<HTMLElement>(".thread-main");
+    const anchor = opener && menuAnchor(event, opener);
+    if (anchor) { setProjectMenu(null); setThreadMenu({ thread, ...anchor }); }
   }
 
-  function openProjectContextMenu(event: MouseEvent, profile: CodexProfile) {
-    event.preventDefault();
-    event.stopPropagation();
-    const menuWidth = 200;
-    const menuHeight = 108;
-    setProjectMenu({
-      profile,
-      x: Math.min(event.clientX, window.innerWidth - menuWidth - 8),
-      y: Math.min(event.clientY, window.innerHeight - menuHeight - 8)
-    });
+  function openProjectContextMenu(event: MouseEvent | React.KeyboardEvent, profile: CodexProfile) {
+    const opener = event.currentTarget.closest(".project-row")?.querySelector<HTMLElement>(".project-open");
+    const anchor = opener && menuAnchor(event, opener);
+    if (anchor) { setThreadMenu(null); setProjectMenu({ profile, ...anchor }); }
   }
 
   async function confirmDeleteProfile() {
@@ -4510,6 +4482,7 @@ export default function App() {
   }
 
   function closeProfileEditor() {
+    setProfileSaveError("");
     resetDirectoryBrowser();
     setProfileOpen(false);
     setEditingProfile(null);
@@ -4521,6 +4494,7 @@ export default function App() {
     if (profileSaveInFlight.current) return;
     profileSaveInFlight.current = true;
     setSavingProfile(true);
+    setProfileSaveError("");
     const { password, ...rawProfilePayload } = draft;
     const profilePayload = {
       ...rawProfilePayload,
@@ -4556,9 +4530,9 @@ export default function App() {
       closeProfileEditor();
       writeRecentProjectPath(profile.projectPath);
       setRecentProjectPaths(readRecentProjectPaths());
-      await loadProfiles();
+      await loadProfiles().catch(() => setError("Проект сохранён, но обновить список проектов не удалось."));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Не удалось сохранить профиль.");
+      setProfileSaveError(cause instanceof Error ? cause.message : "Не удалось сохранить профиль.");
     } finally {
       profileSaveInFlight.current = false;
       setSavingProfile(false);
@@ -4668,7 +4642,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.6";
+  const appVersion = "1.11.7";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -4986,7 +4960,9 @@ export default function App() {
         title={reorderEnabled ? "Перетащите чат выше или ниже · ПКМ: меню чата" : "ПКМ: меню чата"}
       >
         <button className="thread-main" draggable={reorderEnabled && !isDeleting}
+          aria-haspopup="menu"
           onKeyDown={e => {
+            if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) return openThreadContextMenu(e, thread);
             if (!reorderEnabled || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
             e.preventDefault();
             const up = e.key === "ArrowUp", other = neighbor(thread, up ? -1 : 1);
@@ -5017,9 +4993,7 @@ export default function App() {
 
   function runCommandAction(action: CommandAction) {
     if (action.disabled) return;
-    commandVisibleRef.current = false;
-    setCommandClosing(false);
-    setCommandOpen(false);
+    closeCommand();
     setCommandQuery("");
     action.run();
   }
@@ -5267,6 +5241,8 @@ export default function App() {
                     >
                       <button
                         className="project-open" type="button"
+                        aria-haspopup="menu"
+                        onKeyDown={event => openProjectContextMenu(event, profile)}
                         onClick={() => runProject(profile.id)}
                         disabled={connection === "connecting"}
                         title={`${projectTitle} · ${projectStateLabel}`}
@@ -5391,7 +5367,7 @@ export default function App() {
             <p>{selectedProfile?.projectPath || "Выберите сервер и папку проекта"}</p>
           </div>
           <div className="header-actions">
-            <button className="header-settings" onClick={openCommand} title="Команды" aria-label="Команды">
+            <button className="header-settings" onClick={event => openCommand(event.detail === 0)} title="Команды" aria-label="Команды">
               {platformClassName === "platform-mac" ? <Command size={15} /> : <span>Ctrl</span>}
               <span>K</span>
             </button>
@@ -6355,6 +6331,7 @@ export default function App() {
               </div>
             </details>
 
+            {profileSaveError && <p ref={profileErrorRef} className="profile-save-error" role="alert">{profileSaveError}</p>}
             <div className="modal-actions">
               {editingProfile && (
                 <button
@@ -7226,9 +7203,9 @@ export default function App() {
         </DialogBackdrop>
       )}
 
-      {(isCommandOpen || isCommandClosing) && renderLayer(
+      {isCommandOpen && renderLayer(
         <div
-          className={`modal-backdrop command-backdrop ${isCommandClosing ? "closing" : ""}`}
+          className="modal-backdrop command-backdrop"
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeCommand();
@@ -7239,7 +7216,13 @@ export default function App() {
             className="command-modal"
             role="dialog"
             aria-label="Команды"
+            aria-modal="true"
             tabIndex={-1}
+            onKeyDown={event => {
+              if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeCommand(); }
+              if ((event.key === "ArrowUp" || event.key === "ArrowDown") &&
+                  focusByArrow(event.currentTarget, ".command-item", event.key)) event.preventDefault();
+            }}
           >
             <div className="command-search">
               <Command size={16} />
@@ -7284,12 +7267,7 @@ export default function App() {
       )}
 
       {threadMenu && renderLayer(
-        <div
-          className="thread-context-menu"
-          style={{ left: threadMenu.x, top: threadMenu.y }}
-          onClick={(event) => event.stopPropagation()}
-          role="menu"
-        >
+        <ContextMenu anchor={threadMenu} label="Действия с чатом" dismiss={() => setThreadMenu(null)}>
           {reorderEnabled && ([-1, 1] as const).map(delta => {
             const other = neighbor(threadMenu.thread, delta);
             return <button key={delta} type="button" role="menuitem" disabled={!other} onClick={() => {
@@ -7389,16 +7367,11 @@ export default function App() {
             <Trash2 size={15} />
             Удалить
           </button>
-        </div>
+        </ContextMenu>
       )}
 
       {projectMenu && renderLayer(
-        <div
-          className="thread-context-menu"
-          style={{ left: projectMenu.x, top: projectMenu.y }}
-          onClick={(event) => event.stopPropagation()}
-          role="menu"
-        >
+        <ContextMenu anchor={projectMenu} label="Действия с проектом" dismiss={() => setProjectMenu(null)}>
           <button
             type="button"
             role="menuitem"
@@ -7423,7 +7396,7 @@ export default function App() {
             <Trash2 size={15} />
             Удалить
           </button>
-        </div>
+        </ContextMenu>
       )}
 
       {deletingProfile && renderLayer(

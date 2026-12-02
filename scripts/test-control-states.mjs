@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 // Resolve the actual cascade, including translucent controls and color-mix().
 // Reading one canvas pixel keeps this independent of CSS serialization.
-function paint(element) {
+export function paint(element) {
   const style = getComputedStyle(element);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;

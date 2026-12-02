@@ -225,7 +225,7 @@ npm run electron:dev
 - `Cmd/Ctrl+K`: command palette for a new dialog, settings, project creation, refresh, reconnect, CLI check, and disconnect.
 - `Cmd/Ctrl+J`: task center.
 - `Cmd/Ctrl+Shift+G`: project workbench.
-- Right-click a chat: pin, rename, or delete with confirmation.
+- Right-click a chat or project, or focus its row and press Shift+F10. Use the arrow keys to select an action and Escape to return to the row.
 - Click a project: connect immediately.
 - `New window`: open the selected project with an independent Codex connection.
 
