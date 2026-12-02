@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.5 - 2026-12-02
+
+- Chat search includes local names from the current history list; a failed archive no longer hides the chat. Task Center opens the linked chat even when it isn't in the sidebar.
+- Keyboard focus stays in dialogs. Escape dismisses the task center, project editor and project commands without triggering controls underneath.
+- Browsing folders no longer silently selects a project path. Quick-command editing preserves spaces and newlines. Saving another project does not switch the active connection.
+- Stale file-browser replies no longer reopen panels or replace a newer selection. The instructions editor prevents lost typing during reload; Git stages and unstages large selections in bounded batches.
+
 ## 1.11.4 - 2026-11-29
 
 - Continuing an existing chat now attaches without downloading the transcript again on compatible Codex servers. Slow resumes have a separate timeout, and a failed attach restores the unsent draft and its attachments without replaying the message.

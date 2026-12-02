@@ -600,16 +600,22 @@ export function ProjectWorkbench({
     const identity = requestIdentity;
     setGitAction(action);
     setTabFeedback("git", null);
+    let applied = 0;
     try {
-      const response = await requestJson<{ status?: ProjectGitStatus }>(
-        `/api/project/git/${action}`,
-        "POST",
-        apiBody({ paths })
-      );
-      const nextStatus = requiredPayload(response.status, "В ответе отсутствует статус Git.");
+      // The project API accepts at most 100 paths per operation. Wait for each
+      // confirmation so an error does not lose the remaining selection.
+      while (applied < paths.length && requestIdentityRef.current === identity) {
+        const batch = paths.slice(applied, applied + 100);
+        const response = await requestJson<{ status?: ProjectGitStatus }>(
+          `/api/project/git/${action}`, "POST", apiBody({ paths: batch })
+        );
+        const status = requiredPayload(response.status, "В ответе отсутствует статус Git.");
+        if (requestIdentityRef.current !== identity) return;
+        setGitStatus(status);
+        setSelectedPaths(current => current.filter(path => !batch.includes(path)));
+        applied += batch.length;
+      }
       if (requestIdentityRef.current !== identity) return;
-      setGitStatus(nextStatus);
-      setSelectedPaths([]);
       setTabFeedback("git", {
         tone: "success",
         message: action === "stage"
@@ -620,7 +626,8 @@ export function ProjectWorkbench({
       if (requestIdentityRef.current !== identity) return;
       setTabFeedback("git", {
         tone: "error",
-        message: errorMessage(error, action === "stage" ? "Не удалось добавить файлы в индекс." : "Не удалось убрать файлы из индекса.")
+        message: (applied ? `Обработано ${applied} из ${paths.length}. ` : "") +
+          errorMessage(error, action === "stage" ? "Не удалось добавить файлы в индекс." : "Не удалось убрать файлы из индекса.")
       });
     } finally {
       if (requestIdentityRef.current === identity) setGitAction(null);
@@ -725,7 +732,7 @@ export function ProjectWorkbench({
   }
 
   async function saveInstructions() {
-    if (!agentsFile || !agentsDirty || agentsTooLarge || instructionsSaving) return;
+    if (!agentsFile || !agentsDirty || agentsTooLarge || instructionsSaving || instructionsLoading) return;
     const identity = requestIdentity;
     setInstructionsSaving(true);
     setInstructionConflict(null);
@@ -1228,6 +1235,8 @@ export function ProjectWorkbench({
                   <textarea
                     className="project-workbench-editor"
                     value={agentsContent}
+                    readOnly={instructionsLoading}
+                    aria-busy={instructionsLoading}
                     disabled={instructionsSaving}
                     spellCheck={false}
                     aria-label="Содержимое AGENTS.md"
@@ -1260,7 +1269,7 @@ export function ProjectWorkbench({
                     <button
                       type="button"
                       className="secondary-button"
-                      disabled={!agentsDirty || instructionsSaving}
+                      disabled={!agentsDirty || instructionsSaving || instructionsLoading}
                       onClick={() => {
                         setAgentsContent(agentsFile.content);
                         setInstructionConflict(null);
@@ -1273,7 +1282,7 @@ export function ProjectWorkbench({
                     <button
                       type="button"
                       className="primary-button"
-                      disabled={!agentsDirty || agentsTooLarge || instructionsSaving}
+                      disabled={!agentsDirty || agentsTooLarge || instructionsSaving || instructionsLoading}
                       onClick={() => void saveInstructions()}
                     >
                       {instructionsSaving ? <Loader2 className="spin" size={15} /> : <Save size={15} />}

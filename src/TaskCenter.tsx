@@ -9,7 +9,8 @@ import {
   Inbox,
   X
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogFocus } from "./useDialogFocus";
 import type { CSSProperties } from "react";
 
 import type { WorkspaceTaskRecord, WorkspaceTaskStatus } from "./workspaceState";
@@ -161,6 +162,8 @@ export function TaskCenter({
   const [internalFilter, setInternalFilter] = useState<TaskCenterFilter>(initialFilter);
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
+  const dialog = useRef<HTMLElement>(null);
+  useDialogFocus(dialog, rendered && open && variant === "drawer");
   const activeFilter = filter ?? internalFilter;
   const unreadCount = tasks.reduce((count, task) => count + (task.unread ? 1 : 0), 0);
   const visibleTasks = useMemo(
@@ -185,15 +188,6 @@ export function TaskCenter({
     return () => window.clearTimeout(timer);
   }, [open, rendered]);
 
-  useEffect(() => {
-    if (!rendered || variant !== "drawer" || !onClose) return;
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose, rendered, variant]);
-
   if (!rendered) return null;
 
   function selectFilter(nextFilter: TaskCenterFilter) {
@@ -203,6 +197,15 @@ export function TaskCenter({
 
   const content = (
     <aside
+      ref={dialog}
+      tabIndex={variant === "drawer" ? -1 : undefined}
+      onKeyDown={event => {
+        if (variant === "drawer" && event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose?.();
+        }
+      }}
       className={["task-center", `task-center-${variant}`, className].filter(Boolean).join(" ")}
       aria-label="Центр задач"
       aria-modal={variant === "drawer" ? true : undefined}

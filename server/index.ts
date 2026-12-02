@@ -798,6 +798,7 @@ export async function startServer(
           reply({
             type: "threadDeleted",
             threadId: message.threadId,
+            restored: true,
             archived: false
           });
         } else if (message.type === "resumeThread") {

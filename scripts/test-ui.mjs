@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 import { testChat } from "./test-chat.mjs";
 import { testControlStates } from "./test-control-states.mjs";
 import { testThreadOrder } from "./test-thread-order.mjs";
+import { testUserJourney } from "./test-user-journey.mjs";
 
 const port = Number(process.env.CODEX_REMOTE_UI_TEST_PORT || 5199);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -303,6 +304,9 @@ try {
   const orderPage = await browser.newPage({ viewport: { width: 1100, height: 850 } });
   await testThreadOrder(orderPage, baseUrl);
   await orderPage.close();
+  const journey = await browser.newPage({ viewport: { width: 860, height: 620 } });
+  await testUserJourney(journey, baseUrl);
+  await journey.close();
   console.log("ui e2e: ok");
 } catch (error) {
   if (serverError.trim()) console.error(serverError.trim());

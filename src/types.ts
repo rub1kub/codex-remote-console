@@ -351,7 +351,7 @@ export type ServerMessage = ViewCorrelation & (
   | { type: "threads"; result: { data: CodexThread[]; nextCursor?: string | null } }
   | { type: "thread"; result: { thread: CodexThread; nextCursor?: string | null } }
   | { type: "olderTurns"; threadId: string; result: { turns: Turn[]; nextCursor: string | null } }
-  | { type: "threadDeleted"; threadId: string; archived: boolean; archiveError?: string }
+  | { type: "threadDeleted"; threadId: string; archived: boolean; restored?: boolean; archiveError?: string }
   | { type: "turn"; result: { turn: Turn } }
   | { type: "steered"; threadId: string; turnId: string }
   | { type: "notification"; message: { id?: number | string; method?: string; params: any } }

@@ -54,6 +54,7 @@ import { dedupeThreadItems } from "./messageHistory";
 import { MessageContent } from "./messageMarkdown";
 import { ElapsedTime } from "./ElapsedTime";
 import { useDialogFocus } from "./useDialogFocus";
+import { DialogBackdrop } from "./DialogBackdrop";
 import {
   fallbackCodexModels,
   modelForSelection,
@@ -1225,6 +1226,7 @@ export default function App() {
   const [savingProfile, setSavingProfile] = useState(false);
   const profileSaveInFlight = useRef(false);
   const [directoryListing, setDirectoryListing] = useState<DirectoryListing | null>(null);
+  const directoryRequest = useRef(0);
   const [directoryError, setDirectoryError] = useState("");
   const [isDirectoryLoading, setDirectoryLoading] = useState(false);
   const [temporarySecrets, setTemporarySecrets] = useState<Record<string, { endpoint: string; value: string }>>({});
@@ -1304,6 +1306,7 @@ export default function App() {
     loading: false,
     path: "."
   });
+  const fileRequests = useRef({ preview: 0, names: 0, contents: 0 });
   const [mcpPanel, setMcpPanel] = useState<McpPanelState>({
     open: false,
     loading: false
@@ -1366,6 +1369,8 @@ export default function App() {
   const prependAnchor = useRef<{ element: Element; viewportTop: number } | null>(null);
   const viewId = useRef(0);
   const listId = useRef(0);
+  const indexRequest = useRef(0);
+  const [searchIndex, setSearchIndex] = useState<CodexThread[]>([]);
   const wantedProfile = useRef("");
   const restoreOnSocketOpen = useRef(false);
   const liveCallbacks = useRef({ handleServerMessage, connectProject });
@@ -1445,8 +1450,9 @@ export default function App() {
   }, [selectedCatalogModel]);
   const approvalRequest = approvalRequests[0] ?? null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     selectedProfileIdRef.current = selectedProfileId;
+    closeFilePanel();
   }, [selectedProfileId]);
 
   useEffect(() => {
@@ -1504,8 +1510,16 @@ export default function App() {
   }, [profiles]);
 
   const visibleThreads = useMemo(
-    () => threads.filter((thread) => !threadMetadata[thread.id]?.hidden),
-    [threads, threadMetadata]
+    () => {
+      const query = search.trim().toLocaleLowerCase();
+      const results = new Map(threads.map(t => [t.id, t]));
+      if (query) for (const thread of searchIndex) {
+        if (!results.has(thread.id) && threadMetadata[thread.id]?.title?.toLocaleLowerCase().includes(query)) {
+          results.set(thread.id, thread);
+        }
+      }
+      return [...results.values()].filter(t => !threadMetadata[t.id]?.hidden);
+    }, [threads, threadMetadata, search, searchIndex]
   );
 
   const manualOrder = !showArchivedThreads && threadOrders ? threadOrders[selectedProfileId] : undefined;
@@ -1700,10 +1714,14 @@ export default function App() {
   }, [search]);
 
   useEffect(() => {
+    setSearchIndex([]);
+    setThreads([]);
+    indexRequest.current = 0;
     if (connection === "connected") {
-      send({ type: "listThreads", searchTerm: searchRef.current, archived: showArchivedThreads });
+      send({ type: "listThreads", searchTerm: "", archived: showArchivedThreads });
+      if (searchRef.current) send({ type: "listThreads", searchTerm: searchRef.current, archived: showArchivedThreads });
     }
-  }, [showArchivedThreads, connection]);
+  }, [showArchivedThreads, connection, selectedProfileId]);
 
   useEffect(() => {
     if (selectedProfileId) {
@@ -1764,11 +1782,9 @@ export default function App() {
   useEffect(() => {
     const pendingTab = pendingWorkspaceTabRef.current;
     if (!pendingTab || connection !== "connected" || pendingTab.profileId !== selectedProfileId) return;
-    const thread = threads.find((item) => item.id === pendingTab.threadId);
-    if (!thread) return;
     pendingWorkspaceTabRef.current = null;
-    selectThread(thread);
-  }, [connection, selectedProfileId, threads]);
+    openWorkspaceChat(pendingTab);
+  }, [connection, selectedProfileId]);
 
   useEffect(() => {
     const skillMatch = input.match(/(?:^|\s)@skill:([^\s@]{0,80})$/i);
@@ -1845,6 +1861,8 @@ export default function App() {
       setOpenComposerSubmenu(null);
     };
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key !== "Escape" && document.querySelector('[aria-modal="true"], .command-modal')) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         closeTransientMenus();
@@ -1866,7 +1884,7 @@ export default function App() {
       if (event.key === "Escape") {
         closeTransientMenus();
         closeCommand();
-        setFilePanel((current) => ({ ...current, open: false }));
+        closeFilePanel();
         setMcpPanel((current) => ({ ...current, open: false }));
         setTemplatesPanel({ open: false });
         setTimelinePanel({ open: false });
@@ -2110,6 +2128,7 @@ export default function App() {
   }
 
   function resetDirectoryBrowser() {
+    directoryRequest.current++;
     setDirectoryListing(null);
     setDirectoryError("");
     setDirectoryLoading(false);
@@ -2200,6 +2219,7 @@ export default function App() {
   }
 
   async function loadDirectories(pathOverride?: string) {
+    const request = ++directoryRequest.current;
     const targetPath = (pathOverride ?? draft.projectPath).trim() ||
       (draft.mode === "local" ? "~" : "/var/www");
 
@@ -2230,23 +2250,20 @@ export default function App() {
         listing?: DirectoryListing;
         error?: string;
       };
+      if (request !== directoryRequest.current) return;
       if (!response.ok || !data.listing) {
         throw new Error(data.error || "Не удалось открыть папку.");
       }
       setDirectoryListing(data.listing);
-      setDraft((current) => ({
-        ...current,
-        name: current.name.trim() ? current.name : basenameOf(data.listing!.currentPath),
-        projectPath: data.listing!.currentPath
-      }));
     } catch (directoryLoadError) {
+      if (request !== directoryRequest.current) return;
       setDirectoryError(
         directoryLoadError instanceof Error
           ? directoryLoadError.message
           : "Не удалось открыть папку."
       );
     } finally {
-      setDirectoryLoading(false);
+      if (request === directoryRequest.current) setDirectoryLoading(false);
     }
   }
 
@@ -2273,6 +2290,7 @@ export default function App() {
         payload = { ...payload, viewId: ++viewId.current };
       } else if (payload.type === "listThreads") {
         payload = { archived: showArchivedThreads, ...payload, viewId: ++listId.current };
+        if (!payload.searchTerm) indexRequest.current = listId.current;
       }
       wsRef.current.send(JSON.stringify(payload));
     } else {
@@ -2418,12 +2436,27 @@ export default function App() {
     }
   }
 
+  function closeFilePanel() {
+    fileRequests.current.preview++;
+    fileRequests.current.names++;
+    fileRequests.current.contents++;
+    setFilePanel({ open: false, loading: false, path: "." });
+  }
+
+  function editFileSearch(kind: "names" | "contents", text: string) {
+    fileRequests.current[kind]++;
+    setFilePanel(current => kind === "names"
+      ? { ...current, search: text, searchResults: undefined, searchLoading: false, error: undefined }
+      : { ...current, contentQuery: text, contentResults: undefined, contentLoading: false, error: undefined });
+  }
+
   async function loadProjectTree(pathValue = filePanel.path || ".") {
     if (!selectedProfileIdRef.current) {
       setProfileOpen(true);
       return;
     }
     const targetPath = pathValue || ".";
+    const ticket = ++fileRequests.current.preview;
     setFilePanel((current) => ({ ...current, open: true, loading: true, path: targetPath, file: undefined, error: undefined }));
     try {
       const response = await fetch("/api/project/tree", {
@@ -2432,18 +2465,19 @@ export default function App() {
         body: JSON.stringify(projectApiBody({ path: targetPath }))
       });
       const data = (await response.json()) as { listing?: ProjectFileListing; error?: string };
+      if (ticket !== fileRequests.current.preview) return;
       if (!response.ok || !data.listing) {
         throw new Error(data.error || "Не удалось открыть файлы проекта.");
       }
       setFilePanel((current) => ({
         ...current,
-        open: true,
         loading: false,
         path: data.listing!.currentPath || ".",
         listing: data.listing,
         file: undefined
       }));
     } catch (treeError) {
+      if (ticket !== fileRequests.current.preview) return;
       setFilePanel((current) => ({
         ...current,
         loading: false,
@@ -2452,7 +2486,8 @@ export default function App() {
     }
   }
 
-  async function openProjectFile(pathValue: string) {
+  async function openProjectFile(pathValue: string, line?: number) {
+    const ticket = ++fileRequests.current.preview;
     setFilePanel((current) => ({ ...current, loading: true, file: undefined, pendingLine: undefined, error: undefined }));
     try {
       const response = await fetch("/api/project/file", {
@@ -2461,11 +2496,13 @@ export default function App() {
         body: JSON.stringify(projectApiBody({ path: pathValue }))
       });
       const data = (await response.json()) as { file?: ProjectFileContent; error?: string };
+      if (ticket !== fileRequests.current.preview) return;
       if (!response.ok || !data.file) {
         throw new Error(data.error || "Не удалось прочитать файл.");
       }
-      setFilePanel((current) => ({ ...current, loading: false, file: data.file }));
+      setFilePanel((current) => ({ ...current, loading: false, file: data.file, pendingLine: line }));
     } catch (fileError) {
+      if (ticket !== fileRequests.current.preview) return;
       setFilePanel((current) => ({
         ...current,
         loading: false,
@@ -2478,12 +2515,8 @@ export default function App() {
     void loadProjectTree(".");
   }
 
-  async function openProjectFileAtLine(pathValue: string, line: number) {
-    await openProjectFile(pathValue);
-    setFilePanel((current) => ({ ...current, pendingLine: line }));
-  }
-
   async function searchFilePanelContent(query = filePanel.contentQuery || "") {
+    const ticket = ++fileRequests.current.contents;
     const cleanQuery = query.trim();
     if (!cleanQuery) {
       setFilePanel((current) => ({ ...current, contentQuery: "", contentResults: undefined, contentLoading: false }));
@@ -2497,11 +2530,13 @@ export default function App() {
         body: JSON.stringify(projectApiBody({ query: cleanQuery }))
       });
       const data = (await response.json()) as { matches?: ContentSearchMatch[]; error?: string };
+      if (ticket !== fileRequests.current.contents) return;
       if (!response.ok) {
         throw new Error(data.error || "Не удалось найти совпадения.");
       }
       setFilePanel((current) => ({ ...current, contentLoading: false, contentResults: data.matches || [] }));
     } catch (searchError) {
+      if (ticket !== fileRequests.current.contents) return;
       setFilePanel((current) => ({
         ...current,
         contentLoading: false,
@@ -2511,6 +2546,7 @@ export default function App() {
   }
 
   async function searchFilePanel(query = filePanel.search || "") {
+    const ticket = ++fileRequests.current.names;
     const cleanQuery = query.trim();
     if (!cleanQuery) {
       setFilePanel((current) => ({ ...current, search: "", searchResults: undefined, searchLoading: false }));
@@ -2524,11 +2560,13 @@ export default function App() {
         body: JSON.stringify(projectApiBody({ query: cleanQuery }))
       });
       const data = (await response.json()) as { files?: FileSearchResult[]; error?: string };
+      if (ticket !== fileRequests.current.names) return;
       if (!response.ok) {
         throw new Error(data.error || "Не удалось найти файлы.");
       }
       setFilePanel((current) => ({ ...current, searchLoading: false, searchResults: data.files || [] }));
     } catch (searchError) {
+      if (ticket !== fileRequests.current.names) return;
       setFilePanel((current) => ({
         ...current,
         searchLoading: false,
@@ -3186,6 +3224,7 @@ export default function App() {
     }
 
     if (message.type === "threads") {
+      if (message.viewId === indexRequest.current) setSearchIndex(message.result.data || []);
       if (message.viewId !== undefined && message.viewId !== listId.current) return;
       const nextThreads = message.result.data || [];
       setThreads(nextThreads);
@@ -3250,10 +3289,20 @@ export default function App() {
         current === message.threadId ? "" : current
       );
       if (message.archiveError) {
-        addLog(`Чат удален локально. Codex: ${message.archiveError}`);
-      } else {
-        addLog(message.archived ? "Чат архивирован" : "Чат удален");
+        setError("Не удалось архивировать чат. " + friendlyErrorMessage(message.archiveError));
+        return;
       }
+      setSearchIndex(current => current.filter(t => t.id !== message.threadId));
+      setThreads(current => current.filter(t => t.id !== message.threadId));
+      if (activeThreadRef.current?.id === message.threadId) {
+        resetHistoryView();
+        clearQueuedContext();
+        setActiveThread(null);
+        setMessages([]);
+        setInput(workspaceDraft(selectedProfileIdRef.current));
+      }
+      addLog(message.archived ? "Чат архивирован" : message.restored ? "Чат восстановлен" : "Чат удалён");
+      refreshThreads(searchRef.current);
       return;
     }
 
@@ -3286,6 +3335,7 @@ export default function App() {
     }
 
     if (message.type === "error") {
+      if (message.operation === "deleteThread") setPendingDeleteThreadId("");
       if (message.operation === "sendMessage" && message.clientTaskId) {
         const id = message.clientTaskId;
         const draft = pendingSends.current.get(id);
@@ -3691,6 +3741,7 @@ export default function App() {
       return;
     }
     resetHistoryView();
+    if (pendingWorkspaceTabRef.current?.profileId !== profileId) pendingWorkspaceTabRef.current = null;
     pendingSends.current.clear();
     ++listId.current;
     if (wantedProfile.current && wantedProfile.current !== profileId && activeWorkspaceTaskIdRef.current) {
@@ -3876,6 +3927,7 @@ export default function App() {
   }
 
   function disconnect() {
+    pendingWorkspaceTabRef.current = null;
     pendingSends.current.clear();
     setApprovalRequests([]);
     wantedProfile.current = "";
@@ -3966,8 +4018,15 @@ export default function App() {
       connectProject(tab.profileId);
       return;
     }
-    const thread = threads.find((item) => item.id === tab.threadId);
-    if (thread) selectThread(thread);
+    openWorkspaceChat(tab);
+  }
+
+  function openWorkspaceChat(tab: WorkspaceChatTab) {
+    // A filtered or paginated sidebar is not a directory of all valid chats.
+    selectThread(threads.find(item => item.id === tab.threadId) ?? {
+      id: tab.threadId, name: tab.title, cwd: tab.path, preview: "", source: "",
+      status: "idle", createdAt: 0, updatedAt: 0
+    });
   }
 
   function closeWorkspaceTab(tab: WorkspaceChatTab) {
@@ -4119,40 +4178,9 @@ export default function App() {
     if (!deletingThread) return;
 
     const thread = deletingThread;
-    const previousThreads = threads;
-    const previousMetadata = threadMetadata;
     setDeletingThread(null);
     setPendingDeleteThreadId(thread.id);
-    setThreads((current) => current.filter((item) => item.id !== thread.id));
-    setThreadMetadata((current) => ({
-      ...current,
-      [thread.id]: { ...current[thread.id], pinned: undefined, hidden: true }
-    }));
-    if (activeThread?.id === thread.id) {
-      resetHistoryView();
-      setActiveThread(null);
-      setMessages([]);
-      setLoadingThreadId("");
-      setOpenStepGroups({});
-    }
-
-    try {
-      const response = await fetch(`/api/thread-metadata/${encodeURIComponent(thread.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hidden: true, pinned: false })
-      });
-      const data = (await response.json()) as { metadata?: ThreadMetadata; error?: string };
-      if (!response.ok) {
-        throw new Error(data.error || "Не удалось удалить чат.");
-      }
-      send({ type: "deleteThread", threadId: thread.id });
-    } catch (deleteError) {
-      setPendingDeleteThreadId("");
-      setThreads(previousThreads);
-      setThreadMetadata(previousMetadata);
-      setError(deleteError instanceof Error ? deleteError.message : "Не удалось удалить чат.");
-    }
+    send({ type: "deleteThread", threadId: thread.id });
   }
 
   async function hideActiveThreadLocally() {
@@ -4201,16 +4229,11 @@ export default function App() {
 
   function archiveActiveThread() {
     if (!activeThread) return;
-    resetHistoryView();
     send({ type: "archiveThread", threadId: activeThread.id });
-    setThreads((current) => current.filter((thread) => thread.id !== activeThread.id));
-    setActiveThread(null);
-    setMessages([]);
   }
 
   function unarchiveThread(thread: CodexThread) {
     send({ type: "unarchiveThread", threadId: thread.id });
-    setThreads((current) => current.filter((item) => item.id !== thread.id));
     addLog("Восстанавливаю чат из архива");
   }
 
@@ -4434,6 +4457,7 @@ export default function App() {
   }
 
   function closeProfileEditor() {
+    resetDirectoryBrowser();
     setProfileOpen(false);
     setEditingProfile(null);
     setDraft(emptyDraft);
@@ -4474,7 +4498,8 @@ export default function App() {
         keepTemporaryPassword(profile);
         await loadSecretStatus();
       }
-      setSelectedProfileId(profile.id);
+      // Saving a different profile is not a switch of the live bridge.
+      if (connectionRef.current === "idle") setSelectedProfileId(profile.id);
       closeProfileEditor();
       writeRecentProjectPath(profile.projectPath);
       setRecentProjectPaths(readRecentProjectPaths());
@@ -4590,7 +4615,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.4";
+  const appVersion = "1.11.5";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -5264,6 +5289,7 @@ export default function App() {
               <Search size={15} />
               <input
                 value={search}
+                disabled={connection !== "connected"}
                 onChange={(event) => refreshThreads(event.target.value)}
                 placeholder={showArchivedThreads ? "Поиск в архиве" : "Поиск чатов"}
                 autoComplete="off"
@@ -5273,6 +5299,7 @@ export default function App() {
                 className={showArchivedThreads ? "search-filter-button active" : "search-filter-button"}
                 onClick={() => setShowArchivedThreads((current) => !current)}
                 aria-pressed={showArchivedThreads}
+                disabled={connection !== "connected"}
                 aria-label={showArchivedThreads ? "Показать активные чаты" : "Открыть архив"}
                 title={showArchivedThreads ? "Активные чаты" : "Архив"}
               >
@@ -5292,7 +5319,7 @@ export default function App() {
                 </section>
               ))}
               {connection === "connected" && visibleThreads.length === 0 && (
-                <div className="empty-note">{showArchivedThreads ? "В архиве пусто." : "В этой папке пока нет чатов."}</div>
+                <div className="empty-note">{search.trim() ? "По этому запросу чаты не найдены." : showArchivedThreads ? "В архиве пусто." : "В этой папке пока нет чатов."}</div>
               )}
             </ThreadReorderList>
           </>
@@ -5985,7 +6012,7 @@ export default function App() {
       </section>
 
       {isProfileOpen && renderLayer(
-        <div className="modal-backdrop" role="presentation">
+        <DialogBackdrop label="Проект" dismiss={savingProfile ? undefined : closeProfileEditor}>
           <form className="profile-modal" onSubmit={saveDraft}>
             <div className="modal-head">
               <h2>{editingProfile ? "Проект" : "Новый проект"}</h2>
@@ -5999,7 +6026,7 @@ export default function App() {
               <input
                 value={draft.name}
                 onChange={(event) => updateDraft({ name: event.target.value })}
-                placeholder="zavozik.xyz"
+                placeholder="Мой проект"
                 autoComplete="organization"
               />
               <small>Если оставить пустым, имя возьмется из выбранной папки.</small>
@@ -6026,7 +6053,7 @@ export default function App() {
                   <input
                     value={draft.sshTarget}
                     onChange={(event) => updateDraft({ sshTarget: event.target.value }, true)}
-                    placeholder="root@94.156.112.224"
+                    placeholder="user@example.org"
                     autoComplete="username"
                   />
                 </label>
@@ -6084,7 +6111,7 @@ export default function App() {
                   <input
                     value={draft.projectPath}
                     onChange={(event) => updateDraft({ projectPath: event.target.value })}
-                    placeholder="/var/www/zavozik.xyz"
+                    placeholder={draft.mode === "ssh" ? "/srv/my-project" : "~/Projects/my-project"}
                     autoComplete="off"
                     required
                   />
@@ -6101,8 +6128,10 @@ export default function App() {
 
                 <div className="quick-paths">
                   <button type="button" onClick={() => void loadDirectories("~")}>~</button>
-                  <button type="button" onClick={() => void loadDirectories("/var/www")}>/var/www</button>
-                  <button type="button" onClick={() => void loadDirectories("/home")}>/home</button>
+                  {draft.mode === "ssh" && <>
+                    <button type="button" onClick={() => void loadDirectories("/var/www")}>/var/www</button>
+                    <button type="button" onClick={() => void loadDirectories("/home")}>/home</button>
+                  </>}
                   {recentProjectPaths.slice(0, 4).map((recentPath) => (
                     <button key={recentPath} type="button" onClick={() => void loadDirectories(recentPath)}>
                       {recentPath}
@@ -6237,7 +6266,7 @@ export default function App() {
                 <textarea
                   value={(draft.quickCommands ?? []).join("\n")}
                   onChange={(event) => updateDraft({
-                    quickCommands: event.target.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+                    quickCommands: event.target.value.split(/\r?\n/)
                   })}
                   placeholder={"git status --short\nnpm test\nnpm run build"}
                   rows={3}
@@ -6290,11 +6319,11 @@ export default function App() {
               <button type="submit" className="primary-button" disabled={savingProfile}>{savingProfile ? "Сохраняю…" : "Сохранить"}</button>
             </div>
           </form>
-        </div>
+        </DialogBackdrop>
       )}
 
       {renamingThread && renderLayer(
-        <div className="modal-backdrop" role="presentation">
+        <DialogBackdrop label="Переименовать чат" dismiss={() => setRenamingThread(null)}>
           <form className="profile-modal chat-modal" onSubmit={saveThreadTitle}>
             <div className="modal-head">
               <div>
@@ -6323,11 +6352,11 @@ export default function App() {
               </button>
             </div>
           </form>
-        </div>
+        </DialogBackdrop>
       )}
 
       {deletingThread && renderLayer(
-        <div className="modal-backdrop" role="presentation">
+        <DialogBackdrop label="Удалить чат" dismiss={() => setDeletingThread(null)}>
           <div className="profile-modal chat-modal confirm-modal">
             <div className="modal-head">
               <div>
@@ -6352,11 +6381,11 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </DialogBackdrop>
       )}
 
       {approvalRequest && renderLayer(
-        <div className="modal-backdrop approval-backdrop" role="presentation">
+        <DialogBackdrop label="Запрос подтверждения" className="modal-backdrop approval-backdrop">
           <section className="profile-modal approval-modal">
             <div className="modal-head">
               <div>
@@ -6398,11 +6427,11 @@ export default function App() {
               </button>
             </div>
           </section>
-        </div>
+        </DialogBackdrop>
       )}
 
       {diffPanel.open && renderLayer(
-        <div className="modal-backdrop panel-backdrop" role="presentation">
+        <DialogBackdrop label="Изменения" className="modal-backdrop panel-backdrop" dismiss={() => setDiffPanel({ open: false, loading: false, files: [] })}>
           <section className="profile-modal wide-panel">
             <div className="modal-head">
               <div>
@@ -6449,11 +6478,11 @@ export default function App() {
               </div>
             )}
           </section>
-        </div>
+        </DialogBackdrop>
       )}
 
       {healthPanel.open && renderLayer(
-        <div className="modal-backdrop panel-backdrop" role="presentation">
+        <DialogBackdrop label="Проверка проекта" className="modal-backdrop panel-backdrop" dismiss={() => setHealthPanel({ open: false, loading: false })}>
           <section className="profile-modal wide-panel">
             <div className="modal-head">
               <div>
@@ -6516,11 +6545,11 @@ export default function App() {
               </>
             )}
           </section>
-        </div>
+        </DialogBackdrop>
       )}
 
       {commandRunner.open && renderLayer(
-        <div className="modal-backdrop panel-backdrop" role="presentation">
+        <DialogBackdrop label="Команды проекта" className="modal-backdrop panel-backdrop" dismiss={() => setCommandRunner(current => ({ ...current, open: false }))}>
           <section className="profile-modal command-runner-panel">
             <div className="modal-head">
               <div>
@@ -6565,18 +6594,18 @@ export default function App() {
               </div>
             )}
           </section>
-        </div>
+        </DialogBackdrop>
       )}
 
       {filePanel.open && renderLayer(
-        <div className="modal-backdrop panel-backdrop" role="presentation">
+        <DialogBackdrop label="Файлы проекта" className="modal-backdrop panel-backdrop" dismiss={closeFilePanel}>
           <section className="profile-modal wide-panel file-panel">
             <div className="modal-head">
               <div>
                 <h2>Файлы проекта</h2>
                 <p>{filePanel.listing?.currentPath || selectedProfile?.projectPath || "Проект не выбран"}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setFilePanel((current) => ({ ...current, open: false }))}>
+              <button type="button" className="icon-button" onClick={closeFilePanel} aria-label="Закрыть файлы проекта">
                 <X size={16} />
               </button>
             </div>
@@ -6640,12 +6669,12 @@ export default function App() {
                     <input
                       value={filePanel.contentQuery || ""}
                       placeholder="Поиск по содержимому (как grep)"
-                      onChange={(event) => setFilePanel((current) => ({ ...current, contentQuery: event.target.value }))}
+                      onChange={(event) => editFileSearch("contents", event.target.value)}
                     />
                     {filePanel.contentQuery ? (
                       <button
                         type="button"
-                        onClick={() => setFilePanel((current) => ({ ...current, contentQuery: "", contentResults: undefined }))}
+                        aria-label="Очистить поиск по содержимому" onClick={() => editFileSearch("contents", "")}
                       >
                         <X size={13} />
                       </button>
@@ -6663,10 +6692,10 @@ export default function App() {
                     <input
                       value={filePanel.search || ""}
                       placeholder="Поиск файлов"
-                      onChange={(event) => setFilePanel((current) => ({ ...current, search: event.target.value }))}
+                      onChange={(event) => editFileSearch("names", event.target.value)}
                     />
                     {filePanel.search ? (
-                      <button type="button" onClick={() => setFilePanel((current) => ({ ...current, search: "", searchResults: undefined }))}>
+                      <button type="button" aria-label="Очистить поиск файлов" onClick={() => editFileSearch("names", "")}>
                         <X size={13} />
                       </button>
                     ) : null}
@@ -6701,7 +6730,7 @@ export default function App() {
                                   key={`${match.line}-${index}`}
                                   type="button"
                                   className={`content-match-row ${filePanel.file?.path === match.path && filePanel.pendingLine === match.line ? "active" : ""}`}
-                                  onClick={() => void openProjectFileAtLine(match.path, match.line)}
+                                  onClick={() => void openProjectFile(match.path, match.line)}
                                 >
                                   <small>{match.line}</small>
                                   <span>{highlightQueryIn(match.text.trim(), query, `${groupIndex}-${index}`)}</span>
@@ -6853,11 +6882,11 @@ export default function App() {
               </section>
             </div>
           </section>
-        </div>
+        </DialogBackdrop>
       )}
 
       {mcpPanel.open && renderLayer(
-        <div className="modal-backdrop panel-backdrop" role="presentation">
+        <DialogBackdrop label="MCP серверы" className="modal-backdrop panel-backdrop" dismiss={() => setMcpPanel(current => ({ ...current, open: false }))}>
           <section className="profile-modal command-runner-panel mcp-panel">
             <div className="modal-head">
               <div>
@@ -6939,11 +6968,11 @@ export default function App() {
               </div>
             )}
           </section>
-        </div>
+        </DialogBackdrop>
       )}
 
       {templatesPanel.open && renderLayer(
-        <div className="modal-backdrop panel-backdrop" role="presentation">
+        <DialogBackdrop label="Шаблоны задач" className="modal-backdrop panel-backdrop" dismiss={() => setTemplatesPanel({ open: false })}>
           <section className="profile-modal command-runner-panel templates-panel">
             <div className="modal-head">
               <div>
@@ -6964,11 +6993,11 @@ export default function App() {
               ))}
             </div>
           </section>
-        </div>
+        </DialogBackdrop>
       )}
 
       {timelinePanel.open && renderLayer(
-        <div className="modal-backdrop panel-backdrop" role="presentation">
+        <DialogBackdrop label="Ход работы" className="modal-backdrop panel-backdrop" dismiss={() => setTimelinePanel({ open: false })}>
           <section className="profile-modal command-runner-panel timeline-panel">
             <div className="modal-head">
               <div>
@@ -7017,7 +7046,7 @@ export default function App() {
               ))}
             </div>
           </section>
-        </div>
+        </DialogBackdrop>
       )}
 
       {isTerminalOpen && renderLayer(
@@ -7116,7 +7145,7 @@ export default function App() {
       )}
 
       {isJournalOpen && renderLayer(
-        <div className="modal-backdrop panel-backdrop" role="presentation">
+        <DialogBackdrop label="Журнал" className="modal-backdrop panel-backdrop" dismiss={() => setJournalOpen(false)}>
           <section className="profile-modal journal-panel">
             <div className="modal-head">
               <div>
@@ -7140,7 +7169,7 @@ export default function App() {
               )}
             </div>
           </section>
-        </div>
+        </DialogBackdrop>
       )}
 
       {(isCommandOpen || isCommandClosing) && renderLayer(
@@ -7288,7 +7317,6 @@ export default function App() {
                 const targetThread = threadMenu.thread;
                 setThreadMenu(null);
                 send({ type: "archiveThread", threadId: targetThread.id });
-                setThreads((current) => current.filter((thread) => thread.id !== targetThread.id));
               }}
             >
               <Archive size={15} />
@@ -7345,7 +7373,7 @@ export default function App() {
       )}
 
       {deletingProfile && renderLayer(
-        <div className="modal-backdrop" role="presentation">
+        <DialogBackdrop label="Удалить проект" dismiss={() => setDeletingProfile(null)}>
           <div className="profile-modal chat-modal confirm-modal">
             <div className="modal-head">
               <div>
@@ -7370,7 +7398,7 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </DialogBackdrop>
       )}
 
       {isProjectWorkbenchOpen && selectedProfile && renderLayer(
