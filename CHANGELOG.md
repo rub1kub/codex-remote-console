@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.26 - 2026-12-03
+
+- File suggestions after `@` now belong to the current chat and search. An older response can no longer offer a file from another project. The picker distinguishes no matches from a failed search and lets you retry.
+
 ## 1.11.25 - 2026-12-03
 
 - Import and export now report their results next to the buttons in Settings. Retrying an import replaces the previous error with the number of projects added or skipped.

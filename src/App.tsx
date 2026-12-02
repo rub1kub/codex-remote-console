@@ -58,6 +58,7 @@ import { useProjectCommands } from "./useProjectCommands";
 import { useProjectInspection } from "./useProjectInspection";
 import { usePreferences } from "./usePreferences";
 import { useProfileTransfer } from "./useProfileTransfer";
+import { FileMentionPicker } from "./FileMentionPicker";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import { DeleteProfileDialog } from "./DeleteProfileDialog";
@@ -1318,10 +1319,8 @@ export default function App() {
   const [secretStatus, setSecretStatus] = useState<SecretStoreStatus | null>(null);
   const [appUpdate, setAppUpdate] = useState<AppUpdatePanelState>({ loading: false });
   const [isJournalOpen, setJournalOpen] = useState(false);
-  const [fileMentionQuery, setFileMentionQuery] = useState("");
-  const [fileMentionResults, setFileMentionResults] = useState<FileSearchResult[]>([]);
-  const [isFileMentionLoading, setFileMentionLoading] = useState(false);
-  const [skillMentionQuery, setSkillMentionQuery] = useState<string | null>(null);
+  const skillMentionQuery = input.match(/(?:^|\s)@skill:([^\s@]{0,80})$/i)?.[1] ?? null;
+  const fileMentionQuery = skillMentionQuery === null ? input.match(/(?:^|\s)@([^\s@]{1,80})$/)?.[1] : undefined;
   const [skills, setSkills] = useState<SkillMetadata[] | null>(null);
   const [skillsLoading, setSkillsLoading] = useState(false);
   // Files are drafts too, but must not be written to browser storage.
@@ -1415,7 +1414,6 @@ export default function App() {
   const taskCommandsRef = useRef<TaskCommandSummary[]>([]);
   const taskFilesRef = useRef<FileSummary[]>([]);
   const activeTaskIdentityRef = useRef<ActiveTurnIdentity>({});
-  const fileMentionTimerRef = useRef<number | null>(null);
   const filePreviewRef = useRef<HTMLPreElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
@@ -1744,9 +1742,6 @@ export default function App() {
       if (reconnectTimerRef.current) {
         window.clearTimeout(reconnectTimerRef.current);
       }
-      if (fileMentionTimerRef.current) {
-        window.clearTimeout(fileMentionTimerRef.current);
-      }
       if (workspaceSaveTimerRef.current) {
         window.clearTimeout(workspaceSaveTimerRef.current);
         saveWorkspaceState(workspaceStateRef.current);
@@ -1830,44 +1825,11 @@ export default function App() {
   }, [connection, selectedProfileId]);
 
   useEffect(() => {
-    const skillMatch = input.match(/(?:^|\s)@skill:([^\s@]{0,80})$/i);
-    if (skillMatch) {
-      setSkillMentionQuery(skillMatch[1] ?? "");
-      setFileMentionQuery("");
-      setFileMentionResults([]);
-      setFileMentionLoading(false);
-      if (fileMentionTimerRef.current) {
-        window.clearTimeout(fileMentionTimerRef.current);
-        fileMentionTimerRef.current = null;
-      }
-      if (!skills && !skillsLoading && connection === "connected") {
-        setSkillsLoading(true);
-        send({ type: "listSkills" });
-      }
-      return;
+    if (skillMentionQuery !== null && !skills && !skillsLoading && connection === "connected") {
+      setSkillsLoading(true);
+      send({ type: "listSkills" });
     }
-    setSkillMentionQuery(null);
-
-    const match = input.match(/(?:^|\s)@([^\s@]{1,80})$/);
-    const query = match?.[1] ?? "";
-    setFileMentionQuery(query);
-
-    if (fileMentionTimerRef.current) {
-      window.clearTimeout(fileMentionTimerRef.current);
-      fileMentionTimerRef.current = null;
-    }
-
-    if (!query || connection !== "connected" || !selectedProfileId) {
-      setFileMentionResults([]);
-      setFileMentionLoading(false);
-      return;
-    }
-
-    setFileMentionLoading(true);
-    fileMentionTimerRef.current = window.setTimeout(() => {
-      void searchFilesForMention(query);
-    }, 180);
-  }, [connection, input, selectedProfileId, skills, skillsLoading]);
+  }, [connection, skillMentionQuery, skills, skillsLoading]);
 
   const skillMentionResults = useMemo(() => {
     if (skillMentionQuery === null || !skills) return [];
@@ -2594,37 +2556,15 @@ export default function App() {
     return true;
   }
 
-  async function searchFilesForMention(query: string) {
-    try {
-      const response = await fetch("/api/project/files", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(projectApiBody({ query }))
-      });
-      const data = (await response.json()) as { files?: FileSearchResult[]; error?: string };
-      if (!response.ok) {
-        throw new Error(data.error || "Не удалось найти файлы.");
-      }
-      setFileMentionResults(data.files || []);
-    } catch (mentionError) {
-      addLog(mentionError instanceof Error ? mentionError.message : "Ошибка поиска файлов.");
-      setFileMentionResults([]);
-    } finally {
-      setFileMentionLoading(false);
-    }
-  }
-
   function applyFileMention(file: FileSearchResult) {
     if (!addMentionAttachment(file)) return;
     setInput((current) => current.replace(/@([^\s@]{1,80})$/, ""));
-    setFileMentionResults([]);
-    setFileMentionQuery("");
+    composerInputRef.current?.focus({ preventScroll: true });
   }
 
   function applySkillMention(skill: SkillMetadata) {
     if (!addSkillAttachment(skill)) return;
     setInput((current) => current.replace(/@skill:([^\s@]{0,80})$/i, ""));
-    setSkillMentionQuery(null);
   }
 
   async function openProjectDiff(files: FileSummary[] = []) {
@@ -4612,7 +4552,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.25";
+  const appVersion = "1.11.26";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5707,19 +5647,11 @@ export default function App() {
               </div>
             )}
 
-            {(fileMentionResults.length > 0 || isFileMentionLoading) && fileMentionQuery && (
-              <div className="composer-suggest mention-suggest">
-                {isFileMentionLoading ? (
-                  <span className="suggest-loading"><Loader2 size={14} className="spin" /> Ищу файлы</span>
-                ) : (
-                  fileMentionResults.map((file) => (
-                    <button key={file.path} type="button" onClick={() => applyFileMention(file)}>
-                      <FileText size={14} />
-                      <span>{file.path}</span>
-                    </button>
-                  ))
-                )}
-              </div>
+            {connection === "connected" && selectedProfileId && fileMentionQuery && (
+              <FileMentionPicker key={JSON.stringify([composerKey, fileMentionQuery])}
+                profileId={selectedProfileId} password={sessionPasswords[selectedProfileId] || undefined}
+                passwordEndpoint={temporarySecrets[selectedProfileId]?.endpoint}
+                query={fileMentionQuery} onChoose={applyFileMention} />
             )}
 
             {skillMentionQuery !== null && (
