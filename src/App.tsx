@@ -1354,6 +1354,7 @@ export default function App() {
     changeAttachments(composerKey, typeof update === "function" ? update : () => update);
   }
   const [approvalRequests, setApprovalRequests] = useState<ApprovalRequest[]>([]);
+  const approvalActivationKey = useRef("");
   const [showArchivedThreads, setShowArchivedThreads] = useState(false);
   const [recoveryTask, setRecoveryTask] = useState<StoredActiveTask | null>(() => readStoredActiveTask());
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
@@ -3066,6 +3067,7 @@ export default function App() {
   function handleServerMessage(message: ServerMessage) {
     if (message.type === "connection") {
       if (message.status !== "connecting") setRecoveringTransport(false);
+      if (message.status === "idle") setApprovalRequests([]);
       const previousConnection = connectionRef.current;
       if (message.status === "idle" && previousConnection === "connected") leaveTaskConnection();
       setConnection(message.status);
@@ -3401,6 +3403,7 @@ export default function App() {
           "mcpServer/elicitation/request"
         ].includes(notificationMethod)
       ) {
+        if (connectionRef.current === "idle") return;
         setApprovalRequests((current) => {
           const request = {
             requestId: message.message.id!,
@@ -3449,7 +3452,7 @@ export default function App() {
   }
 
   function respondApproval(decision: "accept" | "acceptForSession" | "decline" | "cancel") {
-    if (!approvalRequest) return;
+    if (!approvalRequest || connectionRef.current === "idle" || wsRef.current?.readyState !== WebSocket.OPEN) return;
     const params = approvalRequest.params ?? {};
     let result: unknown = { decision };
 
@@ -4568,7 +4571,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.29";
+  const appVersion = "1.11.30";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5130,7 +5133,21 @@ export default function App() {
   }
 
   return (
-    <main className={rootClassName} style={themeTokenStyle} ref={shellRef}>
+    <main className={rootClassName} style={themeTokenStyle} ref={shellRef}
+      onKeyDownCapture={event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        const inApproval = event.target instanceof Element && Boolean(event.target.closest(".approval-modal"));
+        // Portal events bubble through this React root. A held key can outlive
+        // the dialog and its final repeat would otherwise activate the opener.
+        if (!event.repeat) approvalActivationKey.current = inApproval ? event.key : "";
+        else if (inApproval || approvalActivationKey.current === event.key) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      onKeyUpCapture={event => {
+        if (approvalActivationKey.current === event.key) approvalActivationKey.current = "";
+      }}>
       <div className="window-titlebar">
         <button
           type="button"
@@ -6396,7 +6413,7 @@ export default function App() {
       )}
 
       {approvalRequest && renderLayer(
-        <DialogBackdrop label="Запрос подтверждения" className="modal-backdrop approval-backdrop">
+        <DialogBackdrop key={JSON.stringify(approvalRequest.requestId)} label="Запрос подтверждения" className="modal-backdrop approval-backdrop">
           <section className="profile-modal approval-modal">
             <div className="modal-head">
               <div>

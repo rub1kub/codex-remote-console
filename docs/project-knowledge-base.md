@@ -1206,6 +1206,12 @@ App-server request с `id` попадает в `approvalRequests`. UI долже
 - ответить через `respondRequest` тем же request ID;
 - не путать request с обычным notification.
 
+Каждое следующее подтверждение получает нейтральный фокус. Автоповтор
+клавиши, которой пользователь ответил в диалоге, не действует в следующем
+диалоге или после возврата в редактор. При `connection: idle` или обрыве
+локального сокета очередь закрывается без отправки решений. После нового
+подключения запрос может снова использовать прежний ID.
+
 Изменение app-server protocol требует проверки текущих method names и response
 schema по upstream docs/CLI version.
 
@@ -1528,7 +1534,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 
 Для готовой сборки можно запустить только затронутый сценарий:
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
-`--only=sidebar-width` или `--only=transport-recovery`.
+`--only=sidebar-width`, `--only=transport-recovery` или `--only=approval-input`.
 Это тот же изолированный сервер и один браузер без пересборки.
 
 `test:ui` использует изолированный temporary data home и проверяет, среди

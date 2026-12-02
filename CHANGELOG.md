@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.30 - 2026-12-03
+
+- Holding Enter on an approval answers only that request. It no longer answers the next prompt or sends the draft when focus returns to chat. Disconnecting a project dismisses its pending approvals without responding to them.
+
 ## 1.11.29 - 2026-12-03
 
 - When the window loses its local connection, chat now explains why sending is unavailable and shows when it is reconnecting the project.
