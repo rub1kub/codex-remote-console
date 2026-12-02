@@ -435,11 +435,11 @@ const sidebarDefaultWidth = 282;
 const sidebarCollapseThreshold = 150;
 
 function readStoredSidebarWidth() {
-  if (typeof window === "undefined") return sidebarDefaultWidth;
+  if (typeof window === "undefined") return null;
   const raw = Number(window.localStorage.getItem(sidebarWidthStorageKey));
   return Number.isFinite(raw) && raw >= sidebarMinWidth && raw <= sidebarMaxWidth
     ? raw
-    : sidebarDefaultWidth;
+    : null;
 }
 
 // Soft boundary: the further past the edge, the less the panel follows.
@@ -1365,6 +1365,7 @@ export default function App() {
     () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches)
   );
   const shellRef = useRef<HTMLElement | null>(null);
+  const sidebarSeparatorRef = useRef<HTMLDivElement>(null);
   const sidebarSpringRef = useRef<{
     frame: number | null;
     timer: number | null;
@@ -1699,10 +1700,8 @@ export default function App() {
   useEffect(() => {
     const shell = shellRef.current;
     if (shell && !readSidebarCollapsed()) {
-      const storedWidth = readStoredSidebarWidth();
-      if (storedWidth !== sidebarDefaultWidth) {
-        shell.style.setProperty("--sidebar-width", `${storedWidth}px`);
-      }
+      const width = readStoredSidebarWidth();
+      if (width !== null) shell.style.setProperty("--sidebar-width", `${width}px`);
     }
     // rAF pauses in hidden windows; land the panel instantly instead of
     // leaving it frozen mid-flight.
@@ -1723,6 +1722,23 @@ export default function App() {
       if (spring?.timer) window.clearTimeout(spring.timer);
       sidebarSpringRef.current = null;
     };
+  }, []);
+
+  useLayoutEffect(() => {
+    const handle = sidebarSeparatorRef.current;
+    const pane = handle?.parentElement;
+    if (!handle || !pane) return;
+    // Keep assistive technology in sync with CSS breakpoints and pointer
+    // movement without re-rendering the entire chat during a drag.
+    const describe = (width: number) => {
+      const px = Math.min(sidebarMaxWidth, Math.max(sidebarCollapsedWidth, Math.round(width)));
+      handle.setAttribute("aria-valuenow", String(px));
+      handle.setAttribute("aria-valuetext", px === sidebarCollapsedWidth ? "Свёрнута" : px + " пикселей");
+    };
+    describe(pane.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => describe(entry.borderBoxSize[0].inlineSize));
+    observer.observe(pane, { box: "border-box" });
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -4548,7 +4564,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.27";
+  const appVersion = "1.11.28";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -4930,7 +4946,7 @@ export default function App() {
     if (spring) return spring.value;
     const sidebar = shellRef.current?.querySelector<HTMLElement>(".sidebar");
     if (sidebar) return sidebar.getBoundingClientRect().width;
-    return isSidebarCollapsed ? sidebarCollapsedWidth : readStoredSidebarWidth();
+    return isSidebarCollapsed ? sidebarCollapsedWidth : readStoredSidebarWidth() ?? sidebarDefaultWidth;
   }
 
   function stopSidebarSpring() {
@@ -5018,7 +5034,32 @@ export default function App() {
   }
 
   function toggleSidebar() {
-    springSidebarTo(isSidebarCollapsed ? readStoredSidebarWidth() : sidebarCollapsedWidth);
+    if (!isSidebarCollapsed && !sidebarSpringRef.current) rememberExpandedWidth(currentSidebarWidth());
+    springSidebarTo(isSidebarCollapsed ? readStoredSidebarWidth() ?? sidebarDefaultWidth : sidebarCollapsedWidth);
+  }
+
+  function rememberExpandedWidth(width: number) {
+    if (width >= sidebarMinWidth && width <= sidebarMaxWidth) {
+      window.localStorage.setItem(sidebarWidthStorageKey, String(Math.round(width)));
+    }
+  }
+
+  function resizeSidebarByKey(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const width = Math.round(sidebarSpringRef.current?.target ?? currentSidebarWidth());
+    let target: number;
+    switch (event.key) {
+      case "ArrowLeft": target = width <= sidebarMinWidth ? sidebarCollapsedWidth : Math.max(sidebarMinWidth, width - 10); break;
+      case "ArrowRight": target = Math.min(sidebarMaxWidth, Math.max(sidebarMinWidth, width + 10)); break;
+      case "Home": target = sidebarCollapsedWidth; break;
+      case "End": target = sidebarMaxWidth; break;
+      case "Enter": target = width <= sidebarCollapsedWidth ? readStoredSidebarWidth() ?? sidebarDefaultWidth : sidebarCollapsedWidth; break;
+      default: return;
+    }
+    event.preventDefault();
+    if (target === sidebarCollapsedWidth) rememberExpandedWidth(width);
+    stopSidebarSpring();
+    finishSidebarMotion(target);
   }
 
   function sidebarWidthWithRubber(raw: number) {
@@ -5091,6 +5132,8 @@ export default function App() {
           type="button"
           className="titlebar-sidebar-toggle"
           onClick={toggleSidebar}
+          aria-expanded={!isSidebarCollapsed}
+          aria-controls="project-sidebar"
           title={isSidebarCollapsed ? "Развернуть боковую панель" : "Свернуть боковую панель"}
           aria-label={isSidebarCollapsed ? "Развернуть боковую панель" : "Свернуть боковую панель"}
         >
@@ -5098,12 +5141,19 @@ export default function App() {
         </button>
       </div>
 
-      <aside className="sidebar">
+      <aside className="sidebar" id="project-sidebar">
         <div
+          ref={sidebarSeparatorRef}
           className="sidebar-resize-handle"
           role="separator"
+          tabIndex={0}
           aria-orientation="vertical"
+          aria-controls="project-sidebar"
+          aria-valuemin={sidebarCollapsedWidth}
+          aria-valuemax={sidebarMaxWidth}
           aria-label="Изменить ширину боковой панели"
+          title="Ширина панели: ← и →. Enter — свернуть или развернуть"
+          onKeyDown={resizeSidebarByKey}
           onPointerDown={handleSidebarResizeStart}
           onPointerMove={handleSidebarResizeMove}
           onPointerUp={handleSidebarResizeEnd}

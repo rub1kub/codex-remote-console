@@ -775,6 +775,7 @@ Plaintext password не должен попадать в JSON, log, export ил�
 | `codex-remote-active-task` | recovery hint незавершенной задачи |
 | `codex-remote-recent-project-paths` | последние папки |
 | `codex-remote-sidebar-collapsed` | состояние sidebar |
+| `codex-remote-sidebar-width` | выбранная ширина развёрнутой панели, 240–340 px |
 
 `workspaceState` имеет schema version `1` и лимиты:
 
@@ -1393,6 +1394,12 @@ draggable-тулбар (кнопки no-drag) со scroll-edge градиент�
 (`settingsTabs`/`settingsTab` в App.tsx, секции скрываются атрибутом
 `hidden`); ⌘K — в стиле Spotlight. Сайдбар перетаскивается за правую кромку
 (spring-механика в App.tsx: rubberband/projectMomentum/springSidebarTo).
+При ширине окна больше 860 px до разделителя можно дойти клавишей Tab.
+Стрелки влево/вправо меняют ширину на 10 px; влево из минимального
+развёрнутого положения сворачивает панель. Enter переключает предыдущее
+положение, Home сворачивает, End раскрывает до 340 px. Разделитель сообщает
+фактическую ширину через ARIA. Клавиши соответствуют
+[Window Splitter в рекомендациях W3C](https://www.w3.org/WAI/ARIA/apg/patterns/windowsplitter/).
 
 В «Настройки → Сервер → Перенос проектов» ошибка импорта или экспорта
 появляется возле кнопок. Импорт показывает число добавленных и пропущенных
@@ -1520,7 +1527,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 | `npm run test:ui` | Production server + Playwright layout/overlay/theme |
 
 Для готовой сборки можно запустить только затронутый сценарий:
-`node scripts/test-ui.mjs --only=journal-report` или `--only=file-mentions`.
+`node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions` или `--only=sidebar-width`.
 Это тот же изолированный сервер и один браузер без пересборки.
 
 `test:ui` использует изолированный temporary data home и проверяет, среди

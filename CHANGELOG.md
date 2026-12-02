@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.28 - 2026-12-03
+
+- Tab to the sidebar divider and use the arrow keys to resize it. Enter collapses the sidebar or restores its previous width; Home collapses it and End sets its maximum width.
+
 ## 1.11.27 - 2026-12-03
 
 - If the clipboard refuses a diagnostic report, the Journal or error banner now offers a retry. The original error stays in place and the next report no longer includes a copy of the previous one.

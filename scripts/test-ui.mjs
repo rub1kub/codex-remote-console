@@ -15,8 +15,9 @@ import { testProfileRemoval } from "./test-profile-removal.mjs";
 import { testProfileTransfer } from "./test-profile-transfer.mjs";
 import { testFileMentions } from "./test-file-mentions.mjs";
 import { testJournalReport } from "./test-journal-report.mjs";
+import { testSidebarWidth } from "./test-sidebar-width.mjs";
 
-const focusedChecks = { "journal-report": testJournalReport, "file-mentions": testFileMentions };
+const focusedChecks = { "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 if (only !== undefined && !Object.hasOwn(focusedChecks, only)) throw new Error("Unknown UI check: " + only);
 

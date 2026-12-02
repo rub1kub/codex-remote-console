@@ -399,6 +399,11 @@ html.theme-snap *::after {
   background: color-mix(in srgb, var(--ai-accent) 55%, transparent);
 }
 
+.command-studio .sidebar-resize-handle:focus-visible::after {
+  width: 3px;
+  background: var(--ai-accent);
+}
+
 @media (max-width: 860px) {
   .command-studio .sidebar-resize-handle {
     display: none;
@@ -2403,8 +2408,11 @@ html.theme-snap *::after {
   display: none;
 }
 
-.command-studio.compact-mode {
+.command-studio.compact-mode:not(.sidebar-collapsed) {
   --sidebar-width: 258px;
+}
+
+.command-studio.compact-mode {
   --sidebar-padding: 9px;
   --messages-padding: 18px;
 }
