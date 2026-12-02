@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.27 - 2026-12-03
+
+- If the clipboard refuses a diagnostic report, the Journal or error banner now offers a retry. The original error stays in place and the next report no longer includes a copy of the previous one.
+
 ## 1.11.26 - 2026-12-03
 
 - File suggestions after `@` now belong to the current chat and search. An older response can no longer offer a file from another project. The picker distinguishes no matches from a failed search and lets you retry.

@@ -59,6 +59,7 @@ import { useProjectInspection } from "./useProjectInspection";
 import { usePreferences } from "./usePreferences";
 import { useProfileTransfer } from "./useProfileTransfer";
 import { FileMentionPicker } from "./FileMentionPicker";
+import { ReportCopyButton } from "./ReportCopyButton";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import { DeleteProfileDialog } from "./DeleteProfileDialog";
@@ -2248,13 +2249,8 @@ export default function App() {
   }
 
   async function copyErrorReport(reason = historyError ? friendlyErrorMessage(historyError) : error) {
-    const report = buildErrorReport(reason);
-    try {
-      await navigator.clipboard?.writeText(report);
-      addLog("Диагностический отчет скопирован");
-    } catch {
-      setError(report);
-    }
+    await navigator.clipboard.writeText(buildErrorReport(reason));
+    addLog("Диагностический отчет скопирован");
   }
 
   function projectApiBody(extra: Record<string, unknown> = {}) {
@@ -4552,7 +4548,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.26";
+  const appVersion = "1.11.27";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5335,9 +5331,7 @@ export default function App() {
                       )}
                     </>
                   )}
-                  <button type="button" onClick={() => void copyErrorReport(text)}>
-                    Отчет
-                  </button>
+                  <ReportCopyButton key={reason} copy={() => copyErrorReport(text)} />
                   <button type="button" className="icon-only" onClick={() => scope === "history" ? setHistoryError("") : setError("")} aria-label="Закрыть">
                     <X size={14} />
                   </button>
@@ -7115,9 +7109,7 @@ export default function App() {
                 <p>Тихая диагностика приложения</p>
               </div>
               <div className="modal-head-actions">
-                <button type="button" className="secondary-button" onClick={() => void copyErrorReport()}>
-                  Отчет
-                </button>
+                <ReportCopyButton className="secondary-button" copy={() => copyErrorReport()} />
                 <button type="button" className="icon-button" aria-label="Закрыть журнал событий" onClick={() => setJournalOpen(false)}>
                   <X size={16} />
                 </button>

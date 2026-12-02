@@ -363,6 +363,9 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 Ошибки чтения переписки и предыдущей страницы относятся к текущему
 `viewId`. После загрузки или смены чата их баннер исчезает. У общих ошибок
 свой баннер: повтор чтения не сбрасывает его или его диагностический отчёт.
+Кнопка «Отчёт» сообщает об отказе буфера там, где её нажали (журнал или
+баннер). Повтор собирает отчёт об исходной ошибке; сам текст отчёта не
+попадает в состояние ошибки.
 
 ### Важный протокольный инвариант
 
@@ -1515,6 +1518,10 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 | `npm run test:shell` | Tree/file/search-by-name/search-content (с 1.8.0)/diff/health, traversal, symlinks |
 | `npm run test:project-tools` | Git, checkpoint, branches, AGENTS locking |
 | `npm run test:ui` | Production server + Playwright layout/overlay/theme |
+
+Для готовой сборки можно запустить только затронутый сценарий:
+`node scripts/test-ui.mjs --only=journal-report` или `--only=file-mentions`.
+Это тот же изолированный сервер и один браузер без пересборки.
 
 `test:ui` использует изолированный temporary data home и проверяет, среди
 прочего:

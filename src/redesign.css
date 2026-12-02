@@ -2783,3 +2783,10 @@ html.theme-snap *::after {
 .command-studio .bootstrap-card p {
   text-wrap: pretty;
 }
+.report-copy {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.report-copy small { font-size: 11px; }
+.report-copy small:empty { display: none; }

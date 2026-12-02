@@ -14,6 +14,11 @@ import { testModelSelection } from "./test-model-selection.mjs";
 import { testProfileRemoval } from "./test-profile-removal.mjs";
 import { testProfileTransfer } from "./test-profile-transfer.mjs";
 import { testFileMentions } from "./test-file-mentions.mjs";
+import { testJournalReport } from "./test-journal-report.mjs";
+
+const focusedChecks = { "journal-report": testJournalReport, "file-mentions": testFileMentions };
+const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
+if (only !== undefined && !Object.hasOwn(focusedChecks, only)) throw new Error("Unknown UI check: " + only);
 
 const port = Number(process.env.CODEX_REMOTE_UI_TEST_PORT || 5199);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -60,6 +65,25 @@ let browser;
 try {
   await waitForServer();
   browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
+  if (only) await runFocused(focusedChecks[only]);
+  else await runFull();
+  console.log(only ? "ui e2e: " + only + ": ok" : "ui e2e: ok");
+} catch (error) {
+  if (serverError.trim()) console.error(serverError.trim());
+  throw error;
+} finally {
+  await browser?.close();
+  server.kill("SIGTERM");
+  await rm(dataDir, { recursive: true, force: true });
+}
+
+async function runFocused(check) {
+  const page = await browser.newPage({ viewport: { width: 860, height: 620 } });
+  try { await check(page, baseUrl); }
+  finally { await page.close(); }
+}
+
+async function runFull() {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.goto(baseUrl);
 
@@ -321,15 +345,5 @@ try {
   const transfer = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testProfileTransfer(transfer, baseUrl);
   await transfer.close();
-  const mentions = await browser.newPage({ viewport: { width: 860, height: 620 } });
-  await testFileMentions(mentions, baseUrl);
-  await mentions.close();
-  console.log("ui e2e: ok");
-} catch (error) {
-  if (serverError.trim()) console.error(serverError.trim());
-  throw error;
-} finally {
-  await browser?.close();
-  server.kill("SIGTERM");
-  await rm(dataDir, { recursive: true, force: true });
+  for (const check of Object.values(focusedChecks)) await runFocused(check);
 }
