@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.38 - 2026-12-03
+
+- Compacting a chat from its menu now shows progress on that chat immediately and prevents duplicate requests. A refusal stays with its chat and clears on retry; an empty or late acknowledgment never marks another chat busy.
+
 ## 1.11.37 - 2026-12-03
 
 - The timeline and task inspector show run metrics only for the open project and chat. Returning to a completed task restores its time, usage and status, including when it finished in the background.

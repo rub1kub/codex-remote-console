@@ -307,7 +307,7 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `archiveThread` | `threadId` | `thread/archive` |
 | `unarchiveThread` | `threadId` | `thread/unarchive` |
 | `deleteThread` | `threadId` | `thread/delete` |
-| `compactThread` | `threadId` | `thread/compact/start` |
+| `compactThread` | `threadId`, request `viewId` | `thread/compact/start`; подтверждение `{}` не является началом или завершением turn |
 | `reviewStart` | `target`, optional thread | native `review/start` |
 | `sendMessage` | text/input | resume/start thread, then `turn/start` |
 | `respondRequest` | `requestId`, `result` | Ответ на app-server request |
@@ -882,6 +882,13 @@ Preferences нормализуются на backend. Custom colors приним�
 время не тикает и не зависит от исчезновения краткой полосы статуса. Чужие
 фоновые события учитываются для их задачи, но не попадают в открытую ленту.
 Общий журнал приложения доступен отдельно, через «Журнал событий».
+
+Команда «Сжать» в меню строки и `/compact` резервируют один и тот же слот
+выполнения до отправки запроса. Пока выполняется сжатие А, Б остаётся
+доступным для черновика и не предлагает очередь А. Индикатор, ошибка и
+результат находятся у строки А. Отказ сопоставляется по `viewId`, а успешное
+завершение — по терминальному событию соответствующего turn, не по пустому
+ответу RPC. Разрыв связи снимает резервирование.
 
 `interfaceStyle` сохраняется и отображается в settings, но на момент среза не
 добавляет отдельный class к root и фактически не меняет интерфейс. Не
@@ -1570,7 +1577,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
 `--only=terminal-input`, `--only=thread-order`, `--only=new-chat-draft`, `--only=skill-mentions`
-а также `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. В одноразовых локальных
+а также `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. В одноразовых локальных
 проектах эти проверки используют настоящее сохранение инструкций и поиск по содержимому,
 соответственно, без запуска Codex CLI.
 Имена через запятую запускают сценарии по очереди в одном браузере.

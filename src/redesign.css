@@ -714,6 +714,15 @@ html.theme-snap *::after {
   opacity: 0;
 }
 
+.command-studio .thread-row .compact-feedback {
+  margin: 0;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.command-studio .thread-row .compact-feedback.failed { color: var(--danger-accent); }
+
 .command-studio .thread-row:is(:hover, :focus-within) .thread-actions,
 .command-studio .thread-actions:has(> .thread-loading),
 .command-studio .thread-row.pinned:not(.active) .thread-actions {

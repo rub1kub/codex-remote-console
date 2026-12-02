@@ -353,7 +353,7 @@ export type ServerMessage = ViewCorrelation & (
   | { type: "thread"; result: { thread: CodexThread; nextCursor?: string | null } }
   | { type: "olderTurns"; threadId: string; result: { turns: Turn[]; nextCursor: string | null } }
   | { type: "threadDeleted"; threadId: string; archived: boolean; restored?: boolean; archiveError?: string }
-  | { type: "turn"; result: { turn: Turn } }
+  | { type: "turn"; result: { turn?: Turn; threadId?: string } } // compact/start only acknowledges with {}
   | { type: "steered"; threadId: string; turnId: string }
   | { type: "notification"; message: { id?: number | string; method?: string; params: any } }
   | { type: "log"; line: string }

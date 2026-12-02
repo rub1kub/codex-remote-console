@@ -65,6 +65,7 @@ import { useTerminalInput } from "./useTerminalInput";
 import { useThreadOrders } from "./useThreadOrders";
 import { DraftFileReads } from "./draftFileReads";
 import { useSkillCatalog } from "./useSkillCatalog";
+import { useChatCompaction } from "./useChatCompaction";
 import { fileMatchPreview } from "./fileMatchPreview";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
@@ -1467,6 +1468,7 @@ export default function App() {
   const taskCommandsRef = useRef<TaskCommandSummary[]>([]);
   const taskFilesRef = useRef<FileSummary[]>([]);
   const activeTaskIdentityRef = useRef<ActiveTurnIdentity>({});
+  const compaction = useChatCompaction();
   const filePreviewRef = useRef<HTMLPreElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
@@ -3078,6 +3080,7 @@ export default function App() {
       deferredStop.current = "";
       send({ type: "interrupt", threadId, expectedTurnId: turnId });
     } else if (id) deferredStop.current = id;
+    else if (compaction.pending.current) deferredStop.current = "compact:" + compaction.pending.current.viewId;
     setTaskActivity("Останавливаю задачу");
   }
 
@@ -3265,7 +3268,7 @@ export default function App() {
       }
       setLoadingThreadId("");
       setOpenStepGroups({});
-      if (!activeWorkspaceTaskIdRef.current && !activeTaskIdentityRef.current.turnId) {
+      if (!compaction.pending.current && !activeWorkspaceTaskIdRef.current && !activeTaskIdentityRef.current.turnId) {
         setBusy(false);
         clearActiveTaskIdentity();
       }
@@ -3329,6 +3332,9 @@ export default function App() {
     }
 
     if (message.type === "turn") {
+      // thread/compact/start replies with {}. The ack is not a new turn and
+      // may even arrive after completion. Ownership comes from the gesture.
+      if (!message.clientTaskId && !message.result?.turn?.id) return;
       if (message.clientTaskId) {
         pendingSends.current.delete(message.clientTaskId);
         if (message.clientTaskId !== activeWorkspaceTaskIdRef.current) return;
@@ -3358,6 +3364,14 @@ export default function App() {
     }
 
     if (message.type === "error") {
+      if (message.operation === "compactThread") {
+        if (compaction.reject(message.viewId, friendlyErrorMessage(message.message))) {
+          clearQueuedContext();
+          clearActiveTaskIdentity();
+          setBusy(false);
+        }
+        return;
+      }
       if (message.operation === "listSkills") {
         skillCatalog.receive(selectedProfileIdRef.current, message.viewId, null);
         return;
@@ -3419,7 +3433,7 @@ export default function App() {
       }
       addLog(`Ошибка: ${message.message}`);
       notifyUser("Ошибка Codex Remote", friendlyErrorMessage(message.message));
-      if (message.operation && !["sendMessage", "reviewStart", "compactThread"].includes(message.operation)) return;
+      if (message.operation && !["sendMessage", "reviewStart"].includes(message.operation)) return;
       clearQueuedContext();
       if (activeWorkspaceTaskIdRef.current) {
         updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
@@ -3572,10 +3586,11 @@ export default function App() {
       setBusy(true);
       if (!runtimeBusy && !activeWorkspaceTaskIdRef.current) startTaskMetrics();
       setTaskCompletedAt(null);
-      setTaskActivity("Начинаю задачу");
+      setTaskActivity(compaction.pending.current ? "Сжимаю контекст" : "Начинаю задачу");
       mergeAndSetTaskTokens(params);
       resetTaskCollectors();
-      if (deferredStop.current && deferredStop.current === activeWorkspaceTaskIdRef.current) stopCurrentTask();
+      if (deferredStop.current && (deferredStop.current === activeWorkspaceTaskIdRef.current ||
+          (compaction.pending.current && deferredStop.current === "compact:" + compaction.pending.current.viewId))) stopCurrentTask();
     }
 
     const taskScopedMethods = new Set([
@@ -3705,6 +3720,8 @@ export default function App() {
       setBusy(false);
       const owner = activeTaskIdentityRef.current.threadId;
       const visible = owner === activeThreadRef.current?.id;
+      const compacted = compaction.finish(owner, decision.status === "completed" ? { phase: "done", label: "Контекст сжат" } :
+        { phase: "failed", label: decision.errorMessage || (decision.status === "interrupted" ? "Сжатие остановлено" : "Не удалось сжать контекст") });
       setTaskCompletedAt(visible ? completedAt : null);
       setTaskActivity(
         decision.status === "failed"
@@ -3718,7 +3735,7 @@ export default function App() {
         id: `summary-${completedAt}`,
         profileId: selectedProfileIdRef.current,
         threadId: owner,
-        title: workspaceStateRef.current.tasks.find(task => task.id === activeWorkspaceTaskIdRef.current)?.title ||
+        title: compacted ? "Сжатие контекста" : workspaceStateRef.current.tasks.find(task => task.id === activeWorkspaceTaskIdRef.current)?.title ||
           (visible ? activeThreadTitle : "Задача"),
         status: decision.status as "completed" | "interrupted" | "failed",
         errorMessage: decision.errorMessage,
@@ -3747,7 +3764,7 @@ export default function App() {
         }
       });
       activeWorkspaceTaskIdRef.current = "";
-      if (decision.status === "failed" && visible) {
+      if (!compacted && decision.status === "failed" && visible) {
         setError(decision.errorMessage || "Codex завершил задачу с ошибкой.");
       }
       clearActiveTaskIdentity();
@@ -3959,6 +3976,7 @@ export default function App() {
   }
 
   function leaveTaskConnection() {
+    compaction.reset();
     clearQueuedContext();
     const id = activeWorkspaceTaskIdRef.current;
     if (id && !cancelCheckpoint(id)) {
@@ -4243,14 +4261,17 @@ export default function App() {
     addLog("Создаю форк чата");
   }
 
-  function compactActiveThread() {
-    if (!activeThread) return;
-    if (runtimeBusy) return;
-    activeTaskIdentityRef.current = { threadId: activeThread.id };
+  function compactThread(threadId = activeThread?.id) {
+    if (!threadId || runtimeBusy || activeWorkspaceTaskIdRef.current || connectionRef.current !== "connected" ||
+        wsRef.current?.readyState !== WebSocket.OPEN) return;
+    const request = compaction.begin(threadId);
+    if (!request) return;
+    activeTaskIdentityRef.current = { threadId };
     startTaskMetrics();
-    send({ type: "compactThread", threadId: activeThread.id });
+    resetTaskCollectors();
     setBusy(true);
     setTaskActivity("Сжимаю контекст");
+    send({ type: "compactThread", threadId, viewId: request.viewId });
     addLog("Сжимаю контекст чата");
   }
 
@@ -4329,7 +4350,7 @@ export default function App() {
         if (activeThread) setDeletingThread(activeThread);
         return true;
       case "compact":
-        compactActiveThread();
+        compactThread();
         return true;
       case "model":
         setComposerMenuOpen(true);
@@ -4625,7 +4646,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.37";
+  const appVersion = "1.11.38";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -4941,6 +4962,7 @@ export default function App() {
     const isThreadLoading = loadingThreadId === thread.id;
     const isDeleting = pendingDeleteThreadId === thread.id;
     const threadTitle = displayTitleOf(thread, threadMetadata[thread.id]);
+    const compactRow = compaction.rows[thread.id];
     return (
       <div
         key={thread.id}
@@ -4962,6 +4984,7 @@ export default function App() {
           onClick={() => selectThread(thread)} disabled={isDeleting}>
           <span>{threadTitle}</span>
           <small>{formatDate(thread.updatedAt)} · {thread.source}</small>
+          {compactRow && <small role="status" title={compactRow.label} className={`compact-feedback ${compactRow.phase}`}>{compactRow.label}</small>}
         </button>
         <div className="thread-actions">
           {isThreadLoading && <Loader2 size={14} className="thread-loading spin" aria-hidden="true" />}
@@ -5707,7 +5730,8 @@ export default function App() {
           </div>
         )}
 
-        {backgroundTask && <div className="queue-status" role="status">Задача выполняется в другом чате. Здесь можно подготовить черновик.</div>}
+        {backgroundTask && <div className="queue-status" role="status">{compaction.pending.current
+          ? "В другом чате идёт сжатие контекста." : "Задача выполняется в другом чате."} Здесь можно подготовить черновик.</div>}
         {taskQueue.length > 0 && (
           <div className="queue-status">
             <History size={15} />
@@ -7359,10 +7383,11 @@ export default function App() {
           <button
             type="button"
             role="menuitem"
+            disabled={connection !== "connected" || runtimeBusy || !!compaction.pending.current}
             onClick={() => {
               const targetThread = threadMenu.thread;
               setThreadMenu(null);
-              send({ type: "compactThread", threadId: targetThread.id });
+              compactThread(targetThread.id);
             }}
           >
             <History size={15} />
