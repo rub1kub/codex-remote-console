@@ -54,6 +54,7 @@ import { dedupeThreadItems } from "./messageHistory";
 import { MessageContent } from "./messageMarkdown";
 import { ElapsedTime } from "./ElapsedTime";
 import { useDialogFocus } from "./useDialogFocus";
+import { useProjectCommands } from "./useProjectCommands";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import {
@@ -216,13 +217,6 @@ type HealthPanelState = {
   open: boolean;
   loading: boolean;
   result?: ProjectHealth;
-  error?: string;
-};
-type CommandRunnerState = {
-  open: boolean;
-  running: boolean;
-  command: string;
-  result?: ProjectCommandResult;
   error?: string;
 };
 type TerminalSessionState = {
@@ -1327,11 +1321,6 @@ export default function App() {
     open: false,
     loading: false
   });
-  const [commandRunner, setCommandRunner] = useState<CommandRunnerState>({
-    open: false,
-    running: false,
-    command: ""
-  });
   const [filePanel, setFilePanel] = useState<FilePanelState>({
     open: false,
     loading: false,
@@ -1495,6 +1484,11 @@ export default function App() {
     [profiles, selectedProfileId]
   );
   const selectedModelValue = selectedProfile?.model ?? "";
+  const quickCommands = useMemo(() => defaultQuickCommands(selectedProfile), [selectedProfile]);
+  const commandRunner = useProjectCommands(
+    selectedProfile ? JSON.stringify([selectedProfile.id, endpointKey(selectedProfile), selectedProfile.projectPath]) : "",
+    quickCommands[0]
+  );
   const modelOptions = useMemo(() => {
     const options = modelPickerOptions(availableModels);
     if (selectedModelValue && !options.some((option) => option.value === selectedModelValue)) {
@@ -2763,47 +2757,25 @@ export default function App() {
   }
 
   function openProjectCommands(command = "") {
-    setCommandRunner({
-      open: true,
-      running: false,
-      command: command || defaultQuickCommands(selectedProfileRef.current)[0] || "git status --short"
-    });
+    commandRunner.open(command);
   }
 
-  async function runProjectCommand(command = commandRunner.command) {
-    const clean = command.trim();
-    if (!clean) {
-      setCommandRunner((current) => ({ ...current, error: "Команда пустая." }));
-      return;
-    }
-
-    setCommandRunner((current) => ({
-      ...current,
-      command: clean,
-      running: true,
-      result: undefined,
-      error: undefined
-    }));
-    addLog(`Команда проекта: ${clean}`);
-
-    try {
+  function runProjectCommand(command = commandRunner.command) {
+    const target = projectApiBody();
+    if (!selectedProfile || target.profileId !== selectedProfile.id) return;
+    return commandRunner.run(command, async clean => {
+      addLog("Запущена команда проекта");
       const response = await fetch("/api/project/command", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(projectApiBody({ command: clean }))
+        body: JSON.stringify({ ...target, command: clean })
       });
       const data = (await response.json()) as { result?: ProjectCommandResult; error?: string };
       if (!response.ok || !data.result) {
         throw new Error(data.error || "Команда не выполнилась.");
       }
-      setCommandRunner((current) => ({ ...current, running: false, result: data.result }));
-    } catch (commandError) {
-      setCommandRunner((current) => ({
-        ...current,
-        running: false,
-        error: commandError instanceof Error ? commandError.message : "Команда не выполнилась."
-      }));
-    }
+      return data.result;
+    });
   }
 
   function openTerminalDrawer() {
@@ -4653,7 +4625,6 @@ export default function App() {
     send({ type: "listThreads", searchTerm: nextSearch, archived: showArchivedThreads });
   }
 
-  const quickCommands = useMemo(() => defaultQuickCommands(selectedProfile), [selectedProfile]);
   const slashCommandActions = useMemo(
     () => [
       { command: "/diff", label: "Показать изменения" },
@@ -4741,7 +4712,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.15";
+  const appVersion = "1.11.16";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -6693,21 +6664,21 @@ export default function App() {
         </DialogBackdrop>
       )}
 
-      {commandRunner.open && renderLayer(
-        <DialogBackdrop label="Команды проекта" className="modal-backdrop panel-backdrop" dismiss={() => setCommandRunner(current => ({ ...current, open: false }))}>
+      {commandRunner.visible && renderLayer(
+        <DialogBackdrop label="Команды проекта" className="modal-backdrop panel-backdrop" dismiss={commandRunner.close}>
           <section className="profile-modal command-runner-panel">
             <div className="modal-head">
               <div>
                 <h2>Команды проекта</h2>
                 <p>{selectedProfile?.projectPath || "Проект не выбран"}</p>
               </div>
-              <button type="button" className="icon-button" aria-label="Закрыть команды проекта" onClick={() => setCommandRunner({ open: false, running: false, command: "" })}>
+              <button type="button" className="icon-button" aria-label="Закрыть команды проекта" onClick={commandRunner.close}>
                 <X size={16} />
               </button>
             </div>
             <div className="quick-command-list">
               {quickCommands.map((command) => (
-                <button key={command} type="button" onClick={() => void runProjectCommand(command)}>
+                <button key={command} type="button" disabled={commandRunner.running} onClick={() => void runProjectCommand(command)}>
                   <Terminal size={14} />
                   {command}
                 </button>
@@ -6717,21 +6688,24 @@ export default function App() {
               Команда
               <input
                 value={commandRunner.command}
-                onChange={(event) => setCommandRunner((current) => ({ ...current, command: event.target.value }))}
+                readOnly={commandRunner.running}
+                onChange={(event) => commandRunner.edit(event.target.value)}
                 placeholder="git status --short"
                 autoComplete="off"
               />
             </label>
             <div className="modal-actions">
-              <button type="button" className="primary-button" onClick={() => void runProjectCommand()} disabled={commandRunner.running}>
+              <button type="button" className="primary-button" onClick={() => void runProjectCommand()} disabled={commandRunner.running || !commandRunner.command.trim()}>
                 {commandRunner.running ? <Loader2 size={15} className="spin" /> : <Terminal size={15} />}
-                Запустить
+                {commandRunner.running ? "Выполняется…" : "Запустить"}
               </button>
             </div>
-            {commandRunner.error && <div className="folder-error">{commandRunner.error}</div>}
+            {commandRunner.error && <div className="folder-error" role="alert">Команда «{commandRunner.lastCommand}»: {commandRunner.error}</div>}
             {commandRunner.result && (
               <div className="command-result">
                 <div>
+                  <span>Команда</span>
+                  <code>{commandRunner.lastCommand}</code>
                   <span>exit code</span>
                   <strong>{commandRunner.result.exitCode ?? "--"}</strong>
                 </div>

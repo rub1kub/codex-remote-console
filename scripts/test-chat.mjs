@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { checkControl } from "./test-control-states.mjs";
 import { testQueueRecovery } from "./test-queue-recovery.mjs";
+import { testProjectCommandPanel } from "./test-project-command-panel.mjs";
 
 // Exercise the shipped renderer with an explicitly scheduled transport.
 // No saved projects, real credentials or model turns are involved.
@@ -260,5 +261,6 @@ export async function testChat(page, url, capture) {
   assert.equal(await composer.inputValue(), "Resume fixture\n\nNew draft");
   assert(!requests.some(q => q.type === "sendMessage"), "resume failure triggered an automatic resend");
   await testQueueRecovery({ page, composer, take, emit, row, respond, turns, requests });
+  await testProjectCommandPanel(page);
   assert.equal(updateChecks, 0, "disabled update check contacted the endpoint");
 }

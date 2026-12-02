@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.16 - 2026-12-03
+
+- Reopening Project Commands shows the running command and prevents a duplicate launch. Switching projects keeps each command's output and errors with the project that ran it.
+
 ## 1.11.15 - 2026-12-03
 
 - The approval dialog's × button is labeled “Отклонить запрос” (decline request). Close buttons in project, chat and tool dialogs also name their actions for screen readers.
