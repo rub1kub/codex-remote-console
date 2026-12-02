@@ -68,6 +68,10 @@ For coordinated product work, reuse the project's specialist chats:
 and `Codex Remote · Обычный пользователь` (hands-on user journeys and retests).
 The user tester exercises the shipped UI with isolated, synthetic profiles,
 reports expected versus observed behavior, and lists any untested surfaces.
+When the user requests goal mode, keep the tester's exploratory goal and the
+lead's fix-and-verify goal separate. Record reproductions before changing code,
+hand the built candidate back for independent retesting, and push the tested
+fixes. Retesting one pass does not establish that the whole app is bug-free.
 Do not use the user's installed session, SSH profiles, or real conversations.
 The lead integrates changes; one writer and one local build at a time.
 For relevant design or platform decisions ask reviewers to distinguish
