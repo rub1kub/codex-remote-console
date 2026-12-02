@@ -1,0 +1,91 @@
+import { useRef, useState } from "react";
+import type { AppPreferences } from "./types";
+
+type Patch = Partial<AppPreferences>;
+const keys = (patch: Patch) => Object.keys(patch) as Array<keyof AppPreferences>;
+
+async function requestPreferences(patch?: Patch) {
+  const response = await fetch("/api/preferences", patch ? {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch)
+  } : undefined);
+  const data = await response.json() as { preferences?: Patch; error?: string };
+  if (!response.ok || !data.preferences) throw new Error(data.error || `HTTP ${response.status}`);
+  return data.preferences;
+}
+
+// Keep the confirmed server snapshot separate from the edits still on screen.
+// Only one PATCH is in flight; keystrokes while it runs share the next write.
+export function usePreferences(defaults: AppPreferences) {
+  const [values, setValues] = useState(defaults);
+  const [loaded, setLoaded] = useState(false);
+  const [error, setError] = useState("");
+  const current = useRef(defaults);
+  const confirmed = useRef(defaults);
+  const initialRead = useRef<Promise<void> | null>(null);
+  const writes = useRef<Promise<void> | null>(null);
+  const queued = useRef<Patch>({});
+  const sending = useRef<Patch>({});
+  const rejected = useRef<Patch>({});
+  const failedRead = useRef(false);
+
+  function publish() {
+    current.current = { ...confirmed.current, ...sending.current, ...queued.current };
+    setValues(current.current);
+  }
+  function load() {
+    if (!initialRead.current) initialRead.current = requestPreferences().then(data => {
+      confirmed.current = { ...defaults, ...data };
+      failedRead.current = false;
+      setLoaded(true);
+      setError("");
+      publish();
+    }).catch((failure: Error) => {
+      failedRead.current = true;
+      setError(`Не удалось загрузить настройки. ${failure.message}`);
+    });
+    return initialRead.current;
+  }
+  async function drain() {
+    await load();
+    while (keys(queued.current).length) {
+      const patch = sending.current = queued.current;
+      queued.current = {};
+      try {
+        const saved = await requestPreferences(patch);
+        confirmed.current = { ...defaults, ...saved };
+        failedRead.current = false;
+        setLoaded(true);
+        if (!keys(rejected.current).length) setError("");
+      } catch (failure) {
+        const retryable = { ...patch };
+        for (const key of keys(queued.current)) delete retryable[key];
+        if (keys(retryable).length) {
+          Object.assign(rejected.current, retryable);
+          setError(`Не удалось сохранить настройки. ${failure instanceof Error ? failure.message : "Нет ответа"}`);
+        }
+      }
+      sending.current = {};
+      publish();
+    }
+    writes.current = null;
+  }
+  function save(patch: Patch) {
+    for (const key of keys(patch)) delete rejected.current[key];
+    if (!failedRead.current && !keys(rejected.current).length) setError("");
+    Object.assign(queued.current, patch);
+    publish();
+    return writes.current ??= drain();
+  }
+  function retry() {
+    if (keys(rejected.current).length) return save({ ...rejected.current });
+    if (failedRead.current) {
+      initialRead.current = null;
+      return load();
+    }
+  }
+  function dismiss() {
+    rejected.current = {};
+    setError("");
+  }
+  return { values, current, loaded, error, load, save, retry, dismiss };
+}

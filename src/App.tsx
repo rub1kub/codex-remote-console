@@ -56,6 +56,7 @@ import { ElapsedTime } from "./ElapsedTime";
 import { useDialogFocus } from "./useDialogFocus";
 import { useProjectCommands } from "./useProjectCommands";
 import { useProjectInspection } from "./useProjectInspection";
+import { usePreferences } from "./usePreferences";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import {
@@ -1225,8 +1226,8 @@ export default function App() {
   const [threadMetadata, setThreadMetadata] = useState<Record<string, ThreadMetadata>>({});
   const [threadOrders, setThreadOrders] = useState<Record<string, ThreadOrder> | null>(null);
   const orderWrite = useRef(false);
-  const [preferences, setPreferences] = useState<AppPreferences>(defaultPreferences);
-  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+  const preferenceStore = usePreferences(defaultPreferences);
+  const { values: preferences, current: preferencesRef, loaded: preferencesLoaded } = preferenceStore;
   const [isSettingsOpen, setSettingsOpen] = useState(false);
   const [cliStatus, setCliStatus] = useState<CodexCliStatus | null>(null);
   const [accountRateLimits, setAccountRateLimits] = useState<AccountRateLimits | null>(null);
@@ -1393,7 +1394,6 @@ export default function App() {
   const wantedProfile = useRef("");
   const restoreOnSocketOpen = useRef(false);
   const liveCallbacks = useRef({ handleServerMessage, connectProject });
-  const preferencesRef = useRef(preferences);
   const sessionPasswordsRef = useRef(sessionPasswords);
   const temporarySecretsRef = useRef(temporarySecrets);
   const searchRef = useRef(search);
@@ -1654,7 +1654,8 @@ export default function App() {
 
   useEffect(() => {
     void loadProfiles();
-    void loadPreferences();
+    snapThemeChanges();
+    void preferenceStore.load();
     void loadThreadMetadata();
     void loadSecretStatus();
     return () => {
@@ -1711,10 +1712,6 @@ export default function App() {
       sidebarSpringRef.current = null;
     };
   }, []);
-
-  useEffect(() => {
-    preferencesRef.current = preferences;
-  }, [preferences]);
 
   useEffect(() => {
     settingsVisibleRef.current = isSettingsOpen;
@@ -2076,14 +2073,6 @@ export default function App() {
     }
   }
 
-  async function loadPreferences() {
-    const response = await fetch("/api/preferences");
-    const data = (await response.json()) as { preferences: AppPreferences };
-    snapThemeChanges();
-    setPreferences({ ...defaultPreferences, ...data.preferences });
-    setPreferencesLoaded(true);
-  }
-
   async function loadThreadMetadata() {
     const response = await fetch("/api/thread-metadata");
     const data = (await response.json()) as { threadMetadata: Record<string, ThreadMetadata>; threadOrders?: Record<string, ThreadOrder> };
@@ -2134,20 +2123,7 @@ export default function App() {
     ) {
       snapThemeChanges();
     }
-    const next = { ...preferencesRef.current, ...patch };
-    preferencesRef.current = next;
-    setPreferences(next);
-    const response = await fetch("/api/preferences", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch)
-    });
-    const data = (await response.json()) as { preferences?: AppPreferences };
-    if (data.preferences) {
-      const saved = { ...defaultPreferences, ...data.preferences };
-      preferencesRef.current = saved;
-      setPreferences(saved);
-    }
+    await preferenceStore.save(patch);
   }
 
   function snapThemeChanges() {
@@ -4677,7 +4653,14 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.18";
+  const appVersion = "1.11.19";
+  const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
+    <span role="alert">{preferenceStore.error}</span>
+    <div className="error-banner-actions">
+      <button type="button" onClick={() => void preferenceStore.retry()}>Повторить</button>
+      <button type="button" className="icon-only" aria-label="Закрыть ошибку настроек" onClick={preferenceStore.dismiss}><X size={14} /></button>
+    </div>
+  </div>;
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -5428,7 +5411,8 @@ export default function App() {
           </div>
         </header>
 
-        {(error || historyError) && <div className="chat-errors">
+        {(error || historyError || (preferenceAlert && !isSettingsOpen)) && <div className="chat-errors">
+          {!isSettingsOpen && preferenceAlert}
           {([["general", error], ["history", historyError]] as const).map(([scope, reason]) => {
             if (!reason) return null;
             const text = scope === "history" ? friendlyErrorMessage(reason) : reason;
@@ -7523,6 +7507,7 @@ export default function App() {
               <div>
                 <h2>Настройки</h2>
                 <p>Поведение приложения и Codex</p>
+                {preferenceAlert}
               </div>
               <button type="button" className="icon-button" onClick={closeSettings} title="Закрыть настройки" aria-label="Закрыть настройки">
                 <X size={16} />

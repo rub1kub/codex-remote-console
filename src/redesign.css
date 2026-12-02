@@ -1938,6 +1938,12 @@ html.theme-snap *::after {
 }
 
 /* System Settings layout: navigation on the left, one pane on the right. */
+.app-portal.command-studio .settings-drawer .preference-error {
+  margin: 8px 0 0;
+  width: auto;
+  overflow-wrap: anywhere;
+}
+
 .app-portal.command-studio .settings-layout {
   display: grid;
   grid-template-columns: 176px minmax(0, 1fr);

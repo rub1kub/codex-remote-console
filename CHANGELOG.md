@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.19 - 2026-12-03
+
+- Failed preference saves restore the last confirmed settings and show a retry button. Changing another setting while a save is in progress no longer lets an older response undo the change on screen.
+
 ## 1.11.18 - 2026-12-03
 
 - Closing the MCP panel discards its pending server list. Refreshing accepts native status only for the current request, so older replies cannot replace the list on screen.

@@ -9,6 +9,7 @@ import { testChat } from "./test-chat.mjs";
 import { testControlStates } from "./test-control-states.mjs";
 import { testThreadOrder } from "./test-thread-order.mjs";
 import { testUserJourney } from "./test-user-journey.mjs";
+import { testPreferenceSaves } from "./test-preference-saves.mjs";
 
 const port = Number(process.env.CODEX_REMOTE_UI_TEST_PORT || 5199);
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -304,6 +305,9 @@ try {
   const journey = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testUserJourney(journey, baseUrl);
   await journey.close();
+  const preferences = await browser.newPage({ viewport: { width: 860, height: 620 } });
+  await testPreferenceSaves(preferences, baseUrl);
+  await preferences.close();
   console.log("ui e2e: ok");
 } catch (error) {
   if (serverError.trim()) console.error(serverError.trim());
