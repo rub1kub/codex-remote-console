@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.23 - 2026-12-03
+
+- Copying a code block now preserves its indentation, blank lines and trailing spaces. Backticks inside the code no longer split the copied snippet.
+
 ## 1.11.22 - 2026-12-03
 
 - Markdown tables in chat replies now show column headings and rows. Wide tables scroll inside the message without pushing the composer off screen.

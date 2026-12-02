@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { renderInlineText, renderMarkdownBlock, renderTextBlocks } from "../src/messageMarkdown";
+import { markdownSections } from "../src/markdownFences";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -76,6 +77,18 @@ const plainMessage = {
 const plainRendered = html(renderTextBlocks(plainMessage) as unknown as ReactNode);
 assert(plainRendered.includes("some text"), "unknown-language code block lost its text");
 assert(!plainRendered.includes("<b>"), "code content was interpreted as HTML");
+
+const original = "\r\n    first()  \r\n\r\n\tsecond()\r\n ";
+const wrapped = "Before\r\n````python\r\n" + original + "\r\n````\r\nAfter";
+const sections = markdownSections(wrapped);
+assert(sections.length === 3 && sections[1].kind === "code" && sections[1].language === "python" &&
+  sections[1].text === original && sections[2].text === "After", "fences changed original code whitespace");
+for (const body of ["", "\n", "   ", "a\n```\nb", "  const x = '```';  "]) {
+  const parts = markdownSections("````\n" + body + "\n````");
+  assert(parts.length === 1 && parts[0].kind === "code" && parts[0].text === body, "lost literal or whitespace-only code");
+}
+assert(markdownSections("~~~txt\n  partial\n")[0].text === "  partial\n", "trimmed a streaming block");
+assert(!markdownSections("Literal ``` in prose").some(part => part.kind === "code"), "inline fence split the reply");
 
 const renderTable = (text: string) => html(renderMarkdownBlock(text, "table", false));
 const tabular = renderTable("Intro\nName | Amount\n:-- | --:\n**Item** | `a\\|b`\nshort\n\nAfter");

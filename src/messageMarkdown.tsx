@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { common, createLowlight } from "lowlight";
 import type { ChatMessage } from "./types";
 import { tableCells, tableHeader } from "./markdownTable";
+import { markdownSections } from "./markdownFences";
 
 const lowlight = createLowlight(common);
 
@@ -248,28 +249,10 @@ export function renderTextBlocks(message: ChatMessage) {
     );
   }
 
-  return message.text
-    .split("```")
-    .map((part, index) => {
-      const key = `${message.id}-${index}`;
-      if (!part.trim()) return null;
-
-      if (index % 2 === 1) {
-        const hintMatch = part.match(/^([a-zA-Z0-9_+-]*)\n/);
-        const language = (hintMatch?.[1] ?? "").toLowerCase();
-        const code = (hintMatch ? part.slice(hintMatch[0].length) : part).trim();
-        return (
-          <CodeBlock
-            key={key}
-            blockKey={key}
-            code={code}
-            language={language}
-            muted={Boolean(message.muted)}
-          />
-        );
-      }
-
-      return renderMarkdownBlock(part, key, Boolean(message.muted));
-    })
-    .flat();
+  return markdownSections(message.text).map((part, index) => {
+    const key = `${message.id}-${index}`;
+    return part.kind === "code"
+      ? <CodeBlock key={key} blockKey={key} code={part.text} language={part.language} muted={Boolean(message.muted)} />
+      : renderMarkdownBlock(part.text, key, Boolean(message.muted));
+  });
 }

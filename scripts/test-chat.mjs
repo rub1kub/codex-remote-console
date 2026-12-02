@@ -168,6 +168,8 @@ export async function testChat(page, url, capture) {
   const columns = Array.from({ length: 18 }, (_, i) => "Поле " + (i + 1));
   fresh[0].items[1].text += "\n\n" + [columns, columns.map(() => "---"), columns.map((_, i) => "v" + i)]
     .map(cells => "| " + cells.join(" | ") + " |").join("\n");
+  const snippet = "\n    first()  \n\n\tsecond()\n  ";
+  fresh[0].items[1].text += "\n\n```text\n" + snippet + "\n```";
   await row("B").click(); respond(await take("readThread"), fresh);
   await transcript.getByText("Answer fresh0", { exact: true }).waitFor();
   const tableRegion = transcript.getByRole("group", { name: "Таблица сообщения" });
@@ -178,6 +180,28 @@ export async function testChat(page, url, capture) {
   assert(await tableRegion.evaluate(el => el.scrollWidth > el.clientWidth &&
     document.documentElement.scrollWidth <= window.innerWidth && el.getBoundingClientRect().right <= window.innerWidth),
     "wide table expanded the chat instead of scrolling inside the message");
+  let copied = "предыдущий текст", rejectCopy = true;
+  await page.exposeFunction("writeFixtureClipboard", text => {
+    if (rejectCopy) throw new Error("Synthetic clipboard unavailable");
+    copied = text;
+  });
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", {
+    configurable: true, value: { writeText: text => window.writeFixtureClipboard(text) }
+  }));
+  const block = transcript.locator(".code-block");
+  assert.equal(await block.locator("pre").textContent(), snippet, "code display trimmed a significant space");
+  const draftBeforeCopy = await composer.inputValue();
+  await block.getByRole("button", { name: "Копировать" }).click();
+  await block.getByRole("button", { name: "Не удалось скопировать" }).waitFor();
+  assert.equal(copied, "предыдущий текст");
+  assert.equal(await composer.inputValue(), draftBeforeCopy);
+  rejectCopy = false;
+  await block.getByRole("button", { name: "Не удалось скопировать" }).click();
+  await block.getByRole("button", { name: "Скопировано" }).waitFor();
+  assert.equal(copied, snippet, "copying the snippet lost indentation or blank lines");
+  await transcript.getByRole("button", { name: "Скопировать ответ" }).click();
+  await transcript.locator(".reply-copy[aria-label='Скопировано']").waitFor();
+  assert.equal(copied, fresh[0].items[1].text, "copying the whole reply changed its Markdown");
   assert.equal(await missing.count(), 0, "history warning leaked to another chat");
   pageFailure("Устаревшая ошибка страницы");
   await row("A").click(); const reopen = await take("readThread");
