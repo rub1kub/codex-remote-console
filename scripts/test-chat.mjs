@@ -177,6 +177,36 @@ export async function testChat(page, url, capture) {
   assert.equal(reconnected.threadId, "A");
   respond(reconnected, turns("reconnected", 1));
   await transcript.getByText("Answer reconnected0", { exact: true }).waitFor();
+  // Hold a small local read in A: B must remain usable without borrowing A's files.
+  await page.evaluate(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      if (this.name === "slow-A.txt") {
+        await new Promise(resolve => { window.releaseFixtureFile = resolve; });
+        File.prototype.text = read;
+      }
+      return read.call(this);
+    };
+  });
+  const chooser = page.locator('.composer-box input[type="file"]');
+  const attach = name => chooser.setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("sample") });
+  const chip = name => page.getByRole("button", { name: "Убрать вложение: " + name, exact: true });
+  await composer.fill("Draft A while reading");
+  await attach("slow-A.txt");
+  await page.waitForFunction(() => typeof window.releaseFixtureFile === "function");
+  await composer.press("Enter");
+  assert(!requests.some(r => r.type === "sendMessage"), "sent a draft while its file was pending");
+  await row("B").click(); respond(await take("readThread"), turns("independent", 1));
+  await transcript.getByText("Answer independent0", { exact: true }).waitFor();
+  await attach("fast-B.txt"); await chip("fast-B.txt").waitFor();
+  await page.evaluate(() => window.releaseFixtureFile());
+  assert.equal(await chip("slow-A.txt").count(), 0, "another chat received the unfinished file");
+  await chip("fast-B.txt").click();
+  await row("A").click(); respond(await take("readThread"), turns("reconnected", 1));
+  await chip("slow-A.txt").waitFor();
+  assert.equal(await chip("fast-B.txt").count(), 0);
+  assert.equal(await composer.inputValue(), "Draft A while reading");
+  await chip("slow-A.txt").click();
   // A failed historical attach occurs BEFORE turn/start. Never show the
   // optimistic message as delivered, lose attachments or overwrite new work.
   await page.route("**/api/project/checkpoint", route => route.fulfill({ json: { error: "Fixture workspace" } }));

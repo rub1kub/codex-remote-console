@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.14 - 2026-12-02
+
+- Switch chats while a file is being read: the file stays with the original draft, and the next chat can accept its own files immediately.
+
 ## 1.11.13 - 2026-12-02
 
 - Select up to ten files in one go. If the draft has fewer slots left, the composer names the files it could not add. Removing an attachment with the keyboard moves focus to a neighbor or back to the draft.

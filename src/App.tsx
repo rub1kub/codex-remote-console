@@ -1364,11 +1364,21 @@ export default function App() {
   // Files are drafts too, but must not be written to browser storage.
   const [attachmentDrafts, setAttachmentDrafts] = useState<Record<string, ComposerAttachment[]>>({});
   const attachmentDraftsRef = useRef(attachmentDrafts);
-  const fileImportQueue = useRef(Promise.resolve());
-  const [readingFilesView, setReadingFilesView] = useState<number | null>(null);
-  const [attachmentNotice, setAttachmentNotice] = useState("");
+  const fileImportQueues = useRef(new Map<string, Promise<void>>());
+  const [fileFeedback, setFileFeedback] = useState<Record<string, { reading: boolean; notice: string }>>({});
   const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
   const attachments = attachmentDrafts[composerKey] ?? [];
+  const readingFiles = fileFeedback[composerKey]?.reading ?? false;
+  const attachmentNotice = fileFeedback[composerKey]?.notice ?? "";
+  function updateFileFeedback(change: { reading?: boolean; notice?: string }) {
+    setFileFeedback(previous => {
+      const state = { ...(previous[composerKey] ?? { reading: false, notice: "" }), ...change };
+      const next = { ...previous };
+      if (state.reading || state.notice) next[composerKey] = state;
+      else delete next[composerKey];
+      return next;
+    });
+  }
   function changeAttachments(key: string, update: (previous: ComposerAttachment[]) => ComposerAttachment[]) {
     const next = { ...attachmentDraftsRef.current };
     const items = update(next[key] ?? []);
@@ -2299,7 +2309,6 @@ export default function App() {
   }
 
   function resetHistoryView() {
-    setAttachmentNotice("");
     pendingSteer.current = null;
     setSteering(false);
     ++viewId.current;
@@ -2899,32 +2908,33 @@ export default function App() {
   }
 
   function addFiles(fileList: FileList | File[]) {
-    const initialView = viewId.current;
     const files = Array.from(fileList);
     if (!files.length || connectionRef.current !== "connected") return;
     const importBatch = async () => {
       const read: ComposerAttachment[] = [], failed: string[] = [];
       let index = 0;
       while (index < files.length && read.length < remainingAttachmentSlots()) {
-        if (initialView !== viewId.current) return;
         const file = files[index++];
         try { read.push(await buildAttachmentFromFile(file)); }
         catch { failed.push(file.name); }
       }
-      if (initialView !== viewId.current) return;
       const accepted = read.slice(0, remainingAttachmentSlots());
       const skipped = [...read.slice(accepted.length), ...files.slice(index)].map(file => file.name);
       if (accepted.length) {
         setAttachments(current => [...current, ...accepted]);
         addLog(`Добавлено вложений: ${accepted.length}`);
       }
-      setAttachmentNotice([attachmentLimitNotice(skipped), failed.length ? `Не удалось прочитать: ${failed.join(", ")}.` : ""].filter(Boolean).join(" "));
+      updateFileFeedback({ notice: [attachmentLimitNotice(skipped), failed.length ? `Не удалось прочитать: ${failed.join(", ")}.` : ""].filter(Boolean).join(" ") });
     };
-    setReadingFilesView(initialView);
-    const job = fileImportQueue.current.then(importBatch, importBatch);
-    fileImportQueue.current = job;
+    // Queue picks in selection order within a draft, never behind another chat.
+    const queues = fileImportQueues.current;
+    const job = (queues.get(composerKey) ?? Promise.resolve()).then(importBatch, importBatch);
+    queues.set(composerKey, job);
+    updateFileFeedback({ reading: true });
     void job.finally(() => {
-      if (job === fileImportQueue.current) setReadingFilesView(null);
+      if (queues.get(composerKey) !== job) return;
+      queues.delete(composerKey);
+      updateFileFeedback({ reading: false });
     });
   }
 
@@ -2938,10 +2948,10 @@ export default function App() {
 
   function addReferenceAttachment(attachment: ComposerAttachment) {
     if (!remainingAttachmentSlots()) {
-      setAttachmentNotice(attachmentLimitNotice([attachment.name]));
+      updateFileFeedback({ notice: attachmentLimitNotice([attachment.name]) });
       return false;
     }
-    setAttachmentNotice("");
+    updateFileFeedback({ notice: "" });
     setAttachments(current => [...current, attachment]);
     return true;
   }
@@ -4513,13 +4523,13 @@ export default function App() {
   function submit(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
-    if (connection !== "connected" || loadingThreadId || steering || backgroundTask || readingFilesView === viewId.current) return;
+    if (connection !== "connected" || loadingThreadId || steering || backgroundTask || fileImportQueues.current.has(composerKey)) return;
     if (openTemplateCommand(input)) return;
     const outgoingAttachments = attachments;
     const inputItems = attachmentsToInput(text, outgoingAttachments);
     if (inputItems.length === 0) return;
     setInput("");
-    setAttachmentNotice("");
+    updateFileFeedback({ notice: "" });
     setAttachments([]);
     if (handleSlashInput(text)) {
       return;
@@ -4685,7 +4695,6 @@ export default function App() {
         .filter((item) => `${item.command} ${item.label}`.toLowerCase().includes(slashQuery))
         .slice(0, 8)
     : [];
-  const readingFiles = readingFilesView === viewId.current;
   const canSend = connection === "connected" && !loadingThreadId && !steering && !backgroundTask && !readingFiles && (input.trim().length > 0 || attachments.length > 0);
   const sendButtonLabel = readingFiles ? "Читаю вложения…" : isBusy ? "В очередь" : "Отправить";
   const isCliWorking = cliPhase === "checking" || cliPhase === "updating";
@@ -4732,7 +4741,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.13";
+  const appVersion = "1.11.14";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
