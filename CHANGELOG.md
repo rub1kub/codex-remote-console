@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.29 - 2026-12-03
+
+- When the window loses its local connection, chat now explains why sending is unavailable and shows when it is reconnecting the project.
+
 ## 1.11.28 - 2026-12-03
 
 - Tab to the sidebar divider and use the arrow keys to resize it. Enter collapses the sidebar or restores its previous width; Home collapses it and End sets its maximum width.

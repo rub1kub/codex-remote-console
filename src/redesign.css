@@ -915,6 +915,12 @@ html.theme-snap *::after {
   box-shadow: var(--shadow-control);
 }
 
+.command-studio .reconnect-banner {
+  color: var(--text-1);
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+
 .command-studio .messages {
   width: 100%;
   padding: 28px max(var(--messages-padding), calc((100% - 960px) / 2)) 34px;

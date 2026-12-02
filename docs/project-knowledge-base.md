@@ -1527,7 +1527,8 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 | `npm run test:ui` | Production server + Playwright layout/overlay/theme |
 
 Для готовой сборки можно запустить только затронутый сценарий:
-`node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions` или `--only=sidebar-width`.
+`node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
+`--only=sidebar-width` или `--only=transport-recovery`.
 Это тот же изолированный сервер и один браузер без пересборки.
 
 `test:ui` использует изолированный temporary data home и проверяет, среди
@@ -1820,8 +1821,10 @@ Assistant text сам по себе не означает завершение.
    полей так же строго, как import.
 7. Random backend port делает renderer localStorage recovery нестабильным между
    запусками.
-8. После закрытия WebSocket renderer не создает новый socket; reconnect bridge
-   зависит от живого socket.
+8. При закрытии WebSocket renderer создаёт новый сокет с увеличивающейся
+   задержкой и показывает, что отправка недоступна. Когда локальная связь
+   восстановлена, отдельная подпись видна до ответа на повторное подключение
+   проекта. Это не баннер повтора удалённой сессии, чей WebSocket ещё работает.
 9. Queue payload не персистентен.
 10. Долгие control requests, кроме истории и resume, всё ещё ограничены общим
     RPC timeout 45 секунд; старые app-server используют более тяжёлый legacy

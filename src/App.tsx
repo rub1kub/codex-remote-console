@@ -1384,6 +1384,7 @@ export default function App() {
   const [isProjectWorkbenchOpen, setProjectWorkbenchOpen] = useState(false);
   const [isResponseInspectorOpen, setResponseInspectorOpen] = useState(false);
   const [isSocketReady, setSocketReady] = useState(false);
+  const [recoveringTransport, setRecoveringTransport] = useState(false);
   const [workspaceState, setWorkspaceState] = useState<WorkspaceState>(loadWorkspaceState);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -1935,21 +1936,22 @@ export default function App() {
         if (!disposed && wsRef.current === socket) liveCallbacks.current.handleServerMessage(JSON.parse(event.data) as ServerMessage);
       };
       socket.onopen = () => {
-        if (disposed) return;
+        if (disposed || wsRef.current !== socket) return;
         attempts = 0;
         setSocketReady(true);
         if (restoreOnSocketOpen.current && !manualDisconnectRef.current && wantedProfile.current) {
           restoreOnSocketOpen.current = false;
           liveCallbacks.current.connectProject(wantedProfile.current);
-        }
+        } else setRecoveringTransport(false);
       };
       socket.onclose = () => {
-        if (disposed) return;
+        if (disposed || wsRef.current !== socket) return;
         leaveTaskConnection();
         restoreOnSocketOpen.current = Boolean(wantedProfile.current) && !manualDisconnectRef.current;
         connectionRef.current = "idle";
         clearMcpStatus();
         setSocketReady(false);
+        setRecoveringTransport(true);
         setConnection("idle");
         setCodexStatus("connection closed");
         setBusy(false);
@@ -3063,6 +3065,7 @@ export default function App() {
 
   function handleServerMessage(message: ServerMessage) {
     if (message.type === "connection") {
+      if (message.status !== "connecting") setRecoveringTransport(false);
       const previousConnection = connectionRef.current;
       if (message.status === "idle" && previousConnection === "connected") leaveTaskConnection();
       setConnection(message.status);
@@ -3869,6 +3872,7 @@ export default function App() {
   }
 
   function disconnect() {
+    if (isSocketReady) setRecoveringTransport(false);
     pendingWorkspaceTabRef.current = null;
     leaveTaskConnection();
     setApprovalRequests([]);
@@ -4564,7 +4568,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.28";
+  const appVersion = "1.11.29";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5390,10 +5394,17 @@ export default function App() {
           })}
         </div>}
 
-        {connection !== "connected" && reconnectAttempt > 0 && !isReconnectPaused && (
+        {recoveringTransport ? (
+          <div className="reconnect-banner" role="status">
+            <Server size={15} aria-hidden="true" />
+            <span>{isSocketReady
+              ? "Локальная связь восстановлена. Подключаем проект заново…"
+              : "Восстанавливаем связь с приложением. Отправка пока недоступна."}</span>
+          </div>
+        ) : connection !== "connected" && reconnectAttempt > 0 && !isReconnectPaused && (
           <div className="reconnect-banner">
             <Loader2 size={15} className="spin" />
-            <span>Соединение потеряно · переподключаюсь {reconnectAttempt}/5</span>
+            <span role="status">Соединение потеряно · переподключаюсь {reconnectAttempt}/5</span>
             <button type="button" onClick={stopReconnect}>Остановить</button>
           </div>
         )}
