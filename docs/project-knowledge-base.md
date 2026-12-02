@@ -534,8 +534,12 @@ forget, ошибка не прерывает подключение) и шлет
 
 Composer: набор `@skill:` (не просто `@`, чтобы не конфликтовать с обычным
 file-mention regex) триггерит lazy-fetch (`send({type:"listSkills"})` только
-при первом использовании за сессию, дальше кэш в state `skills`), затем
+при первом использовании за подключение, дальше кэш результата), затем
 клиентская фильтрация по подстроке в `name`/`shortDescription`/`description`.
+При разрыве или смене проекта сбрасываются также ожидание и ошибка. Каталог
+принимает только ответ на собственный `viewId` текущего профиля. При отказе
+можно повторить загрузку кнопкой или закрыть и снова открыть упоминание;
+пустой успешный результат не вызывает повторных запросов.
 Выбор оборачивается в `ComposerAttachment{kind:"skill", path, text}` и на
 отправке превращается в native `UserInput{type:"skill", name, path}`
 (`attachmentToInput` в `App.tsx`) — тот же shape, что уже был определён в
@@ -1552,7 +1556,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 Для готовой сборки можно запустить только затронутый сценарий:
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
-`--only=terminal-input`, `--only=thread-order` или `--only=new-chat-draft`.
+`--only=terminal-input`, `--only=thread-order`, `--only=new-chat-draft` или `--only=skill-mentions`.
 Имена через запятую запускают сценарии по очереди в одном браузере.
 Это тот же изолированный сервер и один браузер без пересборки.
 
@@ -1581,13 +1585,11 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 
 ### Фичи 1.6.0–1.9.1, у которых нет автотеста
 
-Skills picker (`@skill:`), merge-логика панели MCP статуса, весь UI persistent
-terminal (open/write/interrupt/close/restart) и line-numbered content-search
-preview проверялись только вручную вживую через Browser-preview против
-реального подключённого профиля (в т.ч. реальный remote app-server отвечал на
-`skills/list`/`mcpServerStatus/list`) — ни один из них не покрыт
-`npm run test:*`. Для регресса в этих зонах нужен минимум ручной live-проход
-по сценарию из соответствующего CHANGELOG-пункта, а не только `typecheck`.
+Интеграция каталога навыков с реальным remote app-server проверялась вручную;
+переключение проектов, ошибки, повтор и путь в исходящей задаче покрыты UI-тестом
+с синтетическим транспортом. Локальный тест ввода терминала не заменяет запуск
+реального процесса. Для merge-логики панели MCP и line-numbered content-search
+preview также нужен ручной live-проход по сценарию из соответствующего CHANGELOG-пункта.
 
 ### Real SSH smoke
 

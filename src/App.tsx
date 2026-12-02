@@ -64,6 +64,7 @@ import { useApprovalGestures } from "./useApprovalGestures";
 import { useTerminalInput } from "./useTerminalInput";
 import { useThreadOrders } from "./useThreadOrders";
 import { DraftFileReads } from "./draftFileReads";
+import { useSkillCatalog } from "./useSkillCatalog";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import { DeleteProfileDialog } from "./DeleteProfileDialog";
@@ -1336,8 +1337,10 @@ export default function App() {
   const [isJournalOpen, setJournalOpen] = useState(false);
   const skillMentionQuery = input.match(/(?:^|\s)@skill:([^\s@]{0,80})$/i)?.[1] ?? null;
   const fileMentionQuery = skillMentionQuery === null ? input.match(/(?:^|\s)@([^\s@]{1,80})$/)?.[1] : undefined;
-  const [skills, setSkills] = useState<SkillMetadata[] | null>(null);
-  const [skillsLoading, setSkillsLoading] = useState(false);
+  const skillCatalog = useSkillCatalog();
+  const skillPickerOpen = skillMentionQuery !== null && connection === "connected" && Boolean(selectedProfileId);
+  const catalog = skillCatalog.state;
+  const skills = catalog.phase === "ready" && catalog.profile === selectedProfileId ? catalog.skills : null;
   // Files are drafts too, but must not be written to browser storage.
   const [attachmentDrafts, setAttachmentDrafts] = useState<Record<string, ComposerAttachment[]>>({});
   const attachmentDraftsRef = useRef(attachmentDrafts);
@@ -1885,12 +1888,14 @@ export default function App() {
     openWorkspaceChat(pendingTab);
   }, [connection, selectedProfileId]);
 
+  function loadSkills(retry = false) {
+    if (connectionRef.current !== "connected" || selectedProfileIdRef.current !== selectedProfileId) return;
+    skillCatalog.request(selectedProfileId, viewId => send({ type: "listSkills", viewId, forceReload: retry }), retry);
+  }
   useEffect(() => {
-    if (skillMentionQuery !== null && !skills && !skillsLoading && connection === "connected") {
-      setSkillsLoading(true);
-      send({ type: "listSkills" });
-    }
-  }, [connection, skillMentionQuery, skills, skillsLoading]);
+    if (skillPickerOpen) loadSkills();
+    else if (catalog.phase === "failed") skillCatalog.reset();
+  }, [skillPickerOpen, selectedProfileId, catalog.phase]);
 
   const skillMentionResults = useMemo(() => {
     if (skillMentionQuery === null || !skills) return [];
@@ -1990,6 +1995,7 @@ export default function App() {
       socket.onclose = () => {
         if (disposed || wsRef.current !== socket) return;
         finishCreation();
+        skillCatalog.reset();
         setTerminalSession(null);
         leaveTaskConnection();
         restoreOnSocketOpen.current = Boolean(wantedProfile.current) && !manualDisconnectRef.current;
@@ -2619,6 +2625,7 @@ export default function App() {
   function applySkillMention(skill: SkillMetadata) {
     if (!addSkillAttachment(skill)) return;
     setInput((current) => current.replace(/@skill:([^\s@]{0,80})$/i, ""));
+    composerInputRef.current?.focus({ preventScroll: true });
   }
 
   async function openProjectDiff(files: FileSummary[] = []) {
@@ -3095,7 +3102,7 @@ export default function App() {
         setLoadingThreadId("");
         setAccountRateLimits(null);
         clearMcpStatus();
-        setSkills(null);
+        skillCatalog.reset();
         setTerminalSession(null);
       }
       if (message.status === "connected") {
@@ -3163,15 +3170,8 @@ export default function App() {
     }
 
     if (message.type === "skills") {
-      setSkillsLoading(false);
-      if (message.result) {
-        setSkills(message.result.data.flatMap((entry) => entry.skills));
-      } else {
-        setSkills([]);
-        if (message.error) {
-          addLog(`Список skills недоступен: ${friendlyErrorMessage(message.error)}`);
-        }
-      }
+      if (skillCatalog.receive(selectedProfileIdRef.current, message.viewId, message.result) && message.error)
+        addLog(`Список навыков недоступен: ${friendlyErrorMessage(message.error)}`);
       return;
     }
 
@@ -3335,6 +3335,10 @@ export default function App() {
     }
 
     if (message.type === "error") {
+      if (message.operation === "listSkills") {
+        skillCatalog.receive(selectedProfileIdRef.current, message.viewId, null);
+        return;
+      }
       if (message.operation === "newThread" && pendingCreation.current?.viewId === message.viewId) finishCreation();
       if (message.operation === "deleteThread") setPendingDeleteThreadId("");
       if (message.operation === "sendMessage" && message.clientTaskId) {
@@ -3749,6 +3753,7 @@ export default function App() {
       return;
     }
     finishCreation();
+    skillCatalog.reset();
     setTerminalSession(null);
     resetHistoryView();
     if (pendingWorkspaceTabRef.current?.profileId !== profileId) pendingWorkspaceTabRef.current = null;
@@ -3896,6 +3901,7 @@ export default function App() {
 
   function disconnect() {
     finishCreation();
+    skillCatalog.reset();
     setTerminalSession(null);
     if (isSocketReady) setRecoveringTransport(false);
     pendingWorkspaceTabRef.current = null;
@@ -4596,7 +4602,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.33";
+  const appVersion = "1.11.34";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5742,12 +5748,15 @@ export default function App() {
                 query={fileMentionQuery} onChoose={applyFileMention} />
             )}
 
-            {skillMentionQuery !== null && (
+            {skillPickerOpen && (
               <div className="composer-suggest mention-suggest skill-suggest">
-                {skillsLoading ? (
-                  <span className="suggest-loading"><Loader2 size={14} className="spin" /> Ищу skills</span>
+                {catalog.phase === "failed" && catalog.profile === selectedProfileId ? (<>
+                  <span className="suggest-empty" role="status">Не удалось загрузить список навыков.</span>
+                  <button type="button" onClick={() => loadSkills(true)}>Повторить поиск</button>
+                </>) : !skills ? (
+                  <span className="suggest-loading" role="status"><Loader2 size={14} className="spin" /> Загружаю навыки</span>
                 ) : skillMentionResults.length === 0 ? (
-                  <span className="suggest-empty">Skills не найдены</span>
+                  <span className="suggest-empty" role="status">Навыки не найдены</span>
                 ) : (
                   skillMentionResults.map((skill) => (
                     <button key={skill.path} type="button" onClick={() => applySkillMention(skill)}>

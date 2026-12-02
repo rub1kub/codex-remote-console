@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.34 - 2026-12-03
+
+- Switching projects while the skill picker is loading no longer leaves the new project waiting for the old catalog. A failed search is distinct from an empty result and can be retried without reconnecting.
+
 ## 1.11.33 - 2026-12-03
 
 - Double-clicking New Chat starts one chat. Text and attachments prepared while waiting belong to that chat when it opens, even if a file is still being read. A failed creation keeps the draft for retry.
