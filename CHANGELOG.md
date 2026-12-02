@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.44 - 2026-12-03
+
+- The project list separates SSH targets by their configured port. Group headings, tooltips and accessible project names distinguish identically named projects even when the sidebar is collapsed. An unspecified port is not presented as port 22.
+
 ## 1.11.43 - 2026-12-03
 
 - Release checks keep stable and preview results separate, including late replies. Failed checks show their reason and support keyboard retry; a prerelease of a higher patch version is recognized as newer.

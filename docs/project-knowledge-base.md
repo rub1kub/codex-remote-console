@@ -757,6 +757,11 @@ CODEX_REMOTE_CONSOLE_HOME=/tmp/isolated-store
 - timestamp;
 - profile ID.
 
+Список проектов группируется по тому же назначению. Явно заданный SSH-порт
+виден в заголовке группы и доступном имени строки; подсказка содержит также
+полный путь. Отсутствие явного порта не трактуется как 22: порт может задать
+алиас или SSH-конфигурация. Выбор и подключение по-прежнему используют ID профиля.
+
 Plaintext password не должен попадать в JSON, log, export или error report.
 Подтверждение формы проекта записывает непустой новый пароль через отдельный
 секретный endpoint, после получения ID профиля. На каждый символ запросов нет.
@@ -1581,7 +1586,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
 `--only=terminal-input`, `--only=thread-order`, `--only=new-chat-draft`, `--only=skill-mentions`
-а также `--only=app-updates`, `--only=file-copy`, `--only=diff-copy`, `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. Проверка `node scripts/test-app-update-api.mjs` использует реальный loopback endpoint и подменяет только GitHub. В одноразовых локальных
+а также `--only=project-destinations`, `--only=app-updates`, `--only=file-copy`, `--only=diff-copy`, `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. Проверка `node scripts/test-app-update-api.mjs` использует реальный loopback endpoint и подменяет только GitHub. В одноразовых локальных
 проектах эти проверки используют настоящее сохранение инструкций и поиск по содержимому,
 соответственно, без запуска Codex CLI.
 Имена через запятую запускают сценарии по очереди в одном браузере.

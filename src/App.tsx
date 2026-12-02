@@ -732,12 +732,14 @@ function activityLabelForMessage(message?: ChatMessage) {
 const titleOf = (thread?: CodexThread | null) =>
   thread?.name || thread?.preview || "Новый чат";
 
-const serverKeyOf = (profile: CodexProfile) =>
-  profile.mode === "local" ? "local" : profile.sshTarget;
+const serverNameOf = (profile: CodexProfile) =>
+  profile.mode === "local" ? "Этот компьютер" : profile.sshTarget;
 
 const serverLabelOf = (profile?: CodexProfile | null) => {
   if (!profile) return "Нет проекта";
-  return profile.mode === "local" ? "Этот компьютер" : profile.sshTarget;
+  return profile.mode === "ssh" && profile.port
+    ? `${serverNameOf(profile)} · порт ${profile.port}`
+    : serverNameOf(profile);
 };
 
 const basenameOf = (value: string) => {
@@ -747,8 +749,7 @@ const basenameOf = (value: string) => {
 
 const projectTitleOf = (profile?: CodexProfile | null) => {
   if (!profile) return "Проект не выбран";
-  const serverLabel = serverLabelOf(profile);
-  return profile.name && profile.name !== serverLabel
+  return profile.name && profile.name !== serverNameOf(profile)
     ? profile.name
     : basenameOf(profile.projectPath);
 };
@@ -1608,17 +1609,19 @@ export default function App() {
   }, [taskTokens]);
 
   const projectGroups = useMemo(() => {
-    const groups = new Map<string, { label: string; profiles: CodexProfile[] }>();
+    const groups = new Map<string, CodexProfile[]>();
     profiles.forEach((profile) => {
-      const key = serverKeyOf(profile);
-      const current = groups.get(key) ?? { label: serverLabelOf(profile), profiles: [] };
-      current.profiles.push(profile);
-      groups.set(key, current);
+      const key = endpointKey(profile);
+      const group = groups.get(key);
+      if (group) group.push(profile);
+      else groups.set(key, [profile]);
     });
     return Array.from(groups.entries()).map(([key, group]) => ({
       key,
-      label: group.label,
-      profiles: group.profiles
+      name: serverNameOf(group[0]),
+      label: serverLabelOf(group[0]),
+      port: group[0].mode === "ssh" ? group[0].port : undefined,
+      profiles: group
     }));
   }, [profiles]);
 
@@ -4691,7 +4694,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.43";
+  const appVersion = "1.11.44";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5308,10 +5311,10 @@ export default function App() {
 
           <div className="project-list">
             {projectGroups.map((group) => (
-              <section key={group.key} className="project-group">
-                <div className="server-row">
+              <section key={group.key} className="project-group" role="group" aria-label={group.label}>
+                <div className="server-row" title={group.label}>
                   <Server size={13} />
-                  {!isSidebarCollapsed && <span title={group.label}>{group.label}</span>}
+                  {!isSidebarCollapsed && <><span>{group.name}</span>{group.port && <small>порт {group.port}</small>}</>}
                 </div>
                 {group.profiles.map((profile) => {
                   const isActiveProject = profile.id === selectedProfileId;
@@ -5338,8 +5341,9 @@ export default function App() {
                         onKeyDown={event => openProjectContextMenu(event, profile)}
                         onClick={() => runProject(profile.id)}
                         disabled={connection === "connecting"}
-                        title={`${projectTitle} · ${projectStateLabel}`}
-                        aria-label={`${projectTitle}. ${projectStateLabel}`}
+                        title={`${projectTitle} · ${group.label} · ${profile.projectPath} · ${projectStateLabel}`}
+                        aria-label={`${projectTitle}. ${projectStateLabel}${profile.mode === "ssh" ? ". " + group.label : ""}`}
+                        aria-description={profile.projectPath}
                       >
                         <Folder className="project-icon" size={15} />
                         {!isSidebarCollapsed && (

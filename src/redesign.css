@@ -483,6 +483,10 @@ html.theme-snap *::after {
   font-weight: 650;
 }
 
+.command-studio .server-row > svg,
+.command-studio .server-row > small { flex: 0 0 auto; }
+.command-studio .server-row > small { font-size: inherit; white-space: nowrap; }
+
 .command-studio .project-row {
   grid-template-columns: minmax(0, 1fr);
   min-height: 50px;
