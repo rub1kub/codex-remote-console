@@ -122,14 +122,27 @@ async function getProfileWithSecrets(body: Record<string, unknown> = {}) {
 }
 
 function compareVersions(left: string, right: string) {
-  const leftParts = left.split(".").map((part) => Number(part) || 0);
-  const rightParts = right.split(".").map((part) => Number(part) || 0);
-  const length = Math.max(leftParts.length, rightParts.length);
-  for (let index = 0; index < length; index += 1) {
-    const diff = (leftParts[index] ?? 0) - (rightParts[index] ?? 0);
-    if (diff !== 0) return diff;
+  const parse = (version: string) => {
+    const match = /^(\d+\.\d+\.\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(version);
+    if (!match) throw new Error("Неизвестный формат версии релиза.");
+    const core = match[1].split("."), pre = match[2]?.split(".") || [];
+    if ([...core, ...pre].some(part => /^0\d+$/.test(part))) throw new Error("Неизвестный формат версии релиза.");
+    return { core, pre };
+  };
+  // Decimal identifiers have no leading zeroes, so length then lexical
+  // order compares them without losing precision.
+  const numeric = (a: string, b: string) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
+  const a = parse(left), b = parse(right);
+  for (let i = 0; i < 3; i++) if (a.core[i] !== b.core[i]) return numeric(a.core[i], b.core[i]);
+  if (!a.pre.length || !b.pre.length) return Number(!a.pre.length) - Number(!b.pre.length);
+  for (let i = 0; i < Math.min(a.pre.length, b.pre.length); i++) {
+    const x = a.pre[i], y = b.pre[i];
+    if (x === y) continue;
+    const xn = /^\d+$/.test(x), yn = /^\d+$/.test(y);
+    if (xn && yn) return numeric(x, y);
+    return xn !== yn ? (xn ? -1 : 1) : x < y ? -1 : 1;
   }
-  return 0;
+  return a.pre.length - b.pre.length;
 }
 
 async function readAppVersion(root: string) {
@@ -152,9 +165,10 @@ async function checkAppUpdate(root: string, channel: "stable" | "preview" = "sta
     if (!result.ok) throw new Error(`GitHub returned ${result.status}`);
     const data = await result.json() as { tag_name?: string; html_url?: string; draft?: boolean } | Array<{ tag_name?: string; html_url?: string; draft?: boolean }>;
     const release = Array.isArray(data)
-      ? data.find((item) => !item.draft) ?? data[0]
+      ? data.find((item) => !item.draft)
       : data;
-    const latest = (release?.tag_name || "").replace(/^v/, "") || current;
+    const latest = release?.tag_name?.replace(/^v/, "");
+    if (!latest) throw new Error("В этом канале не найден опубликованный релиз.");
     return {
       current,
       latest,
@@ -230,10 +244,14 @@ export async function startServer(
     }
   });
 
-  app.get("/api/app-update", async (_request, response, next) => {
+  app.get("/api/app-update", async (request, response, next) => {
     try {
-      const preferences = await getPreferences();
-      response.json({ update: await checkAppUpdate(root, preferences.appUpdateChannel) });
+      const channel = request.query.channel ?? (await getPreferences()).appUpdateChannel;
+      if (channel !== "stable" && channel !== "preview") {
+        response.status(400).json({ error: "Неизвестный канал обновлений." });
+        return;
+      }
+      response.json({ update: await checkAppUpdate(root, channel) });
     } catch (error) {
       next(error);
     }

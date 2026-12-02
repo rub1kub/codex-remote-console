@@ -204,7 +204,7 @@ JSON body ограничен 25 MiB. Отдельного bearer token межд�
 | GET | `/api/health` | Liveness backend: `{ ok: true }` |
 | GET | `/api/preferences` | Получить `AppPreferences` |
 | PATCH | `/api/preferences` | Частично обновить и нормализовать preferences |
-| GET | `/api/app-update` | Сверить app version с GitHub Releases |
+| GET | `/api/app-update` | Сверить версию с GitHub Releases. Необязательный `?channel=stable\|preview` фиксирует канал запроса; без него используется сохранённая настройка. Карточка и её ошибка относятся только к выбранному каналу. |
 | GET | `/api/secrets` | Возможность safeStorage и список profile IDs |
 | POST | `/api/secrets/:profileId` | Зашифровать пароль существующего SSH-профиля. Форма передаёт `If-Match` с JSON-строкой `updatedAt` сохранённого профиля; при устаревшей версии — 412. |
 | DELETE | `/api/secrets/:profileId` | Удалить сохраненный password |
@@ -1581,7 +1581,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
 `--only=terminal-input`, `--only=thread-order`, `--only=new-chat-draft`, `--only=skill-mentions`
-а также `--only=file-copy`, `--only=diff-copy`, `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. В одноразовых локальных
+а также `--only=app-updates`, `--only=file-copy`, `--only=diff-copy`, `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. Проверка `node scripts/test-app-update-api.mjs` использует реальный loopback endpoint и подменяет только GitHub. В одноразовых локальных
 проектах эти проверки используют настоящее сохранение инструкций и поиск по содержимому,
 соответственно, без запуска Codex CLI.
 Имена через запятую запускают сценарии по очереди в одном браузере.

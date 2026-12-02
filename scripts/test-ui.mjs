@@ -29,6 +29,7 @@ import { testChatCompaction } from "./test-chat-compaction.mjs";
 import { testChatSearch } from "./test-chat-search.mjs";
 import { testDiffCopy } from "./test-diff-copy.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
+import { testAppUpdates } from "./test-app-updates.mjs";
 
 const focusedChecks = {
   "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
@@ -38,7 +39,7 @@ const focusedChecks = {
   "match-preview": (page, base) => testMatchPreview(page, base, dataDir),
   "chat-run-metrics": testChatRunMetrics, "chat-compaction": testChatCompaction, "profile-save": testProfileSave, "chat-search": testChatSearch,
   "diff-copy": (page, base) => testDiffCopy(page, base, dataDir),
-  "file-copy": (page, base) => testFileCopy(page, base, dataDir)
+  "file-copy": (page, base) => testFileCopy(page, base, dataDir), "app-updates": testAppUpdates
 };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 const selectedChecks = only?.split(",");

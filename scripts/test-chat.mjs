@@ -25,7 +25,7 @@ export async function testChat(page, url, capture) {
   await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
     autoCheckAppUpdates: false, autoCheckUpdates: false, animations: false, theme: "dark"
   } } }));
-  await page.route("**/api/app-update", route => { updateChecks++; return route.fulfill({ json: {} }); });
+  await page.route("**/api/app-update*", route => { updateChecks++; return route.fulfill({ json: {} }); });
   await page.routeWebSocket("**/ws", socket => {
     sockets.push(socket);
     let project;

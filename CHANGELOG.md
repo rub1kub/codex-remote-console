@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.43 - 2026-12-03
+
+- Release checks keep stable and preview results separate, including late replies. Failed checks show their reason and support keyboard retry; a prerelease of a higher patch version is recognized as newer.
+
 ## 1.11.42 - 2026-12-03
 
 - Copying a file’s relative path or text now confirms what was copied and offers a retry on clipboard refusal. For large files the control explicitly copies only the preview, without reading the full file.

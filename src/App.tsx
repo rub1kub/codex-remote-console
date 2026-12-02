@@ -1340,7 +1340,9 @@ export default function App() {
   }
   const terminalOutputRef = useRef<HTMLPreElement | null>(null);
   const [secretStatus, setSecretStatus] = useState<SecretStoreStatus | null>(null);
-  const [appUpdate, setAppUpdate] = useState<AppUpdatePanelState>({ loading: false });
+  const [appUpdates, setAppUpdates] = useState<Partial<Record<AppPreferences["appUpdateChannel"], AppUpdatePanelState>>>({});
+  const pendingUpdateChecks = useRef(new Set<AppPreferences["appUpdateChannel"]>());
+  const appUpdate = appUpdates[preferences.appUpdateChannel] || { loading: false };
   const [isJournalOpen, setJournalOpen] = useState(false);
   const skillMentionQuery = input.match(/(?:^|\s)@skill:([^\s@]{0,80})$/i)?.[1] ?? null;
   const fileMentionQuery = skillMentionQuery === null ? input.match(/(?:^|\s)@([^\s@]{1,80})$/)?.[1] : undefined;
@@ -1722,7 +1724,7 @@ export default function App() {
   const draftHasStoredSecret = editingSameEndpoint && secretStatus?.storedProfileIds.includes(editingProfile.id);
   const appUpdateLabel = appUpdate.loading
     ? "проверяю"
-    : appUpdate.result?.updateAvailable
+    : appUpdate.error ? "не удалось проверить" : appUpdate.result?.updateAvailable
       ? `доступна ${appUpdate.result.latest}`
       : appUpdate.result?.latest
         ? "актуально"
@@ -2439,20 +2441,26 @@ export default function App() {
   }
 
   async function checkAppUpdate() {
-    setAppUpdate({ loading: true });
+    const channel = preferencesRef.current.appUpdateChannel;
+    if (pendingUpdateChecks.current.has(channel)) return;
+    pendingUpdateChecks.current.add(channel);
+    const publish = (next: AppUpdatePanelState) => setAppUpdates(current => ({ ...current, [channel]: next }));
+    publish({ loading: true });
     try {
-      const response = await fetch("/api/app-update");
+      const response = await fetch(`/api/app-update?channel=${channel}`);
       const data = (await response.json()) as { update?: AppUpdateStatus; error?: string };
-      if (!response.ok || !data.update) {
-        throw new Error(data.error || "Не удалось проверить обновление приложения.");
+      if (!response.ok || !data.update || data.update.error) {
+        throw new Error(data.update?.error || data.error || "Не удалось проверить обновление приложения.");
       }
-      setAppUpdate({ loading: false, result: data.update });
-      addLog(data.update.updateAvailable ? `Доступна версия ${data.update.latest}` : "Приложение актуально");
+      publish({ loading: false, result: data.update });
+      addLog(`${channel}: ${data.update.updateAvailable ? `доступна версия ${data.update.latest}` : "приложение актуально"}`);
     } catch (updateError) {
-      setAppUpdate({
+      publish({
         loading: false,
         error: updateError instanceof Error ? updateError.message : "Не удалось проверить обновление приложения."
       });
+    } finally {
+      pendingUpdateChecks.current.delete(channel);
     }
   }
 
@@ -4683,7 +4691,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.42";
+  const appVersion = "1.11.43";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7633,24 +7641,24 @@ export default function App() {
                   <span>Последний релиз</span>
                   <strong>{appUpdate.result?.latest || "не проверено"}</strong>
                 </div>
-                <button className="secondary-button" onClick={() => void checkAppUpdate()} disabled={appUpdate.loading}>
+                <button className="secondary-button" onClick={() => void checkAppUpdate()} aria-disabled={appUpdate.loading}>
                   {appUpdate.loading ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
-                  Проверить
+                  {appUpdate.loading ? "Проверяю…" : appUpdate.error ? "Повторить проверку" : "Проверить"}
                 </button>
                 <a
-                  className={`primary-button app-release-button ${!appUpdate.result?.releaseUrl ? "disabled" : ""}`}
-                  href={appUpdate.result?.releaseUrl || releaseUrl}
+                  className="primary-button app-release-button"
+                  href={appUpdate.result?.releaseUrl || `${repoUrl}/releases`}
                   target="_blank"
                   rel="noreferrer"
                 >
                   <Download size={15} />
-                  Открыть релиз
+                  {appUpdate.result?.releaseUrl ? "Открыть релиз" : "Все релизы"}
                 </a>
               </div>
               {appUpdate.error && (
                 <div className="cli-install-note">
                   <Terminal size={14} />
-                  <span>{appUpdate.error}</span>
+                  <span role="alert">{appUpdate.error}</span>
                 </div>
               )}
               <label className="toggle-row">
