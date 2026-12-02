@@ -185,6 +185,8 @@ type TaskCommandSummary = {
 };
 type TaskSummary = {
   id: string;
+  profileId: string;
+  threadId?: string;
   title: string;
   status: "completed" | "interrupted" | "failed";
   errorMessage?: string;
@@ -1308,7 +1310,7 @@ export default function App() {
   const [commandQuery, setCommandQuery] = useState("");
   const [isSettingsClosing, setSettingsClosing] = useState(false);
   const [taskQueue, setTaskQueue] = useState<QueuedTask[]>([]);
-  const [lastTaskSummary, setLastTaskSummary] = useState<TaskSummary | null>(null);
+  const [recentSummary, setLastTaskSummary] = useState<TaskSummary | null>(null);
   const [filePanel, setFilePanel] = useState<FilePanelState>({
     open: false,
     loading: false,
@@ -1689,10 +1691,24 @@ export default function App() {
   const connectionPickerValue = preferences.connectionColor || (colorFallbackIsDark ? "#30d158" : "#248a3d");
   const userMessagePickerValue = preferences.userMessageColor || (colorFallbackIsDark ? "#293546" : "#e8eff8");
   const selectedCliStatus = cliProfileId === selectedProfileId ? cliStatus : null;
-  const showTaskStatus = isBusy || taskCompletedAt !== null;
-  const timerEnd = isBusy ? null : taskCompletedAt ?? lastTaskSummary?.completedAt ?? taskStartedAt;
-  const taskStatusLabel = isBusy ? taskActivity : "Готово";
-  const taskTokenLabel = formatTokens(taskTokens);
+  const recordedRun = useMemo(() => activeThread?.id ? workspaceState.tasks.find(task =>
+    task.profileId === selectedProfileId && task.threadId === activeThread.id && task.completedAt != null &&
+    (task.status === "completed" || task.status === "failed" || task.status === "interrupted")) : undefined,
+  [workspaceState.tasks, selectedProfileId, activeThread?.id]);
+  const lastTaskSummary = !isBusy && activeThread && recentSummary?.profileId === selectedProfileId &&
+    recentSummary.threadId === activeThread.id && recentSummary.completedAt >= (recordedRun?.completedAt ?? 0) ? recentSummary : null;
+  const finishedRun = isBusy ? undefined : lastTaskSummary ?? recordedRun;
+  const elapsedMs = lastTaskSummary?.elapsedMs ?? recordedRun?.metrics?.durationMs ??
+    (recordedRun?.completedAt != null && recordedRun.startedAt != null ? Math.max(0, recordedRun.completedAt - recordedRun.startedAt) : null);
+  const visibleTokens = isBusy ? taskTokens : lastTaskSummary ? lastTaskSummary.tokens : (recordedRun?.metrics ? {
+    input: recordedRun.metrics.inputTokens, output: recordedRun.metrics.outputTokens, total: recordedRun.metrics.totalTokens
+  } : null);
+  const taskTime = isBusy && taskStartedAt !== null ? <ElapsedTime start={taskStartedAt} end={null} format={formatDuration} /> :
+    !isBusy && elapsedMs !== null ? formatDuration(elapsedMs) : "--";
+  const showTaskStatus = isBusy || (taskCompletedAt !== null && lastTaskSummary?.completedAt === taskCompletedAt);
+  const taskStatusLabel = isBusy ? taskActivity : finishedRun?.status === "interrupted" ? "Остановлено" :
+    finishedRun?.status === "failed" ? "Ошибка" : "Готово";
+  const taskTokenLabel = formatTokens(visibleTokens);
   const hasStoredSecret = Boolean(
     selectedProfileId && secretStatus?.storedProfileIds.includes(selectedProfileId)
   );
@@ -2857,6 +2873,16 @@ export default function App() {
     setTaskTokens(next);
   }
 
+  function startTaskMetrics() {
+    const now = Date.now();
+    taskStartedAtRef.current = now;
+    taskTokensRef.current = null;
+    setTaskStartedAt(now);
+    setTaskCompletedAt(null);
+    setTaskTokens(null);
+    return now;
+  }
+
   async function createTaskCheckpoint(profileId: string, label: string, workspaceTaskId: string) {
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 12_000);
@@ -2924,13 +2950,8 @@ export default function App() {
     activeTaskIdentityRef.current = { threadId };
     setError("");
     setBusy(true);
-    const startedAt = Date.now();
-    setTaskStartedAt(startedAt);
-    taskStartedAtRef.current = startedAt;
-    setTaskCompletedAt(null);
+    const startedAt = startTaskMetrics();
     setTaskActivity("Создаю контрольную точку");
-    setTaskTokens(null);
-    taskTokensRef.current = null;
     writeStoredActiveTask({
       profileId,
       threadId,
@@ -3549,8 +3570,7 @@ export default function App() {
         params
       );
       setBusy(true);
-      setTaskStartedAt((current) => current ?? Date.now());
-      taskStartedAtRef.current = taskStartedAtRef.current ?? Date.now();
+      if (!runtimeBusy && !activeWorkspaceTaskIdRef.current) startTaskMetrics();
       setTaskCompletedAt(null);
       setTaskActivity("Начинаю задачу");
       mergeAndSetTaskTokens(params);
@@ -3569,7 +3589,6 @@ export default function App() {
     ]);
 
     if (taskScopedMethods.has(method)) {
-      if (params.threadId && params.threadId !== activeThreadRef.current?.id) return;
       const hasActiveTask = runtimeBusy || Boolean(
         activeTaskIdentityRef.current.threadId ||
         activeTaskIdentityRef.current.turnId
@@ -3586,6 +3605,17 @@ export default function App() {
         activeTaskIdentityRef.current,
         params
       );
+      if (method === "thread/tokenUsage/updated" || method === "item/started" || method === "item/completed") mergeAndSetTaskTokens(params);
+      if (method === "item/completed" && params.item) {
+        const command = commandSummaryFromItem(params.item);
+        if (command) taskCommandsRef.current = [...taskCommandsRef.current, command];
+        const files = fileSummariesFromItem(params.item);
+        if (files.length) taskFilesRef.current = mergeFiles(taskFilesRef.current, files);
+      }
+      // Collect the running turn's metrics even when viewing another chat,
+      // but never put its events into the visible transcript.
+      const owner = activeTaskIdentityRef.current.threadId;
+      if (owner && owner !== activeThreadRef.current?.id) return;
     }
 
     if (method === "turn/plan/updated") {
@@ -3595,18 +3625,12 @@ export default function App() {
       return;
     }
 
-    if (method === "thread/tokenUsage/updated") {
-      mergeAndSetTaskTokens(params);
-      return;
-    }
-
     if (method === "item/started" && params.item) {
       const next = itemToMessage(params.item);
       if (next) {
         setTaskActivity(activityLabelForMessage(next));
         setMessages((current) => upsertMessage(current, next));
       }
-      mergeAndSetTaskTokens(params);
     }
 
     if (method === "item/agentMessage/delta") {
@@ -3648,15 +3672,6 @@ export default function App() {
         setTaskActivity(activityLabelForMessage(next));
         setMessages((current) => upsertMessage(current, next));
       }
-      const command = commandSummaryFromItem(params.item);
-      if (command) {
-        taskCommandsRef.current = [...taskCommandsRef.current, command];
-      }
-      const files = fileSummariesFromItem(params.item);
-      if (files.length > 0) {
-        taskFilesRef.current = mergeFiles(taskFilesRef.current, files);
-      }
-      mergeAndSetTaskTokens(params);
     }
 
     if (method === "turn/completed") {
@@ -3701,6 +3716,8 @@ export default function App() {
       setTaskTokens(tokens);
       const taskSummary: TaskSummary = {
         id: `summary-${completedAt}`,
+        profileId: selectedProfileIdRef.current,
+        threadId: owner,
         title: workspaceStateRef.current.tasks.find(task => task.id === activeWorkspaceTaskIdRef.current)?.title ||
           (visible ? activeThreadTitle : "Задача"),
         status: decision.status as "completed" | "interrupted" | "failed",
@@ -3712,7 +3729,7 @@ export default function App() {
         tests: taskCommandsRef.current.filter((command) => isTestLikeCommand(command.command)),
         completedAt
       };
-      setLastTaskSummary(visible ? taskSummary : null);
+      setLastTaskSummary(taskSummary);
       updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
         status: decision.status as WorkspaceTaskRecord["status"],
         completedAt,
@@ -4050,7 +4067,6 @@ export default function App() {
     setLoadingThreadId(thread.id);
     setOpenStepGroups({});
     setTaskCompletedAt(null);
-    setLastTaskSummary(null);
     setInput(workspaceDraft(selectedProfileId, thread.id));
     send({ type: "readThread", threadId: thread.id });
   }
@@ -4065,7 +4081,6 @@ export default function App() {
     setLoadingThreadId("new");
     setOpenStepGroups({});
     setTaskCompletedAt(null);
-    setLastTaskSummary(null);
     if (activeThreadRef.current) setInput(workspaceDraft(selectedProfileId));
     send({ type: "newThread" });
   }
@@ -4230,6 +4245,9 @@ export default function App() {
 
   function compactActiveThread() {
     if (!activeThread) return;
+    if (runtimeBusy) return;
+    activeTaskIdentityRef.current = { threadId: activeThread.id };
+    startTaskMetrics();
     send({ type: "compactThread", threadId: activeThread.id });
     setBusy(true);
     setTaskActivity("Сжимаю контекст");
@@ -4241,6 +4259,9 @@ export default function App() {
       setError("Сначала подключитесь к проекту.");
       return;
     }
+    if (runtimeBusy) return;
+    activeTaskIdentityRef.current = { threadId: activeThread?.id };
+    startTaskMetrics();
     setBusy(true);
     setTaskActivity("Запускаю review");
     resetTaskCollectors();
@@ -4604,7 +4625,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.36";
+  const appVersion = "1.11.37";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5561,7 +5582,7 @@ export default function App() {
                       )?.turnDurationMs;
                       const processingLabel = isLatestStepsGroup
                         ? isBusy
-                          ? <>Обрабатываю…{preferences.showTaskTimer && <> <ElapsedTime start={taskStartedAt} end={timerEnd} format={formatProcessingDuration} /></>}</>
+                          ? <>Обрабатываю…{preferences.showTaskTimer && <> <ElapsedTime start={taskStartedAt} end={null} format={formatProcessingDuration} /></>}</>
                           : lastTaskSummary
                             ? `Обработка заняла ${formatProcessingDuration(lastTaskSummary.elapsedMs)}`
                             : historicalDurationMs
@@ -5672,7 +5693,7 @@ export default function App() {
             </div>
             <div className="task-status-metrics">
               {preferences.showTaskTimer && (
-                <span><ElapsedTime start={taskStartedAt} end={timerEnd} format={formatDuration} /></span>
+                <span>{taskTime}</span>
               )}
               {preferences.showTokenUsage && (
                 <span>{taskTokenLabel}</span>
@@ -6006,17 +6027,17 @@ export default function App() {
             <section className="inspector-status">
               <span className={`inspector-status-dot ${isBusy ? "running" : ""}`} aria-hidden="true" />
               <div>
-                <strong>{isBusy ? "Выполняется" : lastTaskSummary ? "Завершено" : "Готово"}</strong>
-                <small>{isBusy ? taskActivity : lastTaskSummary?.title || "Задача не запущена"}</small>
+                <strong>{isBusy ? "Выполняется" : finishedRun?.status === "completed" ? "Завершено" : taskStatusLabel}</strong>
+                <small>{isBusy ? taskActivity : finishedRun?.title || "Задача не запущена"}</small>
               </div>
-              {preferences.showTaskTimer && taskStartedAt && <time><ElapsedTime start={taskStartedAt} end={timerEnd} format={formatDuration} /></time>}
+              {preferences.showTaskTimer && (isBusy || finishedRun) && <time>{taskTime}</time>}
             </section>
 
             <section className="inspector-section inspector-metrics">
               <div><span>Файлы</span><strong>{lastTaskSummary?.files.length ?? timelineFileCount}</strong></div>
               <div><span>Проверки</span><strong>{lastTaskSummary?.tests.length ?? 0}</strong></div>
               <div><span>Команды</span><strong>{lastTaskSummary?.commands.length ?? timelineCommandCount}</strong></div>
-              <div><span>Токены</span><strong>{taskTokens?.total?.toLocaleString("ru") || "--"}</strong></div>
+              <div><span>Токены</span><strong>{visibleTokens?.total?.toLocaleString("ru") ?? "--"}</strong></div>
             </section>
 
             <section className="inspector-section inspector-context">
@@ -7087,10 +7108,10 @@ export default function App() {
               <div><span>действия</span><strong>{timelineStepCount}</strong></div>
               <div><span>команды</span><strong>{timelineCommandCount}</strong></div>
               <div><span>файлы</span><strong>{timelineFileCount}</strong></div>
-              <div><span>время</span><strong>{taskStartedAt ? <ElapsedTime start={taskStartedAt} end={timerEnd} format={formatDuration} /> : "--"}</strong></div>
+              <div><span>время</span><strong>{taskTime}</strong></div>
               <div><span>токены</span><strong>{taskTokenLabel.replace("токены: ", "")}</strong></div>
             </div>
-            {showTaskStatus && (
+            {(isBusy || finishedRun) && (
               <div className={`task-status inline ${isBusy ? "working" : "done"}`}>
                 <div className="task-status-main">
                   {isBusy ? <Loader2 size={15} className="spin" /> : <Check size={15} />}
@@ -7109,15 +7130,7 @@ export default function App() {
                   </div>
                 </article>
               ))}
-              {logs.slice(0, 12).map((line, index) => (
-                <article key={`${line}-${index}`} className="timeline-item muted-item">
-                  <History size={15} />
-                  <div>
-                    <strong>{line}</strong>
-                    <span>журнал</span>
-                  </div>
-                </article>
-              ))}
+              {!turnDisplay.length && <p className="folder-empty">В этом чате пока нет действий.</p>}
             </div>
           </section>
         </DialogBackdrop>

@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+
+export async function testChatRunMetrics(page, base) {
+  page.setDefaultTimeout(5000);
+  const profiles = ["Alpha", "Beta"].map(id => ({ id, name: id, projectPath: "/fixture/" + id, mode: "local" }));
+  const thread = id => ({ id, name: id, preview: id, cwd: "/fixture", updatedAt: 10, createdAt: 10, source: "cli", turns: [] });
+  const requests = [];
+  let emit;
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
+  await page.route("**/api/project/checkpoint", r => r.fulfill({ json: {} }));
+  await page.routeWebSocket("**/ws", socket => {
+    emit = value => socket.send(JSON.stringify(value));
+    socket.onMessage(raw => {
+      const q = JSON.parse(raw);
+      if (q.type === "connect") emit({ type: "connection", status: "connected", profile: profiles.find(p => p.id === q.profileId) });
+      if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: ["First", "Second"].map(thread) } });
+      if (q.type === "readThread") emit({ type: "thread", viewId: q.viewId, result: { thread: thread(q.threadId) } });
+      if (q.type === "sendMessage") {
+        requests.push(q); const turn = { id: "run-" + q.threadId };
+        emit({ type: "turn", clientTaskId: q.clientTaskId, result: { turn } });
+        emit({ type: "notification", message: { method: "turn/started", params: { threadId: q.threadId, turn } } });
+      }
+    });
+  });
+  const event = (method, threadId, extra) => emit({ type: "notification", message: { method,
+    params: { threadId, turnId: "run-" + threadId, ...extra } } });
+  const usage = (id, total) => event("thread/tokenUsage/updated", id, { tokenUsage: { last: { totalTokens: total } } });
+  const complete = (id, durationMs) => event("turn/completed", id, { turn: { id: "run-" + id, status: "completed", durationMs } });
+  const select = async id => {
+    await page.locator(".thread-main").filter({ hasText: id }).click();
+    await page.locator(".chat-title h1", { hasText: id }).waitFor();
+    await page.getByRole("heading", { name: "В этом чате пока нет сообщений" }).waitFor();
+  };
+  const run = async title => {
+    const composer = page.locator(".composer textarea"); await composer.fill(title);
+    await composer.press("Enter");
+    await page.locator(".task-status-main").filter({ hasText: "Начинаю задачу" }).waitFor();
+  };
+  const panel = page.getByRole("dialog", { name: "Ход работы" });
+  const open = async () => {
+    await page.getByRole("button", { name: "Команды", exact: true }).click();
+    await page.getByPlaceholder("Что сделать?").fill("Ход работы");
+    await page.locator(".command-item").filter({ has: page.getByText("Ход работы", { exact: true }) }).click();
+    await panel.waitFor();
+  };
+  const close = () => panel.getByRole("button", { name: "Закрыть ход работы" }).click();
+  async function metrics(time, tokens, status) {
+    const metric = label => panel.locator(".timeline-metrics > div").filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
+    assert.equal(await metric("время").textContent(), time);
+    assert.equal(await metric("токены").textContent(), tokens);
+    assert.equal(await panel.locator(".task-status.inline").count(), status ? 1 : 0);
+    if (status) await panel.locator(".task-status.inline").getByText(status, { exact: true }).waitFor();
+  }
+  await page.goto(base);
+  await page.locator(".project-open").filter({ hasText: "Alpha" }).click(); await select("First");
+  await run("Первая задача"); usage("First", 168); await open();
+  await panel.getByText("Codex работает", { exact: true }).waitFor();
+  complete("First", 7000); await panel.getByText("Codex закончил", { exact: true }).waitFor();
+  await metrics("0:07", "168", "Codex закончил"); await close();
+  await select("Second"); await open(); await metrics("--", "--"); await close();
+  await select("First"); await open(); await metrics("0:07", "168", "Codex закончил"); await close();
+
+  await select("Second"); await run("Вторая задача"); await select("First"); await open();
+  // Second is running in the background. Its events update its metrics, not First's timeline.
+  usage("Second", 91); event("item/agentMessage/delta", "Second", { itemId: "private-second", delta: "Только для второго" });
+  complete("Second", 3000); await metrics("0:07", "168", "Codex закончил");
+  await close(); assert.equal(await page.getByText("Только для второго", { exact: true }).count(), 0);
+  await select("Second"); await open(); await metrics("0:03", "91", "Codex закончил"); await close();
+  // Same thread id on another endpoint is not the same conversation.
+  await page.locator(".project-open").filter({ hasText: "Beta" }).click(); await select("First");
+  await open(); await metrics("--", "--"); await close();
+  assert.deepEqual(requests.map(q => q.threadId), ["First", "Second"]);
+}

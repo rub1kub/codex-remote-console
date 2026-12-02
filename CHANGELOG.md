@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.37 - 2026-12-03
+
+- The timeline and task inspector show run metrics only for the open project and chat. Returning to a completed task restores its time, usage and status, including when it finished in the background.
+
 ## 1.11.36 - 2026-12-03
 
 - Search results now distinguish an open line from a match outside the preview or one that changed. An unavailable line shows its search excerpt without reading more of the file.
