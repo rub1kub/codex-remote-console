@@ -55,6 +55,7 @@ import { MessageContent } from "./messageMarkdown";
 import { ElapsedTime } from "./ElapsedTime";
 import { useDialogFocus } from "./useDialogFocus";
 import { useProjectCommands } from "./useProjectCommands";
+import { useProjectInspection } from "./useProjectInspection";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import {
@@ -205,19 +206,6 @@ type ApprovalRequest = {
   requestId: number | string;
   method: string;
   params: any;
-};
-type DiffPanelState = {
-  open: boolean;
-  loading: boolean;
-  files: FileSummary[];
-  result?: ProjectDiff;
-  error?: string;
-};
-type HealthPanelState = {
-  open: boolean;
-  loading: boolean;
-  result?: ProjectHealth;
-  error?: string;
 };
 type TerminalSessionState = {
   id: string;
@@ -1312,15 +1300,6 @@ export default function App() {
   const [isSettingsClosing, setSettingsClosing] = useState(false);
   const [taskQueue, setTaskQueue] = useState<QueuedTask[]>([]);
   const [lastTaskSummary, setLastTaskSummary] = useState<TaskSummary | null>(null);
-  const [diffPanel, setDiffPanel] = useState<DiffPanelState>({
-    open: false,
-    loading: false,
-    files: []
-  });
-  const [healthPanel, setHealthPanel] = useState<HealthPanelState>({
-    open: false,
-    loading: false
-  });
   const [filePanel, setFilePanel] = useState<FilePanelState>({
     open: false,
     loading: false,
@@ -1485,10 +1464,10 @@ export default function App() {
   );
   const selectedModelValue = selectedProfile?.model ?? "";
   const quickCommands = useMemo(() => defaultQuickCommands(selectedProfile), [selectedProfile]);
-  const commandRunner = useProjectCommands(
-    selectedProfile ? JSON.stringify([selectedProfile.id, endpointKey(selectedProfile), selectedProfile.projectPath]) : "",
-    quickCommands[0]
-  );
+  const projectScope = selectedProfile ? JSON.stringify([selectedProfile.id, endpointKey(selectedProfile), selectedProfile.projectPath]) : "";
+  const commandRunner = useProjectCommands(projectScope, quickCommands[0]);
+  const healthPanel = useProjectInspection<ProjectHealth>(projectScope);
+  const diffPanel = useProjectInspection<ProjectDiff>(projectScope);
   const modelOptions = useMemo(() => {
     const options = modelPickerOptions(availableModels);
     if (selectedModelValue && !options.some((option) => option.value === selectedModelValue)) {
@@ -2703,28 +2682,21 @@ export default function App() {
     }
 
     const cleanFiles = mergeFiles([], files);
-    setDiffPanel({ open: true, loading: true, files: cleanFiles });
     addLog(cleanFiles.length ? `Открываю diff: ${cleanFiles.length} файлов` : "Открываю diff проекта");
-
-    try {
+    const fallback = "Не удалось прочитать diff.";
+    await diffPanel.load(async signal => {
       const response = await fetch("/api/project/diff", {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(projectApiBody({ files: cleanFiles.map((file) => file.path) }))
       });
       const data = (await response.json()) as { diff?: ProjectDiff; error?: string };
       if (!response.ok || !data.diff) {
-        throw new Error(data.error || "Не удалось прочитать diff.");
+        throw new Error(data.error || fallback);
       }
-      setDiffPanel({ open: true, loading: false, files: cleanFiles, result: data.diff });
-    } catch (diffError) {
-      setDiffPanel({
-        open: true,
-        loading: false,
-        files: cleanFiles,
-        error: diffError instanceof Error ? diffError.message : "Не удалось прочитать diff."
-      });
-    }
+      return data.diff;
+    }, fallback, cleanFiles.length ? `${cleanFiles.length} файлов` : "");
   }
 
   async function openProjectHealth() {
@@ -2733,27 +2705,21 @@ export default function App() {
       return;
     }
 
-    setHealthPanel({ open: true, loading: true });
     addLog("Проверяю проект");
-
-    try {
+    const fallback = "Не удалось проверить проект.";
+    await healthPanel.load(async signal => {
       const response = await fetch("/api/project/health", {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(projectApiBody())
       });
       const data = (await response.json()) as { health?: ProjectHealth; error?: string };
       if (!response.ok || !data.health) {
-        throw new Error(data.error || "Не удалось проверить проект.");
+        throw new Error(data.error || fallback);
       }
-      setHealthPanel({ open: true, loading: false, result: data.health });
-    } catch (healthError) {
-      setHealthPanel({
-        open: true,
-        loading: false,
-        error: healthError instanceof Error ? healthError.message : "Не удалось проверить проект."
-      });
-    }
+      return data.health;
+    }, fallback);
   }
 
   function openProjectCommands(command = "") {
@@ -4712,7 +4678,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.16";
+  const appVersion = "1.11.17";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -6547,14 +6513,14 @@ export default function App() {
       )}
 
       {diffPanel.open && renderLayer(
-        <DialogBackdrop label="Изменения" className="modal-backdrop panel-backdrop" dismiss={() => setDiffPanel({ open: false, loading: false, files: [] })}>
+        <DialogBackdrop label="Изменения" className="modal-backdrop panel-backdrop" dismiss={diffPanel.close}>
           <section className="profile-modal wide-panel">
             <div className="modal-head">
               <div>
                 <h2>Изменения</h2>
-                <p>{diffPanel.files.length ? `${diffPanel.files.length} файлов` : selectedProfile?.projectPath}</p>
+                <p>{diffPanel.caption || selectedProfile?.projectPath}</p>
               </div>
-              <button type="button" className="icon-button" aria-label="Закрыть изменения" onClick={() => setDiffPanel({ open: false, loading: false, files: [] })}>
+              <button type="button" className="icon-button" aria-label="Закрыть изменения" onClick={diffPanel.close}>
                 <X size={16} />
               </button>
             </div>
@@ -6598,14 +6564,14 @@ export default function App() {
       )}
 
       {healthPanel.open && renderLayer(
-        <DialogBackdrop label="Проверка проекта" className="modal-backdrop panel-backdrop" dismiss={() => setHealthPanel({ open: false, loading: false })}>
+        <DialogBackdrop label="Проверка проекта" className="modal-backdrop panel-backdrop" dismiss={healthPanel.close}>
           <section className="profile-modal wide-panel">
             <div className="modal-head">
               <div>
                 <h2>Проверка проекта</h2>
                 <p>{selectedProfile?.projectPath || "Проект не выбран"}</p>
               </div>
-              <button type="button" className="icon-button" aria-label="Закрыть проверку проекта" onClick={() => setHealthPanel({ open: false, loading: false })}>
+              <button type="button" className="icon-button" aria-label="Закрыть проверку проекта" onClick={healthPanel.close}>
                 <X size={16} />
               </button>
             </div>
