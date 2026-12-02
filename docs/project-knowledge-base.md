@@ -760,6 +760,10 @@ CODEX_REMOTE_CONSOLE_HOME=/tmp/isolated-store
 Plaintext password не должен попадать в JSON, log, export или error report.
 Подтверждение формы проекта записывает непустой новый пароль через отдельный
 секретный endpoint, после получения ID профиля. На каждый символ запросов нет.
+Если пользователь продолжил править форму во время сохранения, ответ относится
+только к отправленным значениям. Форма остаётся открытой до явного сохранения
+новых правок; после первого успешного POST повторное сохранение использует PATCH
+того же профиля. Отказ не сбрасывает введённые значения.
 Пустое поле не перезаписывает секрет; при смене назначения или удалении профиля
 прежний секрет забывается. Новый проект из шаблона не наследует пароль.
 Секреты записываются последовательно с атомарной заменой файла. Они не
@@ -1577,7 +1581,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
 `--only=terminal-input`, `--only=thread-order`, `--only=new-chat-draft`, `--only=skill-mentions`
-а также `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. В одноразовых локальных
+а также `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. В одноразовых локальных
 проектах эти проверки используют настоящее сохранение инструкций и поиск по содержимому,
 соответственно, без запуска Codex CLI.
 Имена через запятую запускают сценарии по очереди в одном браузере.

@@ -1216,6 +1216,8 @@ export default function App() {
   const [draft, setDraft] = useState<ProfileDraft>(emptyDraft);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaveError, setProfileSaveError] = useState("");
+  const [profileHasLaterEdits, setProfileHasLaterEdits] = useState(false);
+  const profileDraftRevision = useRef(0);
   const profileErrorRef = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     if (profileSaveError) profileErrorRef.current?.scrollIntoView({ block: "nearest" });
@@ -2214,6 +2216,7 @@ export default function App() {
   }
 
   function updateDraft(patch: Partial<ProfileDraft>, resetBrowser = false) {
+    profileDraftRevision.current++;
     setDraft(current => {
       const next = { ...current, ...patch };
       if (endpointKey(current) !== endpointKey(next)) delete next.password;
@@ -4483,6 +4486,7 @@ export default function App() {
 
   function closeProfileEditor() {
     setProfileSaveError("");
+    setProfileHasLaterEdits(false);
     resetDirectoryBrowser();
     setProfileOpen(false);
     setEditingProfile(null);
@@ -4493,8 +4497,10 @@ export default function App() {
     event.preventDefault();
     if (profileSaveInFlight.current) return;
     profileSaveInFlight.current = true;
+    const submittedRevision = profileDraftRevision.current;
     setSavingProfile(true);
     setProfileSaveError("");
+    setProfileHasLaterEdits(false);
     const { password, ...rawProfilePayload } = draft;
     const profilePayload = {
       ...rawProfilePayload,
@@ -4527,10 +4533,23 @@ export default function App() {
       }
       // Saving a different profile is not a switch of the live bridge.
       if (connectionRef.current === "idle") setSelectedProfileId(profile.id);
-      closeProfileEditor();
       writeRecentProjectPath(profile.projectPath);
       setRecentProjectPaths(readRecentProjectPaths());
-      await loadProfiles().catch(() => setError("Проект сохранён, но обновить список проектов не удалось."));
+      await loadProfiles().catch(() => {
+        setProfiles(current => current.some(p => p.id === profile.id)
+          ? current.map(p => p.id === profile.id ? profile : p)
+          : [profile, ...current]);
+        setError("Проект сохранён, но обновить список проектов не удалось.");
+      });
+      if (profileDraftRevision.current === submittedRevision) {
+        closeProfileEditor();
+      } else {
+        // A successful POST owns this ID; the next explicit save must update it.
+        setEditingProfile(profile);
+        if (password) setDraft(current => current.password === password && endpointKey(current) === endpointKey(profile)
+          ? { ...current, password: undefined } : current);
+        setProfileHasLaterEdits(true);
+      }
     } catch (cause) {
       setProfileSaveError(cause instanceof Error ? cause.message : "Не удалось сохранить профиль.");
     } finally {
@@ -4646,7 +4665,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.38";
+  const appVersion = "1.11.39";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6397,6 +6416,7 @@ export default function App() {
             </details>
 
             {profileSaveError && <p ref={profileErrorRef} className="profile-save-error" role="alert">{profileSaveError}</p>}
+            {profileHasLaterEdits && <p className="profile-save-notice" role="status">Проект сохранён. Чтобы применить новые правки, нажмите «Сохранить» ещё раз.</p>}
             <div className="modal-actions">
               {editingProfile && (
                 <button

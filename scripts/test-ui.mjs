@@ -12,6 +12,7 @@ import { testUserJourney } from "./test-user-journey.mjs";
 import { testPreferenceSaves } from "./test-preference-saves.mjs";
 import { testModelSelection } from "./test-model-selection.mjs";
 import { testProfileRemoval } from "./test-profile-removal.mjs";
+import { testProfileSave } from "./test-profile-save.mjs";
 import { testProfileTransfer } from "./test-profile-transfer.mjs";
 import { testFileMentions } from "./test-file-mentions.mjs";
 import { testJournalReport } from "./test-journal-report.mjs";
@@ -32,7 +33,7 @@ const focusedChecks = {
   "thread-order": testThreadOrder, "new-chat-draft": testNewChatDraft, "skill-mentions": testSkillMentions,
   "instruction-save": (page, base) => testInstructionSave(page, base, dataDir),
   "match-preview": (page, base) => testMatchPreview(page, base, dataDir),
-  "chat-run-metrics": testChatRunMetrics, "chat-compaction": testChatCompaction
+  "chat-run-metrics": testChatRunMetrics, "chat-compaction": testChatCompaction, "profile-save": testProfileSave
 };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 const selectedChecks = only?.split(",");

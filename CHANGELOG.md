@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.39 - 2026-12-03
+
+- Edits made while a project is being saved stay in the form for a second explicit save. When creating a project, that second save updates the same project instead of adding a duplicate.
+
 ## 1.11.38 - 2026-12-03
 
 - Compacting a chat from its menu now shows progress on that chat immediately and prevents duplicate requests. A refusal stays with its chat and clears on retry; an empty or late acknowledgment never marks another chat busy.

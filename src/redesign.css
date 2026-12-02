@@ -2279,7 +2279,8 @@ html.theme-snap *::after {
   overflow-wrap: anywhere;
 }
 
-.app-portal.command-studio .profile-transfer-card .transfer-status {
+.app-portal.command-studio .profile-transfer-card .transfer-status,
+.app-portal.command-studio .profile-save-notice {
   margin: 0;
   color: var(--text-1);
   font-size: 13px;
