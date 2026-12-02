@@ -134,6 +134,17 @@ export function modelSupportsReasoning(model: CodexModel | undefined, level: Rea
   return model.supportedReasoningEfforts.some((option) => option.reasoningEffort === effort);
 }
 
+export function effectiveReasoningLevel(model: CodexModel | undefined, preferred: ReasoningLevel): ReasoningLevel | null {
+  if (!model || modelSupportsReasoning(model, preferred)) return preferred;
+  const defaultLevel = preferenceForReasoningEffort(model.defaultReasoningEffort);
+  if (defaultLevel && modelSupportsReasoning(model, defaultLevel)) return defaultLevel;
+  for (const option of model.supportedReasoningEfforts) {
+    const level = preferenceForReasoningEffort(option.reasoningEffort);
+    if (level) return level;
+  }
+  return null;
+}
+
 export function serviceTierForSpeed(
   model: CodexModel | undefined,
   speed: AppPreferences["responseSpeed"]

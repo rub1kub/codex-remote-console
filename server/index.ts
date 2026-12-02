@@ -57,7 +57,7 @@ import {
   saveProfileSecret
 } from "./secrets";
 import type { AppUpdateStatus } from "./types";
-import type { CodexProfile, ConnectionSecrets, ReviewTarget, UserInput, ViewCorrelation } from "./types";
+import type { CodexProfile, ConnectionSecrets, ReviewTarget, TurnModelOptions, UserInput, ViewCorrelation } from "./types";
 
 type StartServerOptions = {
   host?: string;
@@ -596,7 +596,7 @@ export async function startServer(
         if (epoch === connectionEpoch) send(ws, { ...payload, viewId, clientTaskId });
       };
       try {
-        const message = JSON.parse(raw.toString("utf8")) as ViewCorrelation & {
+        const message = JSON.parse(raw.toString("utf8")) as ViewCorrelation & TurnModelOptions & {
           type: string;
           profileId?: string;
           password?: string;
@@ -612,13 +612,12 @@ export async function startServer(
           requestId?: number | string;
           result?: unknown;
           target?: ReviewTarget;
-          effort?: string | null;
-          serviceTier?: string | null;
           forceReload?: boolean;
           sessionId?: string;
           data?: string;
         };
         messageType = message.type;
+        const model = typeof message.model === "string" ? message.model.trim() || null : message.model === null ? null : undefined;
         if ((messageType === "archiveThread" || messageType === "unarchiveThread") && typeof message.threadId === "string") {
           archiveThreadId = message.threadId;
         }
@@ -752,7 +751,7 @@ export async function startServer(
             })
           });
         } else if (message.type === "newThread") {
-          reply({ type: "thread", result: await bridge.startThread() });
+          reply({ type: "thread", result: await bridge.startThread(model) });
         } else if (message.type === "readThread") {
           if (!message.threadId) throw new Error("threadId is required.");
           reply({
@@ -791,7 +790,7 @@ export async function startServer(
           if (!message.threadId) throw new Error("threadId is required.");
           reply({
             type: "thread",
-            result: await bridge.forkThread(message.threadId)
+            result: await bridge.forkThread(message.threadId, model)
           });
         } else if (message.type === "compactThread") {
           if (!message.threadId) throw new Error("threadId is required.");
@@ -809,7 +808,7 @@ export async function startServer(
           if (!message.threadId) throw new Error("threadId is required.");
           reply({
             type: "thread",
-            result: await bridge.resumeThread(message.threadId)
+            result: await bridge.resumeThread(message.threadId, false, model)
           });
         } else if (message.type === "reviewStart") {
           if (!message.target) throw new Error("review target is required.");
@@ -827,6 +826,7 @@ export async function startServer(
           reply({
             type: "turn",
             result: await bridge.sendTurn(text ?? "", message.threadId, input, {
+              model,
               effort: typeof message.effort === "string" ? message.effort : null,
               serviceTier: typeof message.serviceTier === "string" ? message.serviceTier : null
             })

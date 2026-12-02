@@ -1,4 +1,5 @@
 import type { ViewCorrelation } from "../server/types";
+export type { TurnModelOptions } from "../server/types";
 
 export type ConnectionMode = "ssh" | "local";
 export type ApprovalPolicy = "never" | "on-request" | "on-failure" | "untrusted";

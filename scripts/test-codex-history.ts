@@ -31,9 +31,10 @@ type RecordedRequest = {
 };
 
 function bridgeWithResponses(
-  respond: (request: RecordedRequest) => { result?: unknown; error?: { code: number; message: string } } | undefined
+  respond: (request: RecordedRequest) => { result?: unknown; error?: { code: number; message: string } } | undefined,
+  initialProfile = profile
 ) {
-  const bridge = new CodexBridge(profile);
+  const bridge = new CodexBridge(initialProfile);
   const testBridge = bridge as unknown as TestBridge;
   const requests: RecordedRequest[] = [];
   const stream = {
@@ -156,6 +157,24 @@ async function testSteerContract() {
   const interrupts = requests.filter(r => r.method === "turn/interrupt");
   assert(interrupts.length === 1 && interrupts[0].params.threadId === "fixture" && interrupts[0].params.turnId === "running",
     "interrupt followed the displayed chat instead of the running turn");
+  bridge.dispose();
+}
+
+async function testTurnModelSelection() {
+  const { bridge, requests } = bridgeWithResponses(({ method, params }) => method === "turn/start"
+    ? { result: { turn: { id: "turn" } } }
+    : { result: { thread: { id: params.threadId || "new" } } }, { ...profile, model: "fixture-old" });
+  await bridge.sendTurn("New", undefined, [], { model: "fixture-medium", effort: "medium" });
+  assert(requests.map(r => r.method).join(",") === "thread/start,turn/start" &&
+    requests.every(r => r.params.model === "fixture-medium") && requests[1].params.effort === "medium",
+    "new chat reused the model from connection time");
+  await bridge.sendTurn("History", "restored", [], { model: null });
+  assert(requests[2].method === "thread/resume" && requests[2].params.model === null &&
+    requests[3].method === "turn/start" && requests[3].params.model === null, "default selection revived the old model");
+  await bridge.forkThread("restored", "fixture-fork");
+  await bridge.startThread();
+  assert(requests[4].params.model === "fixture-fork" && requests[5].params.model === "fixture-old",
+    "fork override or legacy profile fallback lost");
   bridge.dispose();
 }
 
@@ -373,6 +392,7 @@ async function testUnmaterializedThreadOpensEmpty() {
 
 await testPaginatedHistory();
 await testSteerContract();
+await testTurnModelSelection();
 await testResumeCompatibility();
 await testSlowResume();
 await testUnsupportedPaginationFallback();

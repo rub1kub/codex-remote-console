@@ -187,6 +187,7 @@ export type ThreadListOptions = {
 
 // Renderer/backend correlation, separate from upstream JSON-RPC approval requestId.
 export type ViewCorrelation = { viewId?: number; clientTaskId?: string };
+export type TurnModelOptions = { model?: string | null; effort?: string | null; serviceTier?: string | null };
 
 export type ConnectionSecrets = {
   password?: string;

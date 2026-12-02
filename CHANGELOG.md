@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.21 - 2026-12-03
+
+- Switching models takes effect without reconnecting. The composer shows and sends a supported reasoning level without changing the saved preference for your other models.
+
 ## 1.11.20 - 2026-12-03
 
 - After a failed archive or restore, a successful retry dismisses that chat's error. Success in a different chat leaves the warning in place.

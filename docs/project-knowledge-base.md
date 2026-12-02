@@ -320,6 +320,10 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `terminalInterrupt` | `sessionId` | локально: `SIGINT` process group; по SSH: сырой байт `\x03` в real PTY |
 | `terminalClose` | `sessionId` | закрыть/убить сессию |
 
+`newThread`, `resumeThread`, `forkThread` и `sendMessage` передают выбранную
+`model`: строку либо `null` («по умолчанию»). Если старый клиент не передал
+это поле, bridge использует модель профиля на момент подключения.
+
 `sendMessage` также передает:
 
 - `effort`: reasoning effort, например `xhigh`;
@@ -1221,6 +1225,12 @@ schema по upstream docs/CLI version.
 - выбранная, но временно отсутствующая model должна оставаться отображаемой;
 - `very-high` преобразуется в app-server effort `xhigh`;
 - fast показывается только если model поддерживает соответствующий tier.
+
+Каталог не переписывает пользовательские настройки. Композер и запрос берут
+сохранённый уровень, если он поддерживается; иначе — допустимый уровень
+по умолчанию модели, затем первый распознанный уровень из её списка.
+Если подходящего уровня нет, `effort: null` оставляет выбор Codex.
+Модель, уровень и скорость фиксируются вместе при старте задачи, до checkpoint.
 
 При добавлении моделей не ограничиваться UI-строкой: проверить `model/list`,
 reasoning options, service tiers и fallback tests.

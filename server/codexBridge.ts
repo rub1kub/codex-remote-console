@@ -18,6 +18,7 @@ import type {
   ReviewTarget,
   SandboxMode,
   ThreadListOptions,
+  TurnModelOptions,
   UserInput
 } from "./types";
 
@@ -135,10 +136,10 @@ function toSandboxPolicy(mode: SandboxMode, projectPath: string) {
   };
 }
 
-function buildThreadParams(profile: CodexProfile) {
+function buildThreadParams(profile: CodexProfile, model = profile.model || null) {
   return {
     cwd: profile.projectPath,
-    model: profile.model || null,
+    model,
     approvalPolicy: profile.approvalPolicy,
     approvalsReviewer: "user",
     sandbox: profile.sandboxMode,
@@ -150,7 +151,7 @@ function buildTurnParams(
   profile: CodexProfile,
   threadId: string,
   input: UserInput[],
-  options: { effort?: string | null; serviceTier?: string | null } = {}
+  options: TurnModelOptions = {}
 ) {
   return {
     threadId,
@@ -159,7 +160,7 @@ function buildTurnParams(
     approvalPolicy: profile.approvalPolicy,
     approvalsReviewer: "user",
     sandboxPolicy: toSandboxPolicy(profile.sandboxMode, profile.projectPath),
-    model: profile.model || null,
+    model: options.model === undefined ? profile.model || null : options.model,
     effort: options.effort ?? null,
     serviceTier: options.serviceTier ?? null
   };
@@ -364,7 +365,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       clientInfo: {
         name: "codex_remote_console",
         title: "Codex Remote Console",
-        version: "1.11.20"
+        version: "1.11.21"
       },
       capabilities: {
         experimentalApi: true
@@ -493,10 +494,10 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
     return this.request("thread/unarchive", { threadId });
   }
 
-  async forkThread(threadId: string) {
+  async forkThread(threadId: string, model?: string | null) {
     const result = (await this.request("thread/fork", {
       threadId,
-      ...buildThreadParams(this.profile)
+      ...buildThreadParams(this.profile, model)
     })) as { thread?: { id?: string } };
     if (result.thread?.id) {
       this.activeThreadId = result.thread.id;
@@ -508,10 +509,10 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
     return this.request("thread/compact/start", { threadId });
   }
 
-  async startThread() {
+  async startThread(model?: string | null) {
     const result = (await this.request(
       "thread/start",
-      buildThreadParams(this.profile)
+      buildThreadParams(this.profile, model)
     )) as { thread?: { id?: string } };
     if (result.thread?.id) {
       this.activeThreadId = result.thread.id;
@@ -519,8 +520,8 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
     return result;
   }
 
-  async resumeThread(threadId: string, excludeTurns = false) {
-    const params = { threadId, ...buildThreadParams(this.profile) };
+  async resumeThread(threadId: string, excludeTurns = false, model?: string | null) {
+    const params = { threadId, ...buildThreadParams(this.profile, model) };
     const resume = (compact: boolean) => this.request("thread/resume",
       compact ? { ...params, excludeTurns: true } : params, THREAD_RESUME_TIMEOUT_MS
     ) as Promise<{ thread?: { id?: string } }>;
@@ -547,15 +548,15 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
     text: string,
     threadId?: string,
     input: UserInput[] = [],
-    options: { effort?: string | null; serviceTier?: string | null } = {}
+    options: TurnModelOptions = {}
   ) {
     if (threadId && threadId !== this.activeThreadId) {
-      await this.resumeThread(threadId, true);
+      await this.resumeThread(threadId, true, options.model);
     }
 
     let targetThreadId = threadId ?? this.activeThreadId;
     if (!targetThreadId) {
-      const started = (await this.startThread()) as { thread?: { id?: string } };
+      const started = (await this.startThread(options.model)) as { thread?: { id?: string } };
       targetThreadId = started.thread?.id;
     }
 

@@ -60,11 +60,11 @@ import { usePreferences } from "./usePreferences";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import {
+  effectiveReasoningLevel,
   fallbackCodexModels,
   modelForSelection,
   modelPickerOptions,
   modelSupportsReasoning,
-  preferenceForReasoningEffort,
   reasoningEffortForPreference,
   serviceTierForSpeed
 } from "./modelCatalog";
@@ -105,6 +105,7 @@ import type {
   SkillMetadata,
   ThreadMetadata,
   ThreadItem,
+  TurnModelOptions,
   UserInput
 } from "./types";
 import { endpointKey } from "../server/sshEndpoint";
@@ -922,10 +923,6 @@ function diffLineClass(line: string) {
   return "";
 }
 
-function reasoningEffortValue(level: AppPreferences["reasoningLevel"]) {
-  return reasoningEffortForPreference(level);
-}
-
 function threadToMessages(thread: CodexThread | null): ChatMessage[] {
   if (!thread?.turns) return [];
   // Attribute per-turn duration to each item by object identity:
@@ -1479,6 +1476,16 @@ export default function App() {
     () => modelForSelection(availableModels, selectedModelValue),
     [availableModels, selectedModelValue]
   );
+  const reasoningLevel = effectiveReasoningLevel(selectedCatalogModel, preferences.reasoningLevel);
+  const serviceTier = serviceTierForSpeed(selectedCatalogModel, preferences.responseSpeed);
+  const responseSpeed = serviceTier ? "fast" : "standard";
+  const turnSettings = useMemo(() => ({
+    model: selectedModelValue || null,
+    effort: reasoningLevel ? reasoningEffortForPreference(reasoningLevel) : null,
+    serviceTier
+  } satisfies TurnModelOptions), [selectedModelValue, reasoningLevel, serviceTier]);
+  const turnSettingsRef = useRef(turnSettings);
+  useLayoutEffect(() => { turnSettingsRef.current = turnSettings; }, [turnSettings]);
   const availableReasoningOptions = useMemo(() => {
     if (!selectedCatalogModel) return reasoningOptions;
     return reasoningOptions.filter((option) =>
@@ -1619,11 +1626,11 @@ export default function App() {
     ? selectedModelOption?.shortLabel || selectedModelValue.replace(/^gpt-/, "")
     : "";
   const selectedReasoningOption = reasoningOptions.find(
-    (option) => option.value === preferences.reasoningLevel
+    (option) => option.value === reasoningLevel
   );
-  const selectedReasoningLabel = selectedReasoningOption?.label || "Рассуждение";
+  const selectedReasoningLabel = selectedReasoningOption?.label || "По умолчанию";
   const selectedSpeedLabel =
-    speedOptions.find((option) => option.value === preferences.responseSpeed)?.label ||
+    speedOptions.find((option) => option.value === responseSpeed)?.label ||
     "скорость";
   const colorFallbackIsDark = preferences.theme === "dark" || (preferences.theme === "system" && systemThemeIsDark);
   const accentPickerValue = preferences.accentColor || (colorFallbackIsDark ? "#0a84ff" : "#007aff");
@@ -2276,6 +2283,7 @@ export default function App() {
       }
       if (["readThread", "newThread", "forkThread", "resumeThread"].includes(payload.type)) {
         payload = { ...payload, viewId: ++viewId.current };
+        if (payload.type !== "readThread") payload.model = turnSettingsRef.current.model;
       } else if (payload.type === "listThreads") {
         payload = { archived: showArchivedThreads, ...payload, viewId: ++listId.current };
         if (!payload.searchTerm) indexRequest.current = listId.current;
@@ -2952,6 +2960,7 @@ export default function App() {
 
     const profileId = selectedProfileIdRef.current;
     const threadId = activeThreadRef.current?.id;
+    const settings = turnSettingsRef.current;
     const outgoing = { chatKey: workspaceChatKey(profileId, threadId ?? "new"), text: clean, attachments: taskAttachments, phase: "checkpoint" as const };
     pendingSends.current.set(workspaceTaskId, outgoing);
     const title = previewText(clean || attachmentSummary(taskAttachments) || "Вложения");
@@ -3014,11 +3023,7 @@ export default function App() {
         threadId,
         text: clean,
         input: inputItems,
-        effort: reasoningEffortValue(preferencesRef.current.reasoningLevel),
-        serviceTier: serviceTierForSpeed(
-          modelForSelection(availableModels, selectedProfileRef.current?.model ?? ""),
-          preferencesRef.current.responseSpeed
-        )
+        ...settings
       });
     };
     if (profileId) {
@@ -3207,11 +3212,6 @@ export default function App() {
     if (message.type === "models") {
       if (message.result.data.length > 0) {
         setAvailableModels(message.result.data);
-        const currentModel = modelForSelection(
-          message.result.data,
-          selectedProfileRef.current?.model ?? ""
-        );
-        void normalizePreferencesForModel(currentModel);
         addLog(`Получен каталог моделей: ${message.result.data.length}`);
       }
       if (message.error) {
@@ -3911,7 +3911,7 @@ export default function App() {
       const response = await fetch(`/api/profiles/${selectedProfile.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: nextModel })
+        body: JSON.stringify({ model })
       });
       const data = (await response.json()) as { profile?: CodexProfile; error?: string };
       if (!response.ok || !data.profile) {
@@ -3920,28 +3920,9 @@ export default function App() {
       setProfiles((current) =>
         current.map((profile) => (profile.id === data.profile!.id ? data.profile! : profile))
       );
-      await normalizePreferencesForModel(modelForSelection(availableModels, model));
     } catch (modelError) {
       setProfiles(previousProfiles);
       setError(modelError instanceof Error ? modelError.message : "Не удалось переключить модель.");
-    }
-  }
-
-  async function normalizePreferencesForModel(model: CodexModel | undefined) {
-    if (!model) return;
-    const updates: Partial<AppPreferences> = {};
-    if (!modelSupportsReasoning(model, preferencesRef.current.reasoningLevel)) {
-      const fallbackLevel = preferenceForReasoningEffort(model.defaultReasoningEffort);
-      if (fallbackLevel) updates.reasoningLevel = fallbackLevel;
-    }
-    if (
-      preferencesRef.current.responseSpeed === "fast" &&
-      !serviceTierForSpeed(model, "fast")
-    ) {
-      updates.responseSpeed = "standard";
-    }
-    if (Object.keys(updates).length > 0) {
-      await updatePreferences(updates);
     }
   }
 
@@ -4665,7 +4646,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.20";
+  const appVersion = "1.11.21";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5889,7 +5870,7 @@ export default function App() {
                             }}
                           >
                             <span>{option.label}</span>
-                            {preferences.reasoningLevel === option.value && <Check size={15} />}
+                            {reasoningLevel === option.value && <Check size={15} />}
                           </button>
                         ))}
                       </section>
@@ -5970,7 +5951,7 @@ export default function App() {
                               >
                                 <span>{option.label}</span>
                                 <small>{option.description}</small>
-                                {preferences.responseSpeed === option.value && <Check size={15} />}
+                                {responseSpeed === option.value && <Check size={15} />}
                               </button>
                             ))}
                           </div>
