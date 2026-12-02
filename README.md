@@ -21,6 +21,7 @@ Minimal desktop app for working with Codex CLI sessions on remote servers withou
 - Collapses intermediate work into one "work progress" block and keeps the final answer readable.
 - Queues a new task while Codex is busy instead of accidentally starting overlapping work.
 - Keeps per-chat drafts, open chat tabs, and a persistent task center with running, attention, and completed states.
+- Switching chats or projects returns unsent queued messages to their original draft. Draft attachments stay in that window until it closes.
 - Restores an unfinished task state after app restart and offers reconnect/refresh actions.
 - Shows a compact task summary with elapsed time, token usage, touched files, commands, and checks.
 - Opens changed files in an integrated diff viewer.

@@ -832,7 +832,8 @@ export async function startServer(
           await bridge.steerTurn(message.threadId, message.expectedTurnId, message.text.trim());
           reply({ type: "steered", threadId: message.threadId, turnId: message.expectedTurnId });
         } else if (message.type === "interrupt") {
-          reply({ type: "interrupt", result: await bridge.interrupt() });
+          if (!message.threadId || !message.expectedTurnId) throw new Error("Для остановки нужны чат и активный шаг.");
+          reply({ type: "interrupt", result: await bridge.interrupt(message.threadId, message.expectedTurnId) });
         } else if (message.type === "accountRateLimits") {
           try {
             reply({ type: "accountRateLimits", result: await bridge.readAccountRateLimits() });

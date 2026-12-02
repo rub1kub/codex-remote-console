@@ -123,9 +123,10 @@ async function testPaginatedHistory() {
 }
 
 async function testSteerContract() {
-  const { bridge, requests } = bridgeWithResponses(({ method }) => {
-    if (method === "thread/resume") return { result: { thread: { id: "fixture" } } };
+  const { bridge, requests } = bridgeWithResponses(({ method, params }) => {
+    if (method === "thread/resume") return { result: { thread: { id: params.threadId } } };
     if (method === "turn/start") return { result: { turn: { id: "running" } } };
+    if (method === "turn/interrupt") return { result: {} };
     if (method === "turn/steer") return { result: { turnId: "running" } };
     throw new Error(method);
   });
@@ -139,6 +140,22 @@ async function testSteerContract() {
   const steers = requests.filter(r => r.method === "turn/steer");
   assert(steers.length === 1 && steers[0].params.expectedTurnId === "running" && steers[0].params.threadId === "fixture", "wrong steer identity");
   assert(JSON.stringify(steers[0].params.input).includes("Clarification"), "missing steer text");
+  await bridge.resumeThread("other");
+  const rpc = bridge as unknown as TestBridge;
+  const completed = (threadId: string, turnId?: string) => rpc.handleLine(JSON.stringify({
+    method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } }
+  }));
+  const rejected = async (thread: string, turn: string) => {
+    const failed = await bridge.interrupt(thread, turn).then(() => false, () => true);
+    assert(failed, "interrupt accepted the wrong or completed turn");
+  };
+  await rejected("other", "running");
+  completed("fixture"); completed("other", "running");
+  await bridge.interrupt("fixture", "running");
+  completed("fixture", "running"); await rejected("fixture", "running");
+  const interrupts = requests.filter(r => r.method === "turn/interrupt");
+  assert(interrupts.length === 1 && interrupts[0].params.threadId === "fixture" && interrupts[0].params.turnId === "running",
+    "interrupt followed the displayed chat instead of the running turn");
   bridge.dispose();
 }
 

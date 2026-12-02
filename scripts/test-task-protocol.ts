@@ -92,6 +92,7 @@ assert.equal(
   }).shouldComplete,
   true
 );
+assert.equal(completionDecisionForActiveTask(active, { threadId: active.threadId, turn: { status: "completed" } }).shouldComplete, false);
 
 assert.deepEqual(
   mergeTurnIdentity({ threadId: "thread-current" }, {

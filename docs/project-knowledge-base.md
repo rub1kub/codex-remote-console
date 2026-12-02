@@ -292,7 +292,7 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `reviewStart` | `target`, optional thread | native `review/start` |
 | `sendMessage` | text/input | resume/start thread, then `turn/start` |
 | `respondRequest` | `requestId`, `result` | Ответ на app-server request |
-| `interrupt` | — | `turn/interrupt` для active turn |
+| `interrupt` | `threadId`, `expectedTurnId` | `turn/interrupt` только для этой пары |
 | `accountRateLimits` | — | явный повторный запрос `account/rateLimits/read` (пассивно также приходит push сразу после `connect`) |
 | `listSkills` | optional `forceReload` | с 1.6.0: `CodexBridge.listSkills()` -> native `skills/list` |
 | `mcpServerStatus` | — | с 1.7.0: `CodexBridge.listMcpServerStatus()` -> native `mcpServerStatus/list`, paginated |
@@ -454,11 +454,12 @@ ssh -T [options] target "bash -lc '<preflight && cd project && codex app-server 
 
 Bridge отслеживает:
 
-- `activeThreadId`;
-- `activeTurnId`.
+- `activeThreadId` последнего созданного/возобновлённого чата;
+- независимую пару `liveTurn: { threadId, turnId }` для работающего шага.
 
-Они обновляются по synchronous result и notifications `turn/started`,
-`turn/completed`. `interrupt` возможен только при наличии обоих ID.
+Открытие другого чата не меняет адрес остановки/уточнения. Пара устанавливается
+при обработке RPC-ответа или `turn/started`, сбрасывается только после
+`turn/completed` с совпадающим ID. Неполное событие не разблокирует очередь.
 
 ### Account rate limits (с 1.5.6)
 
@@ -1085,7 +1086,8 @@ isBusy`. Изменённые файлы/tests/commands по-прежнему в
 7. Notifications обновляют activity, files, commands, tokens и approvals.
 8. Только matching terminal turn event завершает active task.
 9. Формируется summary, отправляется system notification, обновляется history.
-10. Через 400 мс стартует следующая задача из queue.
+10. Тот же обработчик немедленно резервирует следующую задачу из очереди:
+    отдельного таймера, позволяющего новой отправке вклиниться, нет.
 
 `sendMessage` связывает ответ с локальной задачей через `clientTaskId`. Если
 упал именно `thread/resume`, backend возвращает `notSent: true`: `turn/start`
@@ -1108,14 +1110,18 @@ Queue payload хранится только в памяти `App.tsx`. Task cent
 восстанавливаются. Нельзя обещать durable queue без переноса payload в backend
 store и отдельной политики для чувствительных вложений.
 
-Пока задача выполняется, новое сообщение всегда идет в очередь
-(`submitTaskOrQueue`) — параллельного/немедленного turn на одном thread
-app-server не поддерживает. С 1.5.6 в баннере `queue-status` есть явная
-кнопка «Прервать и отправить»: она просто шлет `{type:"interrupt"}` — этого
-достаточно, потому что `runNextQueuedTask()` уже вызывается для ЛЮБОГО
-terminal-статуса (`completed`/`interrupted`/`failed`) в общем completion-
-handler, а не только для успешного завершения. Не дублировать это ручным
-`startTask()` из кнопки — будет двойная отправка.
+В одном окне выполняется одна задача. Пока работает её чат, обычная отправка
+ставится в FIFO-очередь. При переходе в другой чат/проект, отключении либо
+отказе запуска **неотправленные** элементы возвращаются в черновик владельца
+в порядке ввода, вместе с файлами; в центре задач они больше не «Ожидают».
+Вложения черновиков изолированы по проекту и чату и живут только в памяти
+окна. Навигация внутри проекта не мешает регистрации завершения фонового шага.
+
+«Остановить» во время создания checkpoint отменяет отправку локально; поздний
+результат checkpoint не запускает RPC. Если отправка уже началась, но ID
+шага ещё нет, остановка ждёт его подтверждения. «Прервать и отправить» после
+отправки ждёт совпадающего terminal-события прежде, чем запускать очередь;
+само подтверждение получения interrupt не является завершением.
 
 ## 16. Attachments, mentions и approvals
 

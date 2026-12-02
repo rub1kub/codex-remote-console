@@ -182,6 +182,7 @@ type TaskSummary = {
 };
 type QueuedTask = {
   id: string;
+  chatKey: string;
   workspaceTaskId: string;
   text: string;
   createdAt: number;
@@ -1250,7 +1251,7 @@ export default function App() {
   const [cliPhase, setCliPhase] = useState<"idle" | "checking" | "checked" | "updating" | "updated">("idle");
   const [error, setError] = useState("");
   const [logs, setLogs] = useState<string[]>([]);
-  const [isBusy, setBusy] = useState(false);
+  const [runtimeBusy, setBusy] = useState(false);
   const [taskStartedAt, setTaskStartedAt] = useState<number | null>(null);
   const [taskCompletedAt, setTaskCompletedAt] = useState<number | null>(null);
   const [taskActivity, setTaskActivity] = useState("Готовлю задачу");
@@ -1330,7 +1331,22 @@ export default function App() {
   const [skillMentionQuery, setSkillMentionQuery] = useState<string | null>(null);
   const [skills, setSkills] = useState<SkillMetadata[] | null>(null);
   const [skillsLoading, setSkillsLoading] = useState(false);
-  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  // Files are drafts too, but must not be written to browser storage.
+  const [attachmentDrafts, setAttachmentDrafts] = useState<Record<string, ComposerAttachment[]>>({});
+  const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
+  const attachments = attachmentDrafts[composerKey] ?? [];
+  function changeAttachments(key: string, update: (previous: ComposerAttachment[]) => ComposerAttachment[]) {
+    setAttachmentDrafts(previous => {
+      const next = { ...previous };
+      const items = update(previous[key] ?? []);
+      if (items.length) next[key] = items;
+      else delete next[key];
+      return next;
+    });
+  }
+  function setAttachments(update: ComposerAttachment[] | ((previous: ComposerAttachment[]) => ComposerAttachment[])) {
+    changeAttachments(composerKey, typeof update === "function" ? update : () => update);
+  }
   const [approvalRequests, setApprovalRequests] = useState<ApprovalRequest[]>([]);
   const [showArchivedThreads, setShowArchivedThreads] = useState(false);
   const [recoveryTask, setRecoveryTask] = useState<StoredActiveTask | null>(() => readStoredActiveTask());
@@ -1410,8 +1426,10 @@ export default function App() {
   const themeSnapTimerRef = useRef<number | null>(null);
   const activeWorkspaceTaskIdRef = useRef("");
   // Only retain the payload until the server acknowledges or rejects the send.
-  const pendingSends = useRef(new Map<string, { chatKey: string; text: string; attachments: ComposerAttachment[] }>());
-  const unsentAttachments = useRef(new Map<string, ComposerAttachment[]>());
+  const pendingSends = useRef(new Map<string, { chatKey: string; text: string; attachments: ComposerAttachment[]; phase: "checkpoint" | "sent" }>());
+  const deferredStop = useRef("");
+  const backgroundTask = runtimeBusy && Boolean(activeTaskIdentityRef.current.threadId && activeTaskIdentityRef.current.threadId !== activeThread?.id);
+  const isBusy = runtimeBusy && !backgroundTask;
   const pendingWorkspaceTabRef = useRef<WorkspaceChatTab | null>(null);
   const workspaceSaveTimerRef = useRef<number | null>(null);
   const didAutoConnectWindowRef = useRef(false);
@@ -1482,9 +1500,10 @@ export default function App() {
     window.localStorage.setItem(sidebarCollapsedStorageKey, isSidebarCollapsed ? "1" : "0");
   }, [isSidebarCollapsed]);
 
-  useEffect(() => {
-    taskQueueRef.current = taskQueue;
-  }, [taskQueue]);
+  function replaceQueue(next: QueuedTask[]) {
+    taskQueueRef.current = next;
+    setTaskQueue(next);
+  }
 
   useEffect(() => {
     taskStartedAtRef.current = taskStartedAt;
@@ -1736,14 +1755,6 @@ export default function App() {
   }, [activeThread?.id]);
 
   useEffect(() => {
-    const saved = activeWorkspaceChatKey && unsentAttachments.current.get(activeWorkspaceChatKey);
-    if (activeWorkspaceChatKey && saved) {
-      unsentAttachments.current.delete(activeWorkspaceChatKey);
-      setAttachments(current => [...saved, ...current]);
-    }
-  }, [activeWorkspaceChatKey]);
-
-  useEffect(() => {
     if (!activeWorkspaceChatKey || connection !== "connected") return;
     setWorkspaceState((current) => {
       if (current.drafts[activeWorkspaceChatKey]?.text === input) return current;
@@ -1923,7 +1934,7 @@ export default function App() {
       };
       socket.onclose = () => {
         if (disposed) return;
-        pendingSends.current.clear();
+        leaveTaskConnection();
         restoreOnSocketOpen.current = Boolean(wantedProfile.current) && !manualDisconnectRef.current;
         connectionRef.current = "idle";
         setSocketReady(false);
@@ -2897,6 +2908,7 @@ export default function App() {
 
   function clearActiveTaskIdentity() {
     activeTaskIdentityRef.current = {};
+    deferredStop.current = "";
   }
 
   function mergeAndSetTaskTokens(value: unknown) {
@@ -2951,6 +2963,8 @@ export default function App() {
 
     const profileId = selectedProfileIdRef.current;
     const threadId = activeThreadRef.current?.id;
+    const outgoing = { chatKey: workspaceChatKey(profileId, threadId ?? "new"), text: clean, attachments: taskAttachments, phase: "checkpoint" as const };
+    pendingSends.current.set(workspaceTaskId, outgoing);
     const title = previewText(clean || attachmentSummary(taskAttachments) || "Вложения");
     activeWorkspaceTaskIdRef.current = workspaceTaskId;
     upsertWorkspaceTask({
@@ -2995,21 +3009,16 @@ export default function App() {
       }
     ]);
     const dispatchTask = () => {
+      // A local Stop can win while the checkpoint is in flight. Its late
+      // response must not revive the task or touch a subsequent queue item.
+      if (!pendingSends.current.has(workspaceTaskId)) return;
       if (connectionRef.current !== "connected" || wantedProfile.current !== profileId ||
-          activeWorkspaceTaskIdRef.current !== workspaceTaskId || activeThreadRef.current?.id !== threadId) {
-        if (activeWorkspaceTaskIdRef.current === workspaceTaskId) setBusy(false);
-        updateWorkspaceTask(workspaceTaskId, {
-          status: "interrupted",
-          completedAt: Date.now(),
-          unread: true,
-          summary: "Подключение потеряно до запуска задачи"
-        });
+          activeWorkspaceTaskIdRef.current !== workspaceTaskId) {
+        cancelCheckpoint(workspaceTaskId);
         return;
       }
       setTaskActivity("Отправляю задачу");
-      if (threadId) pendingSends.current.set(workspaceTaskId, {
-        chatKey: workspaceChatKey(profileId, threadId), text: clean, attachments: taskAttachments
-      });
+      pendingSends.current.set(workspaceTaskId, { ...outgoing, phase: "sent" });
       send({
         type: "sendMessage",
         clientTaskId: workspaceTaskId,
@@ -3035,10 +3044,11 @@ export default function App() {
     if (!clean && inputItems.length === 0) return;
     const workspaceTaskId = `task-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const title = previewText(clean || attachmentSummary(taskAttachments) || "Вложения");
-    setTaskQueue((current) => [
-      ...current,
+    replaceQueue([
+      ...taskQueueRef.current,
       {
-        id: `queue-${Date.now()}-${current.length}`,
+        id: workspaceTaskId,
+        chatKey: workspaceChatKey(selectedProfileIdRef.current, activeThreadRef.current?.id ?? "new"),
         workspaceTaskId,
         text: clean,
         input: inputItems,
@@ -3063,8 +3073,54 @@ export default function App() {
   function runNextQueuedTask() {
     const [next] = taskQueueRef.current;
     if (!next) return;
-    setTaskQueue((current) => current.filter((item) => item.id !== next.id));
+    if (connectionRef.current !== "connected" ||
+        next.chatKey !== workspaceChatKey(selectedProfileIdRef.current, activeThreadRef.current?.id ?? "new")) {
+      clearQueuedContext();
+      return;
+    }
+    replaceQueue(taskQueueRef.current.slice(1));
     startTask(next.text, next.input ?? [], next.attachments ?? [], next.workspaceTaskId);
+  }
+
+  function restoreOutgoing(chatKey: string, text: string, files: ComposerAttachment[] = []) {
+    if (files.length) changeAttachments(chatKey, current => [...files, ...current]);
+    if (!text) return;
+    const prepend = (current: string) => current ? text + "\n\n" + current : text;
+    setWorkspaceState(current => ({ ...current, drafts: { ...current.drafts, [chatKey]: {
+      text: prepend(current.drafts[chatKey]?.text || ""), updatedAt: Date.now()
+    } } }));
+    if (chatKey === workspaceChatKey(selectedProfileIdRef.current, activeThreadRef.current?.id ?? "new")) setInput(prepend);
+  }
+
+  function cancelCheckpoint(id: string) {
+    const outgoing = pendingSends.current.get(id);
+    if (outgoing?.phase !== "checkpoint") return false;
+    pendingSends.current.delete(id);
+    restoreOutgoing(outgoing.chatKey, outgoing.text, outgoing.attachments);
+    setMessages(current => current.filter(item => item.id !== `local-${id}`));
+    updateWorkspaceTask(id, { status: "interrupted", unread: false, completedAt: Date.now(), summary: "Не отправлено. Возвращено в черновик." });
+    if (id === activeWorkspaceTaskIdRef.current) {
+      activeWorkspaceTaskIdRef.current = "";
+      clearActiveTaskIdentity();
+      setBusy(false);
+      writeStoredActiveTask(null);
+      setRecoveryTask(null);
+    }
+    return true;
+  }
+
+  function stopCurrentTask() {
+    const id = activeWorkspaceTaskIdRef.current;
+    if (cancelCheckpoint(id)) {
+      runNextQueuedTask();
+      return;
+    }
+    const { threadId, turnId } = activeTaskIdentityRef.current;
+    if (threadId && turnId) {
+      deferredStop.current = "";
+      send({ type: "interrupt", threadId, expectedTurnId: turnId });
+    } else if (id) deferredStop.current = id;
+    setTaskActivity("Останавливаю задачу");
   }
 
   function scheduleReconnect(reason: string) {
@@ -3093,6 +3149,7 @@ export default function App() {
   function handleServerMessage(message: ServerMessage) {
     if (message.type === "connection") {
       const previousConnection = connectionRef.current;
+      if (message.status === "idle" && previousConnection === "connected") leaveTaskConnection();
       setConnection(message.status);
       connectionRef.current = message.status;
       setCodexStatus(message.status);
@@ -3246,11 +3303,10 @@ export default function App() {
       setMessages(threadToMessages(message.result.thread));
       if (activeThreadRef.current && activeThreadRef.current.id !== message.result.thread.id) {
         setInput(workspaceDraft(selectedProfileIdRef.current, message.result.thread.id));
-        setAttachments([]);
       }
       setLoadingThreadId("");
       setOpenStepGroups({});
-      if (!activeWorkspaceTaskIdRef.current) {
+      if (!activeWorkspaceTaskIdRef.current && !activeTaskIdentityRef.current.turnId) {
         setBusy(false);
         clearActiveTaskIdentity();
       }
@@ -3315,6 +3371,7 @@ export default function App() {
         activeTaskIdentityRef.current,
         message.result
       );
+      if (deferredStop.current && deferredStop.current === activeWorkspaceTaskIdRef.current) stopCurrentTask();
       setBusy(true);
       return;
     }
@@ -3342,19 +3399,11 @@ export default function App() {
         pendingSends.current.delete(id);
         if (message.notSent && draft) {
           const summary = friendlyErrorMessage(message.message) + " Сообщение не отправлено и возвращено в черновик.";
-          const mergeText = (current: string) => [draft.text, current].filter(Boolean).join("\n\n");
+          if (id === activeWorkspaceTaskIdRef.current) clearQueuedContext();
+          restoreOutgoing(draft.chatKey, draft.text, draft.attachments);
           if (activeWorkspaceChatKey === draft.chatKey) {
             setMessages(current => current.filter(item => item.id !== `local-${id}`));
-            setInput(mergeText);
-            setAttachments(current => [...draft.attachments, ...current]);
             setError(summary);
-          } else {
-            setWorkspaceState(current => ({ ...current, drafts: { ...current.drafts, [draft.chatKey]: {
-              text: mergeText(current.drafts[draft.chatKey]?.text || ""), updatedAt: Date.now()
-            } } }));
-            if (draft.attachments.length) unsentAttachments.current.set(draft.chatKey, [
-              ...draft.attachments, ...(unsentAttachments.current.get(draft.chatKey) || [])
-            ]);
           }
           updateWorkspaceTask(id, { status: "failed", completedAt: Date.now(), summary, unread: true });
           if (id === activeWorkspaceTaskIdRef.current) {
@@ -3391,6 +3440,7 @@ export default function App() {
       addLog(`Ошибка: ${message.message}`);
       notifyUser("Ошибка Codex Remote", friendlyErrorMessage(message.message));
       if (message.operation && !["sendMessage", "reviewStart", "compactThread"].includes(message.operation)) return;
+      clearQueuedContext();
       if (activeWorkspaceTaskIdRef.current) {
         updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
           status: "failed",
@@ -3511,21 +3561,21 @@ export default function App() {
     }
   }
 
-  function notifyCompletion() {
-    notifyUser(
-      "Codex закончил задачу",
-      activeThreadTitle || selectedProfile?.projectPath || "Ответ готов"
-    );
-  }
-
   function handleNotification(method: string, params: any) {
     if (method === "thread/started" && params.thread) {
       // A new implicit turn needs its id. Explicit navigation selects the correlated reply.
-      if (!activeThreadRef.current && activeWorkspaceTaskIdRef.current) setActiveThread(params.thread);
-      updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
-        threadId: params.thread.id,
-        path: selectedProfileRef.current?.projectPath
-      });
+      if (!activeTaskIdentityRef.current.threadId && activeWorkspaceTaskIdRef.current &&
+          pendingSends.current.has(activeWorkspaceTaskIdRef.current)) {
+        activeTaskIdentityRef.current = { ...activeTaskIdentityRef.current, threadId: params.thread.id };
+        if (!activeThreadRef.current) {
+          activeThreadRef.current = params.thread;
+          setActiveThread(params.thread);
+        }
+        const key = workspaceChatKey(selectedProfileIdRef.current, params.thread.id);
+        const newKey = workspaceChatKey(selectedProfileIdRef.current, "new");
+        replaceQueue(taskQueueRef.current.map(t => t.chatKey === newKey ? { ...t, chatKey: key } : t));
+        updateWorkspaceTask(activeWorkspaceTaskIdRef.current, { threadId: params.thread.id });
+      }
       setThreads((current) => [params.thread, ...current.filter((thread) => thread.id !== params.thread.id)]);
     }
 
@@ -3545,6 +3595,7 @@ export default function App() {
       setTaskActivity("Начинаю задачу");
       mergeAndSetTaskTokens(params);
       resetTaskCollectors();
+      if (deferredStop.current && deferredStop.current === activeWorkspaceTaskIdRef.current) stopCurrentTask();
     }
 
     const taskScopedMethods = new Set([
@@ -3558,8 +3609,8 @@ export default function App() {
     ]);
 
     if (taskScopedMethods.has(method)) {
-      if (activeThreadRef.current && params.threadId && params.threadId !== activeThreadRef.current.id) return;
-      const hasActiveTask = isBusy || Boolean(
+      if (params.threadId && params.threadId !== activeThreadRef.current?.id) return;
+      const hasActiveTask = runtimeBusy || Boolean(
         activeTaskIdentityRef.current.threadId ||
         activeTaskIdentityRef.current.turnId
       );
@@ -3649,7 +3700,7 @@ export default function App() {
     }
 
     if (method === "turn/completed") {
-      const hasActiveTask = isBusy || Boolean(
+      const hasActiveTask = runtimeBusy || Boolean(
         activeTaskIdentityRef.current.threadId ||
         activeTaskIdentityRef.current.turnId
       );
@@ -3677,7 +3728,9 @@ export default function App() {
       const tokens = mergeTokenStats(taskTokensRef.current, extractTokenStats(params));
       taskTokensRef.current = tokens;
       setBusy(false);
-      setTaskCompletedAt(completedAt);
+      const owner = activeTaskIdentityRef.current.threadId;
+      const visible = owner === activeThreadRef.current?.id;
+      setTaskCompletedAt(visible ? completedAt : null);
       setTaskActivity(
         decision.status === "failed"
           ? "Ошибка"
@@ -3688,7 +3741,8 @@ export default function App() {
       setTaskTokens(tokens);
       const taskSummary: TaskSummary = {
         id: `summary-${completedAt}`,
-        title: activeThreadTitle || "Задача",
+        title: workspaceStateRef.current.tasks.find(task => task.id === activeWorkspaceTaskIdRef.current)?.title ||
+          (visible ? activeThreadTitle : "Задача"),
         status: decision.status as "completed" | "interrupted" | "failed",
         errorMessage: decision.errorMessage,
         elapsedMs: decision.durationMs ?? completedAt - startedAt,
@@ -3698,7 +3752,7 @@ export default function App() {
         tests: taskCommandsRef.current.filter((command) => isTestLikeCommand(command.command)),
         completedAt
       };
-      setLastTaskSummary(taskSummary);
+      setLastTaskSummary(visible ? taskSummary : null);
       updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
         status: decision.status as WorkspaceTaskRecord["status"],
         completedAt,
@@ -3716,7 +3770,7 @@ export default function App() {
         }
       });
       activeWorkspaceTaskIdRef.current = "";
-      if (decision.status === "failed") {
+      if (decision.status === "failed" && visible) {
         setError(decision.errorMessage || "Codex завершил задачу с ошибкой.");
       }
       clearActiveTaskIdentity();
@@ -3727,11 +3781,11 @@ export default function App() {
           ? `Задача завершена: ${decision.status} · ${parsedTurn.turnId}`
           : `Задача завершена: ${decision.status}`
       );
-      notifyCompletion();
+      notifyUser("Codex закончил задачу", taskSummary.title);
       if (preferencesRef.current.autoRefreshHistory) {
         send({ type: "listThreads", searchTerm: searchRef.current });
       }
-      window.setTimeout(runNextQueuedTask, 400);
+      runNextQueuedTask();
     }
   }
 
@@ -3742,18 +3796,13 @@ export default function App() {
     }
     resetHistoryView();
     if (pendingWorkspaceTabRef.current?.profileId !== profileId) pendingWorkspaceTabRef.current = null;
-    pendingSends.current.clear();
+    leaveTaskConnection();
     ++listId.current;
-    if (wantedProfile.current && wantedProfile.current !== profileId && activeWorkspaceTaskIdRef.current) {
-      updateWorkspaceTask(activeWorkspaceTaskIdRef.current, { status: "interrupted", completedAt: Date.now(), summary: "Окно переключено на другой проект" });
-      activeWorkspaceTaskIdRef.current = "";
-    }
     setApprovalRequests([]);
     wantedProfile.current = profileId;
     selectedProfileIdRef.current = profileId;
     connectionRef.current = "connecting";
     if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
-    clearQueuedContext();
     setInput(workspaceDraft(profileId));
     manualDisconnectRef.current = false;
     setReconnectPaused(false);
@@ -3928,27 +3977,17 @@ export default function App() {
 
   function disconnect() {
     pendingWorkspaceTabRef.current = null;
-    pendingSends.current.clear();
+    leaveTaskConnection();
     setApprovalRequests([]);
     wantedProfile.current = "";
     restoreOnSocketOpen.current = false;
     connectionRef.current = "idle";
     resetHistoryView();
     ++listId.current;
-    clearQueuedContext();
     manualDisconnectRef.current = true;
     stopReconnect();
     send({ type: "disconnect" });
     setConnection("idle");
-    if (activeWorkspaceTaskIdRef.current) {
-      updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
-        status: "interrupted",
-        completedAt: Date.now(),
-        summary: "Подключение остановлено вручную",
-        unread: true
-      });
-      activeWorkspaceTaskIdRef.current = "";
-    }
     setBusy(false);
     clearActiveTaskIdentity();
     setLoadingThreadId("");
@@ -3962,12 +4001,27 @@ export default function App() {
   }
 
   function clearQueuedContext() {
-    for (const task of taskQueueRef.current) {
-      updateWorkspaceTask(task.workspaceTaskId, { status: "interrupted", completedAt: Date.now(), summary: "Контекст чата изменился" });
+    const queued = taskQueueRef.current;
+    if (!queued.length) return;
+    replaceQueue([]);
+    // Prepend in reverse so the draft reads in the original FIFO order.
+    for (const task of [...queued].reverse()) {
+      restoreOutgoing(task.chatKey, task.text, task.attachments);
+      updateWorkspaceTask(task.workspaceTaskId, { status: "interrupted", completedAt: Date.now(), summary: "Не отправлено. Возвращено в черновик." });
     }
-    taskQueueRef.current = [];
-    setTaskQueue([]);
-    setAttachments([]);
+  }
+
+  function leaveTaskConnection() {
+    clearQueuedContext();
+    const id = activeWorkspaceTaskIdRef.current;
+    if (id && !cancelCheckpoint(id)) {
+      updateWorkspaceTask(id, { status: "interrupted", completedAt: Date.now(), unread: true,
+        summary: "Соединение закрыто. Проверьте результат в истории чата." });
+    }
+    pendingSends.current.clear();
+    activeWorkspaceTaskIdRef.current = "";
+    clearActiveTaskIdentity();
+    setBusy(false);
   }
 
   function upsertWorkspaceTask(task: WorkspaceTaskRecord) {
@@ -4067,7 +4121,6 @@ export default function App() {
     setTaskCompletedAt(null);
     setLastTaskSummary(null);
     setInput(workspaceDraft(selectedProfileId, thread.id));
-    clearActiveTaskIdentity();
     send({ type: "readThread", threadId: thread.id });
   }
 
@@ -4402,7 +4455,7 @@ export default function App() {
     const text = input.trim();
     const outgoingAttachments = attachments;
     const inputItems = attachmentsToInput(text, outgoingAttachments);
-    if (inputItems.length === 0 || connection !== "connected" || loadingThreadId || steering) return;
+    if (inputItems.length === 0 || connection !== "connected" || loadingThreadId || steering || backgroundTask) return;
 
     setInput("");
     setAttachments([]);
@@ -4568,7 +4621,7 @@ export default function App() {
         .filter((item) => `${item.command} ${item.label}`.toLowerCase().includes(slashQuery))
         .slice(0, 8)
     : [];
-  const canSend = connection === "connected" && !loadingThreadId && !steering && (input.trim().length > 0 || attachments.length > 0);
+  const canSend = connection === "connected" && !loadingThreadId && !steering && !backgroundTask && (input.trim().length > 0 || attachments.length > 0);
   const sendButtonLabel = isBusy ? "В очередь" : "Отправить";
   const isCliWorking = cliPhase === "checking" || cliPhase === "updating";
   const isCodexMissing = Boolean(selectedCliStatus?.missing);
@@ -4615,7 +4668,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.5";
+  const appVersion = "1.11.6";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -5638,6 +5691,7 @@ export default function App() {
           </div>
         )}
 
+        {backgroundTask && <div className="queue-status" role="status">Задача выполняется в другом чате. Здесь можно подготовить черновик.</div>}
         {taskQueue.length > 0 && (
           <div className="queue-status">
             <History size={15} />
@@ -5645,12 +5699,12 @@ export default function App() {
             <button
               type="button"
               className="queue-status-send-now"
-              onClick={() => send({ type: "interrupt" })}
+              onClick={stopCurrentTask}
               title="Остановить текущую задачу и сразу начать первую из очереди"
             >
               Прервать и отправить
             </button>
-            <button type="button" onClick={() => setTaskQueue([])}>Очистить</button>
+            <button type="button" onClick={clearQueuedContext}>Вернуть в черновик</button>
           </div>
         )}
 
@@ -5923,7 +5977,7 @@ export default function App() {
                   <button className="send-button queue" disabled={!canSend} title={sendButtonLabel}>
                     <ArrowUp size={15} />
                   </button>
-                  <button type="button" className="send-button stop" onClick={() => send({ type: "interrupt" })} title="Остановить">
+                  <button type="button" className="send-button stop" onClick={stopCurrentTask} title="Остановить">
                     <Square size={15} />
                   </button>
                 </>
@@ -5993,7 +6047,7 @@ export default function App() {
             ) : null}
 
             {isBusy && (
-              <button type="button" className="inspector-stop" onClick={() => send({ type: "interrupt" })}>
+              <button type="button" className="inspector-stop" onClick={stopCurrentTask}>
                 <Square size={13} />
                 Остановить задачу
               </button>

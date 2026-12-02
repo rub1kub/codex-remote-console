@@ -341,7 +341,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
   private nextId = 1;
   private pending = new Map<number | string, PendingRequest>();
   private activeThreadId?: string;
-  private activeTurnId?: string;
+  private liveTurn?: { threadId: string; turnId: string };
   private lastStderr = "";
 
   constructor(
@@ -364,7 +364,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       clientInfo: {
         name: "codex_remote_console",
         title: "Codex Remote Console",
-        version: "1.11.5"
+        version: "1.11.6"
       },
       capabilities: {
         experimentalApi: true
@@ -570,11 +570,15 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
 
     const result = (await this.request(
       "turn/start",
-      buildTurnParams(this.profile, targetThreadId, turnInput, options)
+      buildTurnParams(this.profile, targetThreadId, turnInput, options),
+      REQUEST_TIMEOUT_MS,
+      value => {
+        const turnId = (value as { turn?: { id?: string } })?.turn?.id;
+        if (turnId) this.liveTurn = { threadId: targetThreadId, turnId };
+      }
     )) as { turn?: { id?: string } };
     this.activeThreadId = targetThreadId;
-    this.activeTurnId = result.turn?.id;
-    return result;
+    return { ...result, threadId: targetThreadId };
   }
 
   async startReview(target: ReviewTarget, threadId?: string) {
@@ -601,18 +605,15 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
     return result;
   }
 
-  async interrupt() {
-    if (!this.activeThreadId || !this.activeTurnId) {
-      return null;
+  async interrupt(threadId: string, turnId: string) {
+    if (!this.liveTurn || this.liveTurn.threadId !== threadId || this.liveTurn.turnId !== turnId) {
+      throw new Error("Этот шаг уже не выполняется.");
     }
-    return this.request("turn/interrupt", {
-      threadId: this.activeThreadId,
-      turnId: this.activeTurnId
-    });
+    return this.request("turn/interrupt", { threadId, turnId });
   }
 
   async steerTurn(threadId: string, expectedTurnId: string, text: string) {
-    if (threadId !== this.activeThreadId || expectedTurnId !== this.activeTurnId) {
+    if (threadId !== this.liveTurn?.threadId || expectedTurnId !== this.liveTurn?.turnId) {
       throw new Error("Этот шаг уже завершён. Можно отправить текст следующим сообщением.");
     }
     return this.request("turn/steer", { threadId, expectedTurnId, input: buildTurnInput(text, []) });
@@ -785,7 +786,8 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
   private request(
     method: string,
     params: unknown,
-    timeoutMs = REQUEST_TIMEOUT_MS
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    onResult?: (result: unknown) => void
   ) {
     if (!this.canWriteRpc()) {
       return Promise.reject(new Error("Codex app-server is not connected."));
@@ -800,7 +802,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
         reject(new Error(`${method} timed out after ${timeoutMs}ms.`));
       }, timeoutMs);
 
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, { resolve: value => { onResult?.(value); resolve(value); }, reject, timer });
       this.writeRpc(message);
     });
   }
@@ -846,16 +848,14 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       | { threadId?: string; turnId?: string; turn?: { id?: string } }
       | undefined;
 
-    if (message.method === "turn/started" && params?.threadId) {
+    if (message.method === "turn/started" && params?.threadId && params.turn?.id) {
       this.activeThreadId = params.threadId;
-    }
-    if (message.method === "turn/started" && params?.turn?.id) {
-      this.activeTurnId = params.turn.id;
+      this.liveTurn = { threadId: params.threadId, turnId: params.turn.id };
     }
     if (message.method === "turn/completed") {
       const completedTurnId = params?.turn?.id ?? params?.turnId;
-      if (!completedTurnId || completedTurnId === this.activeTurnId) {
-        this.activeTurnId = undefined;
+      if (this.liveTurn && completedTurnId === this.liveTurn.turnId && (!params?.threadId || params.threadId === this.liveTurn.threadId)) {
+        this.liveTurn = undefined;
       }
     }
   }

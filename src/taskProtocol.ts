@@ -99,7 +99,7 @@ export function completionDecisionForActiveTask(
   if (current.turnId && next.turnId && current.turnId !== next.turnId) {
     return { shouldComplete: false, reason: "different-turn" };
   }
-  if (!current.turnId) {
+  if (!current.turnId || !next.turnId) {
     return { shouldComplete: false, reason: "turn-not-started" };
   }
 

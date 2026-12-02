@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.6 - 2026-12-02
+
+- Stop can cancel before a message is sent, including while a checkpoint is pending. Once sent, interrupts target the specific chat and turn.
+- Queued messages run in order without overlapping. Navigation or a failed start returns unsent messages and attachments to their original draft. A background task can finish while you read another chat.
+- Draft attachments survive chat and project switches in the same window, without writing their contents to disk.
+
 ## 1.11.5 - 2026-12-02
 
 - Chat search includes local names from the current history list; a failed archive no longer hides the chat. Task Center opens the linked chat even when it isn't in the sidebar.
