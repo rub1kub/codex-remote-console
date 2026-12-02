@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.20 - 2026-12-03
+
+- After a failed archive or restore, a successful retry dismisses that chat's error. Success in a different chat leaves the warning in place.
+
 ## 1.11.19 - 2026-12-03
 
 - Failed preference saves restore the last confirmed settings and show a retry button. Changing another setting while a save is in progress no longer lets an older response undo the change on screen.

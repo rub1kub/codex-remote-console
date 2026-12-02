@@ -1233,7 +1233,10 @@ export default function App() {
   const [accountRateLimits, setAccountRateLimits] = useState<AccountRateLimits | null>(null);
   const [cliProfileId, setCliProfileId] = useState("");
   const [cliPhase, setCliPhase] = useState<"idle" | "checking" | "checked" | "updating" | "updated">("idle");
-  const [error, setError] = useState("");
+  const [bannerError, setError] = useState<string | {
+    text: string; threadId: string; operation: "archiveThread" | "unarchiveThread";
+  }>("");
+  const error = typeof bannerError === "string" ? bannerError : bannerError.text;
   const [logs, setLogs] = useState<string[]>([]);
   const [runtimeBusy, setBusy] = useState(false);
   const [taskStartedAt, setTaskStartedAt] = useState<number | null>(null);
@@ -3338,9 +3341,13 @@ export default function App() {
         current === message.threadId ? "" : current
       );
       if (message.archiveError) {
-        setError("Не удалось архивировать чат. " + friendlyErrorMessage(message.archiveError));
+        setError({ operation: "archiveThread", threadId: message.threadId,
+          text: "Не удалось архивировать чат. " + friendlyErrorMessage(message.archiveError) });
         return;
       }
+      const operation = message.archived ? "archiveThread" : message.restored ? "unarchiveThread" : null;
+      if (operation) setError(current => typeof current !== "string" &&
+        current.operation === operation && current.threadId === message.threadId ? "" : current);
       setSearchIndex(current => current.filter(t => t.id !== message.threadId));
       setThreads(current => current.filter(t => t.id !== message.threadId));
       if (activeThreadRef.current?.id === message.threadId) {
@@ -3430,7 +3437,12 @@ export default function App() {
         }
         return;
       }
-      setError(friendlyErrorMessage(message.message));
+      const text = friendlyErrorMessage(message.message);
+      if (message.threadId && (message.operation === "unarchiveThread" || message.operation === "archiveThread")) {
+        setError({ operation: message.operation, threadId: message.threadId, text });
+      } else {
+        setError(text);
+      }
       if (/Codex CLI не найден|Codex CLI повреждена|Missing optional dependency|Profile not found|auth/i.test(message.message)) {
         stopReconnect();
       }
@@ -4653,7 +4665,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.19";
+  const appVersion = "1.11.20";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

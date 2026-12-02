@@ -345,13 +345,16 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `codexCli` | checking/checked/updating/updated |
 | `models` | динамический model catalog или fallback error |
 | `interrupt` | результат interrupt |
-| `error` | нормализуемая пользовательская ошибка |
+| `error` | нормализуемая пользовательская ошибка; при отказе архивирования/восстановления передаётся `threadId` запроса |
 | `accountRateLimits` | `AccountRateLimits \| null` + optional `error` (см. §8) |
 | `skills` | с 1.6.0: `SkillsListResult \| null` + optional `error` |
 | `mcpServerStatus` | с 1.7.0: `McpServerStatusResult \| null` + optional `error` |
 | `terminalOutput` | с 1.9.0: `{ sessionId, data }` — инкрементальный chunk stdout/stderr |
 | `terminalExit` | `{ sessionId, code }` — процесс завершился |
 | `terminalError` | `{ sessionId, message }` — ошибка сессии (например spawn failure) |
+
+Успешное архивирование или восстановление снимает ошибку того же действия
+для того же чата, не закрывая ошибку другого чата или другой операции.
 
 Ошибки чтения переписки и предыдущей страницы относятся к текущему
 `viewId`. После загрузки или смены чата их баннер исчезает. У общих ошибок

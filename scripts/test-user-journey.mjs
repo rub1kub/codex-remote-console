@@ -35,15 +35,33 @@ export async function testUserJourney(page, base) {
   const thread = id => ({ id, name: id, cwd: "/fixture", createdAt: 10, updatedAt: 10, status: "idle", preview: id, source: "cli" });
   const reads = [];
   const requests = [];
+  let archived = false, rejectArchive = true, rejectRestore = true;
+  let deliver, onList;
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false, animations: false } } }));
   await page.route("**/api/thread-metadata", r => r.fulfill({ json: { threadMetadata: { A: { title: "Заметки" } }, threadOrders: {} } }));
   await page.routeWebSocket("**/ws", s => s.onMessage(raw => {
     const q = JSON.parse(raw), emit = v => s.send(JSON.stringify(v));
+    deliver = emit;
     requests.push(q);
     if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
-    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: q.archived || q.searchTerm ? [] : [thread("A")] } });
-    if (q.type === "archiveThread") emit({ type: "threadDeleted", threadId: q.threadId, archived: false, archiveError: "test refusal" });
+    if (q.type === "listThreads") {
+      emit({ type: "threads", viewId: q.viewId, result: { data: Boolean(q.archived) === archived && !q.searchTerm ? [thread("A")] : [] } });
+      onList?.();
+    }
+    if (q.type === "archiveThread" || q.type === "unarchiveThread") {
+      assert.equal(q.threadId, "A");
+      if (q.type === "archiveThread" && rejectArchive) {
+        rejectArchive = false;
+        emit({ type: "threadDeleted", threadId: q.threadId, archived: false, archiveError: "test refusal" });
+      } else if (q.type === "unarchiveThread" && rejectRestore) {
+        rejectRestore = false;
+        emit({ type: "error", operation: q.type, threadId: q.threadId, message: "Тестовый отказ восстановления" });
+      } else {
+        archived = q.type === "archiveThread";
+        emit({ type: "threadDeleted", threadId: q.threadId, archived, restored: !archived });
+      }
+    }
     if (q.type === "readThread") {
       reads.push(q.threadId);
       emit({ type: "thread", viewId: q.viewId, result: { thread: thread(q.threadId) } });
@@ -144,10 +162,30 @@ export async function testUserJourney(page, base) {
   await search.fill("заметки");
   await page.waitForFunction(() => document.querySelector(".thread-main")?.textContent.includes("Заметки"));
   await row.click(); await page.locator(".chat-title h1", { hasText: "Заметки" }).waitFor();
-  await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Архивировать" }).click();
-  await page.getByText(/Не удалось архивировать чат/).first().waitFor();
+  const rowAction = async name => {
+    await row.click({ button: "right" });
+    await chatMenu.getByRole("menuitem", { name, exact: true }).click();
+  };
+  await rowAction("Архивировать");
+  const archiveError = page.getByRole("alert").filter({ hasText: "Не удалось архивировать чат" });
+  await archiveError.waitFor();
   assert(await row.isVisible(), "archive failure removed the original chat");
+  const otherResult = new Promise(resolve => { onList = resolve; });
+  deliver({ type: "threadDeleted", threadId: "B", archived: true });
+  await otherResult; onList = undefined;
+  assert(await archiveError.isVisible(), "archiving another chat cleared the error");
+  await rowAction("Архивировать");
+  await archiveError.waitFor({ state: "detached" });
+  await row.waitFor({ state: "detached" });
+  await byButton("Открыть архив").click();
+  await rowAction("Восстановить");
+  const restoreError = page.getByRole("alert").filter({ hasText: "Тестовый отказ восстановления" });
+  await restoreError.waitFor();
+  await rowAction("Восстановить");
+  await restoreError.waitFor({ state: "detached" });
+  await row.waitFor({ state: "detached" });
+  await byButton("Показать активные чаты").click();
+  await row.click(); await page.locator(".chat-title h1", { hasText: "Заметки" }).waitFor();
   await composer.fill("Черновик перед переименованием");
   const rename = dialog("Переименовать чат"), title = rename.getByRole("textbox", { name: "Название" });
   const submittedTitles = [];

@@ -588,6 +588,7 @@ export async function startServer(
 
     ws.on("message", async (raw) => {
       let messageType = "";
+      let archiveThreadId: string | undefined;
       let epoch = connectionEpoch;
       let viewId: number | undefined;
       let clientTaskId: string | undefined;
@@ -618,6 +619,9 @@ export async function startServer(
           data?: string;
         };
         messageType = message.type;
+        if ((messageType === "archiveThread" || messageType === "unarchiveThread") && typeof message.threadId === "string") {
+          archiveThreadId = message.threadId;
+        }
         if (message.type === "sendMessage" && typeof message.clientTaskId === "string") clientTaskId = message.clientTaskId;
         if (typeof message.viewId === "number") viewId = message.viewId;
 
@@ -900,6 +904,7 @@ export async function startServer(
         reply({
           type: "error",
           operation: messageType,
+          threadId: archiveThreadId,
           notSent: messageType === "sendMessage" && error instanceof ThreadResumeError || undefined,
           message: error instanceof Error ? error.message : String(error)
         });
