@@ -25,7 +25,10 @@ export async function testUserJourney(page, base) {
   }));
   await page.addInitScript(() => localStorage.setItem("codex-remote-workspace-state", JSON.stringify({
     version: 1, data: { tasks: [{ id: "task", profileId: "audit", threadId: "Unlisted", title: "Прежняя задача",
-      status: "completed", createdAt: 10, updatedAt: 10 }], drafts: {}, openTabs: [], activeChatKey: null }
+      status: "completed", createdAt: 10, updatedAt: 10, unread: true },
+      { id: "no-chat", profileId: "offline", path: "/fixture/offline", title: "Задача без истории",
+        status: "interrupted", createdAt: 5, updatedAt: 5, unread: true }],
+      drafts: { "offline:new": { text: "Черновик второго проекта", updatedAt: 5 } }, openTabs: [], activeChatKey: null }
   })));
   const byButton = name => page.getByRole("button", { name, exact: true });
   const palette = async label => {
@@ -106,6 +109,19 @@ export async function testUserJourney(page, base) {
   await page.keyboard.press("Control+j");
   const tasks = dialog("Центр задач");
   await tasks.waitFor();
+  const all = tasks.getByRole("tab", { name: /Все/ });
+  await all.focus(); await page.keyboard.press("ArrowRight");
+  assert(await focused(tasks.getByRole("tab", { name: /В работе/, selected: true })));
+  await tasks.getByRole("tabpanel").getByText("В этом фильтре задач нет").waitFor();
+  await page.keyboard.press("End"); assert(await focused(tasks.getByRole("tab", { name: /Готово/, selected: true })));
+  await page.keyboard.press("ArrowRight"); assert(await focused(all));
+  await page.keyboard.press("ArrowLeft"); await page.keyboard.press("Home"); assert(await focused(all));
+  const unlinked = tasks.getByRole("button", { name: /Задача без истории/ });
+  await unlinked.press("Enter");
+  assert((await unlinked.innerText()).includes("Черновик второго проекта"));
+  assert.equal(await unlinked.getAttribute("aria-expanded"), "true");
+  await tasks.getByRole("button", { name: "Отметить все как прочитанные" }).press("Enter");
+  assert(await focused(all), "mark all read removed keyboard focus");
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press("Tab");
     assert(await tasks.evaluate(el => el.contains(document.activeElement)), "focus escaped the task dialog");

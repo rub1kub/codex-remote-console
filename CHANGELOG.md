@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.8 - 2026-12-02
+
+- Open a task without a linked chat to see its details and the project's current new-chat draft without leaving Task Center.
+- Switch task filters with the arrow keys, Home or End. Marking all tasks as read keeps keyboard focus in Task Center, so Escape still closes it.
+
 ## 1.11.7 - 2026-12-02
 
 - Failed project saves show the reason next to Save and keep the form open for another attempt.

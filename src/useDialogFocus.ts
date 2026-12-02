@@ -12,7 +12,7 @@ export function useDialogFocus(ref: RefObject<HTMLElement>, open: boolean) {
     dialog.focus({ preventScroll: true });
     const cycle = (event: KeyboardEvent) => {
       if (event.key !== "Tab" || dialogs.at(-1) !== dialog) return;
-      const items = [...dialog.querySelectorAll<HTMLElement>(focusable)].filter(el => el.getClientRects().length);
+      const items = [...dialog.querySelectorAll<HTMLElement>(focusable)].filter(el => el.tabIndex >= 0 && el.getClientRects().length);
       const first = items[0], last = items.at(-1);
       if (!dialog.contains(document.activeElement) || !first || (event.shiftKey
         ? document.activeElement === first || document.activeElement === dialog

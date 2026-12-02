@@ -9,7 +9,7 @@ import {
   Inbox,
   X
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useDialogFocus } from "./useDialogFocus";
 import type { CSSProperties } from "react";
 
@@ -28,6 +28,7 @@ export type TaskCenterProps = {
   onSelectTask?: (task: WorkspaceTaskRecord) => void;
   onMarkRead?: (taskId: string) => void;
   onMarkAllRead?: () => void;
+  getDraftContext?: (task: WorkspaceTaskRecord) => { project: string; text: string };
   className?: string;
   style?: CSSProperties;
 };
@@ -156,12 +157,15 @@ export function TaskCenter({
   onSelectTask,
   onMarkRead,
   onMarkAllRead,
+  getDraftContext,
   className,
   style
 }: TaskCenterProps) {
   const [internalFilter, setInternalFilter] = useState<TaskCenterFilter>(initialFilter);
   const [rendered, setRendered] = useState(open);
   const [closing, setClosing] = useState(false);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const tabGroupId = useId();
   const dialog = useRef<HTMLElement>(null);
   useDialogFocus(dialog, rendered && open && variant === "drawer");
   const activeFilter = filter ?? internalFilter;
@@ -223,7 +227,11 @@ export function TaskCenter({
           )}
         </div>
         {unreadCount > 0 && onMarkAllRead && (
-          <button type="button" style={iconButtonStyle} onClick={onMarkAllRead} aria-label="Отметить все как прочитанные" title="Отметить все как прочитанные">
+          <button type="button" style={iconButtonStyle} onClick={() => {
+            // This button disappears after marking the last unread task.
+            dialog.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus();
+            onMarkAllRead();
+          }} aria-label="Отметить все как прочитанные" title="Отметить все как прочитанные">
             <Check size={16} aria-hidden="true" />
           </button>
         )}
@@ -235,7 +243,7 @@ export function TaskCenter({
       </header>
 
       <div role="tablist" aria-label="Фильтр задач" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 3, margin: "10px 12px", padding: 3, border: "1px solid var(--sidebar-border, #dfe3df)", borderRadius: 8, background: "var(--sidebar-bg, #f0f2ef)" }}>
-        {filterOptions.map((option) => {
+        {filterOptions.map((option, index) => {
           const selected = option.value === activeFilter;
           const count = tasks.filter((task) => matchesFilter(task, option.value)).length;
           return (
@@ -243,7 +251,19 @@ export function TaskCenter({
               key={option.value}
               type="button"
               role="tab"
+              id={tabGroupId + option.value}
+              aria-controls={tabGroupId + "-results"}
+              tabIndex={selected ? 0 : -1}
               aria-selected={selected}
+              onKeyDown={event => {
+                const n = filterOptions.length;
+                const next = event.key === "ArrowRight" ? (index + 1) % n : event.key === "ArrowLeft" ? (index + n - 1) % n :
+                  event.key === "Home" ? 0 : event.key === "End" ? n - 1 : -1;
+                if (next < 0) return;
+                event.preventDefault();
+                selectFilter(filterOptions[next].value);
+                event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+              }}
               style={{ minWidth: 0, height: 28, padding: "0 5px", borderRadius: 6, background: selected ? "var(--primary-bg, #202422)" : "transparent", color: selected ? "var(--primary-color, #ffffff)" : "inherit", cursor: "pointer", fontSize: 11, fontWeight: 750, whiteSpace: "nowrap" }}
               onClick={() => selectFilter(option.value)}
             >
@@ -253,7 +273,9 @@ export function TaskCenter({
         })}
       </div>
 
-      <div style={{ display: "grid", alignContent: "start", gap: 7, minHeight: 0, overflowY: "auto", padding: "0 12px 12px" }}>
+      <div role="tabpanel" id={tabGroupId + "-results"} aria-labelledby={tabGroupId + activeFilter}
+        tabIndex={visibleTasks.length ? undefined : 0}
+        style={{ display: "grid", alignContent: "start", gap: 7, minHeight: 0, overflowY: "auto", padding: "0 12px 12px" }}>
         {visibleTasks.length === 0 ? (
           <div style={{ display: "grid", minHeight: 220, placeItems: "center", alignContent: "center", gap: 9, padding: 24, textAlign: "center", ...mutedStyle }}>
             <Inbox size={25} strokeWidth={1.6} aria-hidden="true" />
@@ -266,24 +288,35 @@ export function TaskCenter({
           </div>
         ) : visibleTasks.map((task) => {
           const metrics = metricLabels(task);
+          const expanded = !task.threadId && detailId === task.id;
+          const draft = expanded ? getDraftContext?.(task) : undefined;
           const timestamp = task.completedAt ?? task.updatedAt ?? task.startedAt ?? task.createdAt;
           return (
             <button
               key={task.id}
               type="button"
+              aria-expanded={!task.threadId ? expanded : undefined}
               className={`task-center-item ${task.status}${task.unread ? " unread" : ""}`}
               style={{ display: "grid", gridTemplateColumns: "22px minmax(0, 1fr) auto", alignItems: "start", gap: 8, width: "100%", minWidth: 0, padding: "10px 9px", border: "1px solid var(--sidebar-border, #dfe3df)", borderRadius: 8, background: task.unread ? "color-mix(in srgb, #168a75 8%, var(--chat-bg, #ffffff))" : "var(--chat-bg, #ffffff)", color: "inherit", cursor: onSelectTask || onMarkRead ? "pointer" : "default", textAlign: "left" }}
               onClick={() => {
                 if (task.unread) onMarkRead?.(task.id);
-                onSelectTask?.(task);
+                if (task.threadId) onSelectTask?.(task);
+                else setDetailId(expanded ? null : task.id);
               }}
             >
               <span style={{ display: "grid", width: 22, height: 22, placeItems: "center" }}><StatusIcon status={task.status} /></span>
               <span style={{ display: "grid", minWidth: 0, gap: 4 }}>
                 <strong style={{ overflow: "hidden", fontSize: 12, lineHeight: 1.35, textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{task.title}</strong>
                 {task.summary && (
-                  <span style={{ display: "-webkit-box", overflow: "hidden", fontSize: 11, lineHeight: 1.35, WebkitBoxOrient: "vertical", WebkitLineClamp: 2, ...mutedStyle }}>{task.summary}</span>
+                  <span style={{ display: "-webkit-box", overflow: "hidden", fontSize: 11, lineHeight: 1.35, WebkitBoxOrient: "vertical", WebkitLineClamp: expanded ? undefined : 2, ...mutedStyle }}>{task.summary}</span>
                 )}
+                {!task.threadId && <span style={{ fontSize: 12, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
+                  {expanded
+                    ? draft?.text
+                      ? `Чат не привязан. Текущий черновик нового диалога проекта «${draft.project}»:\n${draft.text}`
+                      : "К этой задаче не привязан чат. Сохранённого текста в черновике нового диалога нет."
+                    : "Без чата · Подробнее"}
+                </span>}
                 <span style={{ display: "flex", flexWrap: "wrap", gap: "3px 8px", fontSize: 10, fontWeight: 650, ...mutedStyle }}>
                   <span>{statusLabels[task.status]}</span>
                   {metrics.map((metric) => <span key={metric}>{metric}</span>)}

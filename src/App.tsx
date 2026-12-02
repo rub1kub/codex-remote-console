@@ -4014,7 +4014,9 @@ export default function App() {
   }
 
   function markWorkspaceTaskRead(taskId: string) {
-    updateWorkspaceTask(taskId, { unread: false });
+    setWorkspaceState(current => ({
+      ...current, tasks: current.tasks.map(task => task.id === taskId && task.unread ? { ...task, unread: false } : task)
+    }));
   }
 
   function markAllWorkspaceTasksRead() {
@@ -4025,9 +4027,8 @@ export default function App() {
   }
 
   function selectWorkspaceTask(task: WorkspaceTaskRecord) {
-    markWorkspaceTaskRead(task.id);
-    setTaskCenterOpen(false);
     if (!task.threadId) return;
+    setTaskCenterOpen(false);
     activateWorkspaceTab({
       profileId: task.profileId,
       threadId: task.threadId,
@@ -4642,7 +4643,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.7";
+  const appVersion = "1.11.8";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -7447,6 +7448,10 @@ export default function App() {
           onSelectTask={selectWorkspaceTask}
           onMarkRead={markWorkspaceTaskRead}
           onMarkAllRead={markAllWorkspaceTasksRead}
+          getDraftContext={task => {
+            const profile = profiles.find(item => item.id === task.profileId);
+            return { project: profile ? projectTitleOf(profile) : task.path || "Исходный проект", text: workspaceDraft(task.profileId) };
+          }}
         />
       )}
 
