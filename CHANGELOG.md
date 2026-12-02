@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.9 - 2026-12-02
+
+- Selecting a task template appends it to the draft and returns the caret to the editor. Opening the picker with `/templates` preserves attachments and any text after the command. Neither action sends a message.
+
 ## 1.11.8 - 2026-12-02
 
 - Open a task without a linked chat to see its details and the project's current new-chat draft without leaving Task Center.

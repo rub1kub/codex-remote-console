@@ -1420,6 +1420,17 @@ export default function App() {
   const fileMentionTimerRef = useRef<number | null>(null);
   const filePreviewRef = useRef<HTMLPreElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
+  const focusAfterTemplate = useRef(false);
+  useLayoutEffect(() => {
+    if (templatesPanel.open || !focusAfterTemplate.current) return;
+    focusAfterTemplate.current = false;
+    const editor = composerInputRef.current;
+    if (editor && !editor.disabled) {
+      editor.focus({ preventScroll: true });
+      editor.setSelectionRange(editor.value.length, editor.value.length);
+    }
+  }, [templatesPanel.open]);
   const profileImportRef = useRef<HTMLInputElement | null>(null);
   const didCheckAppUpdateRef = useRef(false);
   const workspaceStateRef = useRef(workspaceState);
@@ -2606,8 +2617,19 @@ export default function App() {
   }
 
   function applyTaskTemplate(template: TaskTemplate) {
-    setInput(template.prompt);
+    setInput(current => current + (!current || current.endsWith("\n\n") ? "" : current.endsWith("\n") ? "\n" : "\n\n") + template.prompt);
+    focusAfterTemplate.current = true;
     setTemplatesPanel({ open: false });
+  }
+
+  // Opening a picker is not a send: consume only its command token, never
+  // its attachments or the user's text on the following line.
+  function openTemplateCommand(raw: string) {
+    const prefix = /^\s*\/templates?(?=\s|$)[ \t]*(?:\r?\n)?/i.exec(raw);
+    if (!prefix) return false;
+    setInput(raw.slice(prefix[0].length));
+    setTemplatesPanel({ open: true });
+    return true;
   }
 
   async function searchFilesForMention(query: string) {
@@ -4328,10 +4350,6 @@ export default function App() {
       case "work":
         setTimelinePanel({ open: true });
         return true;
-      case "templates":
-      case "template":
-        setTemplatesPanel({ open: true });
-        return true;
       case "journal":
       case "logs":
         setJournalOpen(true);
@@ -4426,10 +4444,11 @@ export default function App() {
   function submit(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
+    if (connection !== "connected" || loadingThreadId || steering || backgroundTask) return;
+    if (openTemplateCommand(input)) return;
     const outgoingAttachments = attachments;
     const inputItems = attachmentsToInput(text, outgoingAttachments);
-    if (inputItems.length === 0 || connection !== "connected" || loadingThreadId || steering || backgroundTask) return;
-
+    if (inputItems.length === 0) return;
     setInput("");
     setAttachments([]);
     if (handleSlashInput(text)) {
@@ -4643,7 +4662,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.8";
+  const appVersion = "1.11.9";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -5713,6 +5732,7 @@ export default function App() {
                     key={item.command}
                     type="button"
                     onClick={() => {
+                      if (openTemplateCommand(item.command)) return;
                       setInput("");
                       handleSlashInput(item.command);
                     }}
@@ -5788,6 +5808,7 @@ export default function App() {
             )}
 
             <textarea
+              ref={composerInputRef}
               value={input}
               onChange={(event) => setInput(event.target.value)}
               placeholder={connection === "connected" ? "Напишите задачу Codex..." : "Сначала подключитесь к проекту"}
@@ -7009,15 +7030,15 @@ export default function App() {
             <div className="modal-head">
               <div>
                 <h2>Шаблоны задач</h2>
-                <p>Быстрый старт без лишних формулировок</p>
+                <p>{connection === "connected" ? "Шаблон добавится в конец черновика без отправки." : "Подключитесь к проекту, чтобы добавить шаблон в черновик."}</p>
               </div>
-              <button type="button" className="icon-button" onClick={() => setTemplatesPanel({ open: false })}>
+              <button type="button" className="icon-button" aria-label="Закрыть шаблоны" onClick={() => setTemplatesPanel({ open: false })}>
                 <X size={16} />
               </button>
             </div>
             <div className="template-grid">
               {taskTemplates.map((template) => (
-                <button key={template.id} type="button" onClick={() => applyTaskTemplate(template)}>
+                <button key={template.id} type="button" disabled={connection !== "connected"} onClick={() => applyTaskTemplate(template)}>
                   <span className="command-icon">{template.icon}</span>
                   <strong>{template.title}</strong>
                   <small>{previewText(template.prompt)}</small>
