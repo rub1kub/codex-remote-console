@@ -1,6 +1,32 @@
 import assert from "node:assert/strict";
 import { paint } from "./test-control-states.mjs";
 
+async function testAttachmentLimits(page, composer) {
+  const chooser = page.locator('.composer-box input[type="file"]');
+  const notice = page.locator(".attachment-notice");
+  const chip = name => page.getByRole("button", { name: "Убрать вложение: " + name, exact: true });
+  const names = Array.from({ length: 13 }, (_, i) => `file-${i + 1}.txt`);
+  const files = values => values.map(name => ({ name, mimeType: "text/plain", buffer: Buffer.from("sample") }));
+  const added = () => page.locator(".attachment-chip span").allTextContents();
+  const draft = await composer.inputValue();
+  await chooser.setInputFiles(files(names.slice(0, 2))); await chip(names[1]).waitFor();
+  await chooser.setInputFiles(files(names.slice(2)));
+  await notice.getByText(/Не добавлены \(3\)/).waitFor();
+  assert.deepEqual(await added(), names.slice(0, 10));
+  for (const rejected of names.slice(10)) assert((await notice.innerText()).includes(rejected));
+  await chooser.setInputFiles(files([names[12]]));
+  await notice.getByText(/Не добавлены \(1\): file-13.txt/).waitFor();
+  await chip(names[4]).press("Enter");
+  assert(await chip(names[5]).evaluate(el => el === document.activeElement));
+  await chooser.setInputFiles(files([names[12]])); await chip(names[12]).waitFor();
+  await notice.waitFor({ state: "detached" });
+  await chip(names[12]).press("Space");
+  assert(await chip(names[9]).evaluate(el => el === document.activeElement));
+  while (await page.locator(".attachment-chip").count()) await page.locator(".attachment-chip").first().press("Space");
+  assert(await composer.evaluate(el => el === document.activeElement), "last attachment did not return focus to draft");
+  assert.equal(await composer.inputValue(), draft);
+}
+
 // No real servers, credentials, Git writes or model turns. Delay selected
 // replies to catch lost input and actions completing in the wrong view.
 export async function testUserJourney(page, base) {
@@ -105,6 +131,7 @@ export async function testUserJourney(page, base) {
   await picker.waitFor(); await page.keyboard.press("Escape");
   assert.equal(await composer.inputValue(), draftText);
   assert(await file.isVisible()); await file.click();
+  await testAttachmentLimits(page, composer);
   assert(!requests.some(r => r.type === "sendMessage"));
   await row.focus(); await page.keyboard.press("Shift+F10");
   const chatMenu = page.getByRole("menu", { name: "Действия с чатом" });

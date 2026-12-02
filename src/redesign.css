@@ -1601,6 +1601,16 @@ html.theme-snap *::after {
   gap: 5px;
 }
 
+.command-studio .attachment-notice {
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-height: 4.5em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--text-1);
+  font-size: 12px;
+}
+
 .command-studio .attachment-chip {
   border: 1px solid var(--line);
   border-radius: 6px;

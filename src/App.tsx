@@ -190,6 +190,7 @@ type QueuedTask = {
   input?: UserInput[];
   attachments?: ComposerAttachment[];
 };
+const maxComposerAttachments = 10;
 type ComposerAttachment = {
   id: string;
   name: string;
@@ -1362,16 +1363,19 @@ export default function App() {
   const [skillsLoading, setSkillsLoading] = useState(false);
   // Files are drafts too, but must not be written to browser storage.
   const [attachmentDrafts, setAttachmentDrafts] = useState<Record<string, ComposerAttachment[]>>({});
+  const attachmentDraftsRef = useRef(attachmentDrafts);
+  const fileImportQueue = useRef(Promise.resolve());
+  const [readingFilesView, setReadingFilesView] = useState<number | null>(null);
+  const [attachmentNotice, setAttachmentNotice] = useState("");
   const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
   const attachments = attachmentDrafts[composerKey] ?? [];
   function changeAttachments(key: string, update: (previous: ComposerAttachment[]) => ComposerAttachment[]) {
-    setAttachmentDrafts(previous => {
-      const next = { ...previous };
-      const items = update(previous[key] ?? []);
-      if (items.length) next[key] = items;
-      else delete next[key];
-      return next;
-    });
+    const next = { ...attachmentDraftsRef.current };
+    const items = update(next[key] ?? []);
+    if (items.length) next[key] = items;
+    else delete next[key];
+    attachmentDraftsRef.current = next;
+    setAttachmentDrafts(next);
   }
   function setAttachments(update: ComposerAttachment[] | ((previous: ComposerAttachment[]) => ComposerAttachment[])) {
     changeAttachments(composerKey, typeof update === "function" ? update : () => update);
@@ -2295,6 +2299,7 @@ export default function App() {
   }
 
   function resetHistoryView() {
+    setAttachmentNotice("");
     pendingSteer.current = null;
     setSteering(false);
     ++viewId.current;
@@ -2676,15 +2681,15 @@ export default function App() {
   }
 
   function applyFileMention(file: FileSearchResult) {
+    if (!addMentionAttachment(file)) return;
     setInput((current) => current.replace(/@([^\s@]{1,80})$/, ""));
-    addMentionAttachment(file);
     setFileMentionResults([]);
     setFileMentionQuery("");
   }
 
   function applySkillMention(skill: SkillMetadata) {
+    if (!addSkillAttachment(skill)) return;
     setInput((current) => current.replace(/@skill:([^\s@]{0,80})$/i, ""));
-    addSkillAttachment(skill);
     setSkillMentionQuery(null);
   }
 
@@ -2885,46 +2890,79 @@ export default function App() {
     };
   }
 
-  async function addFiles(fileList: FileList | File[]) {
-    const initialView = viewId.current;
-    const files = Array.from(fileList).slice(0, 6);
-    if (files.length === 0) return;
-    try {
-      const next = await Promise.all(files.map((file) => buildAttachmentFromFile(file)));
-      if (initialView === viewId.current) setAttachments((current) => [...current, ...next].slice(0, 10));
-      addLog(`Добавлено вложений: ${next.length}`);
-    } catch (attachmentError) {
-      setError(attachmentError instanceof Error ? attachmentError.message : "Не удалось добавить вложение.");
-    }
+  function remainingAttachmentSlots() {
+    return Math.max(0, maxComposerAttachments - (attachmentDraftsRef.current[composerKey]?.length ?? 0));
   }
 
-  function removeAttachment(id: string) {
+  function attachmentLimitNotice(names: string[]) {
+    return names.length ? `Лимит: ${maxComposerAttachments} вложений. Не добавлены (${names.length}): ${names.join(", ")}.` : "";
+  }
+
+  function addFiles(fileList: FileList | File[]) {
+    const initialView = viewId.current;
+    const files = Array.from(fileList);
+    if (!files.length || connectionRef.current !== "connected") return;
+    const importBatch = async () => {
+      const read: ComposerAttachment[] = [], failed: string[] = [];
+      let index = 0;
+      while (index < files.length && read.length < remainingAttachmentSlots()) {
+        if (initialView !== viewId.current) return;
+        const file = files[index++];
+        try { read.push(await buildAttachmentFromFile(file)); }
+        catch { failed.push(file.name); }
+      }
+      if (initialView !== viewId.current) return;
+      const accepted = read.slice(0, remainingAttachmentSlots());
+      const skipped = [...read.slice(accepted.length), ...files.slice(index)].map(file => file.name);
+      if (accepted.length) {
+        setAttachments(current => [...current, ...accepted]);
+        addLog(`Добавлено вложений: ${accepted.length}`);
+      }
+      setAttachmentNotice([attachmentLimitNotice(skipped), failed.length ? `Не удалось прочитать: ${failed.join(", ")}.` : ""].filter(Boolean).join(" "));
+    };
+    setReadingFilesView(initialView);
+    const job = fileImportQueue.current.then(importBatch, importBatch);
+    fileImportQueue.current = job;
+    void job.finally(() => {
+      if (job === fileImportQueue.current) setReadingFilesView(null);
+    });
+  }
+
+  function removeAttachment(id: string, button: HTMLButtonElement) {
+    if (document.activeElement === button) {
+      const neighbor = button.nextElementSibling ?? button.previousElementSibling;
+      (neighbor instanceof HTMLButtonElement ? neighbor : composerInputRef.current)?.focus({ preventScroll: true });
+    }
     setAttachments((current) => current.filter((attachment) => attachment.id !== id));
   }
 
+  function addReferenceAttachment(attachment: ComposerAttachment) {
+    if (!remainingAttachmentSlots()) {
+      setAttachmentNotice(attachmentLimitNotice([attachment.name]));
+      return false;
+    }
+    setAttachmentNotice("");
+    setAttachments(current => [...current, attachment]);
+    return true;
+  }
+
   function addMentionAttachment(file: FileSearchResult) {
-    setAttachments((current) => [
-      ...current,
-      {
-        id: `mention-${Date.now()}-${file.path}`,
-        name: file.label || file.path.split("/").pop() || file.path,
-        kind: "mention",
-        path: file.path
-      }
-    ]);
+    return addReferenceAttachment({
+      id: `mention-${Date.now()}-${file.path}`,
+      name: file.label || file.path.split("/").pop() || file.path,
+      kind: "mention",
+      path: file.path
+    });
   }
 
   function addSkillAttachment(skill: SkillMetadata) {
-    setAttachments((current) => [
-      ...current,
-      {
-        id: `skill-${Date.now()}-${skill.name}`,
-        name: skill.name,
-        kind: "skill",
-        path: skill.path,
-        text: skill.shortDescription || skill.description
-      }
-    ]);
+    return addReferenceAttachment({
+      id: `skill-${Date.now()}-${skill.name}`,
+      name: skill.name,
+      kind: "skill",
+      path: skill.path,
+      text: skill.shortDescription || skill.description
+    });
   }
 
   function resetTaskCollectors() {
@@ -4475,12 +4513,13 @@ export default function App() {
   function submit(event: FormEvent) {
     event.preventDefault();
     const text = input.trim();
-    if (connection !== "connected" || loadingThreadId || steering || backgroundTask) return;
+    if (connection !== "connected" || loadingThreadId || steering || backgroundTask || readingFilesView === viewId.current) return;
     if (openTemplateCommand(input)) return;
     const outgoingAttachments = attachments;
     const inputItems = attachmentsToInput(text, outgoingAttachments);
     if (inputItems.length === 0) return;
     setInput("");
+    setAttachmentNotice("");
     setAttachments([]);
     if (handleSlashInput(text)) {
       return;
@@ -4646,8 +4685,9 @@ export default function App() {
         .filter((item) => `${item.command} ${item.label}`.toLowerCase().includes(slashQuery))
         .slice(0, 8)
     : [];
-  const canSend = connection === "connected" && !loadingThreadId && !steering && !backgroundTask && (input.trim().length > 0 || attachments.length > 0);
-  const sendButtonLabel = isBusy ? "В очередь" : "Отправить";
+  const readingFiles = readingFilesView === viewId.current;
+  const canSend = connection === "connected" && !loadingThreadId && !steering && !backgroundTask && !readingFiles && (input.trim().length > 0 || attachments.length > 0);
+  const sendButtonLabel = readingFiles ? "Читаю вложения…" : isBusy ? "В очередь" : "Отправить";
   const isCliWorking = cliPhase === "checking" || cliPhase === "updating";
   const isCodexMissing = Boolean(selectedCliStatus?.missing);
   const isCodexBroken = Boolean(selectedCliStatus?.broken);
@@ -4692,7 +4732,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.12";
+  const appVersion = "1.11.13";
   const repoUrl = "https://github.com/rub1kub/codex-remote-console";
   const releaseUrl = `${repoUrl}/releases/tag/v${appVersion}`;
   const commandActions = useMemo<CommandAction[]>(
@@ -5823,7 +5863,8 @@ export default function App() {
                     key={attachment.id}
                     type="button"
                     className={`attachment-chip ${attachment.kind}`}
-                    onClick={() => removeAttachment(attachment.id)}
+                    onClick={(event) => removeAttachment(attachment.id, event.currentTarget)}
+                    aria-label={`Убрать вложение: ${attachment.name}`}
                     title="Убрать вложение"
                   >
                     {attachment.kind === "image" && attachment.url ? (
@@ -5842,6 +5883,9 @@ export default function App() {
               </div>
             )}
 
+            {(readingFiles || attachmentNotice) && <div className="attachment-notice" role="status">
+              {readingFiles ? "Читаю вложения…" : attachmentNotice}
+            </div>}
             <textarea
               ref={composerInputRef}
               value={input}
@@ -6908,13 +6952,14 @@ export default function App() {
                         <button
                           type="button"
                           className="secondary-button"
+                          disabled={attachments.length >= maxComposerAttachments}
                           onClick={() => addMentionAttachment({
                             path: filePanel.file!.path,
                             label: basenameOf(filePanel.file!.path)
                           })}
                         >
                           <Paperclip size={14} />
-                          Вложить
+                          {attachments.length >= maxComposerAttachments ? `Лимит: ${maxComposerAttachments} вложений` : "Вложить"}
                         </button>
                         <button
                           type="button"

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.13 - 2026-12-02
+
+- Select up to ten files in one go. If the draft has fewer slots left, the composer names the files it could not add. Removing an attachment with the keyboard moves focus to a neighbor or back to the draft.
+
 ## 1.11.12 - 2026-12-02
 
 - A failed history request no longer leaves a warning in the next chat or after a successful retry. Other errors stay visible until dismissed.
