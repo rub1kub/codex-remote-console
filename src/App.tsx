@@ -62,6 +62,7 @@ import { FileMentionPicker } from "./FileMentionPicker";
 import { ReportCopyButton } from "./ReportCopyButton";
 import { useApprovalGestures } from "./useApprovalGestures";
 import { useTerminalInput } from "./useTerminalInput";
+import { useThreadOrders } from "./useThreadOrders";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
 import { DeleteProfileDialog } from "./DeleteProfileDialog";
@@ -1228,8 +1229,9 @@ export default function App() {
     return result;
   }, [temporarySecrets, profiles]);
   const [threadMetadata, setThreadMetadata] = useState<Record<string, ThreadMetadata>>({});
-  const [threadOrders, setThreadOrders] = useState<Record<string, ThreadOrder> | null>(null);
-  const orderWrite = useRef(false);
+  const threadOrderStore = useThreadOrders();
+  const threadOrders = threadOrderStore.orders;
+  const orderPhase = threadOrderStore.phases[selectedProfileId];
   const preferenceStore = usePreferences(defaultPreferences);
   const { values: preferences, current: preferencesRef, loaded: preferencesLoaded } = preferenceStore;
   const [isSettingsOpen, setSettingsOpen] = useState(false);
@@ -1588,7 +1590,7 @@ export default function App() {
   );
 
   const manualOrder = !showArchivedThreads && threadOrders ? threadOrders[selectedProfileId] : undefined;
-  const reorderEnabled = Boolean(threadOrders && connection === "connected" && wantedProfile.current === selectedProfileId && !search.trim() && !showArchivedThreads);
+  const reorderEnabled = Boolean(threadOrders && orderPhase !== "saving" && connection === "connected" && wantedProfile.current === selectedProfileId && !search.trim() && !showArchivedThreads);
   const sortedThreads = useMemo(
     () => {
       const ranks = (ids?: string[]) => new Map(ids?.map((id, index) => [id, index]));
@@ -2048,27 +2050,18 @@ export default function App() {
     const response = await fetch("/api/thread-metadata");
     const data = (await response.json()) as { threadMetadata: Record<string, ThreadMetadata>; threadOrders?: Record<string, ThreadOrder> };
     setThreadMetadata(data.threadMetadata || {});
-    setThreadOrders(data.threadOrders || {});
+    threadOrderStore.setOrders(data.threadOrders || {});
   }
 
   async function persistOrder(change: OrderChange, focusId?: string) {
-    if (!reorderEnabled || orderWrite.current) return;
+    if (!reorderEnabled) return;
     const profileId = selectedProfileId;
-    orderWrite.current = true;
-    try {
-      const response = await fetch(`/api/profiles/${encodeURIComponent(profileId)}/thread-order`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(change)
-      });
-      if (!response.ok) throw new Error();
-      const { order } = await response.json() as { order: ThreadOrder };
-      setThreadOrders(current => ({ ...current, [profileId]: order }));
-      if (focusId) requestAnimationFrame(() => {
-        if (selectedProfileIdRef.current === profileId) {
-          document.querySelector<HTMLButtonElement>(`.thread-list [data-thread-id="${CSS.escape(focusId)}"] .thread-main`)?.focus();
-        }
-      });
-    } catch { setError("Не удалось сохранить порядок чатов. Попробуйте ещё раз."); }
-    finally { orderWrite.current = false; }
+    if (!await threadOrderStore.save(profileId, change) || !focusId) return;
+    requestAnimationFrame(() => {
+      if (selectedProfileIdRef.current !== profileId) return;
+      const row = document.querySelector<HTMLButtonElement>(`.thread-list [data-thread-id="${CSS.escape(focusId)}"] .thread-main`);
+      if (document.activeElement === document.body || document.activeElement === row) row?.focus();
+    });
   }
 
   function moveThread(sourceId: string, targetId: string, side: "before" | "after", focus = false) {
@@ -4458,6 +4451,7 @@ export default function App() {
 
   function finishProfileRemoval(id: string) {
     terminalLine.forget(id);
+    threadOrderStore.forget(id);
     setDeletingProfile(null);
     setProfiles(current => current.filter(profile => profile.id !== id));
     if (selectedProfileIdRef.current !== id) return;
@@ -4562,7 +4556,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.31";
+  const appVersion = "1.11.32";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5298,6 +5292,9 @@ export default function App() {
               </button>
             </div>
 
+            {orderPhase && <div className="thread-order-notice" role={orderPhase === "failed" ? "alert" : "status"}>
+              {orderPhase === "failed" ? "Не удалось сохранить порядок чатов. Повторите действие." : "Сохраняю порядок чатов…"}
+            </div>}
             <ThreadReorderList key={selectedProfileId} enabled={reorderEnabled} move={moveThread}>
               {pinnedThreads.length > 0 && (
                 <div className="thread-group-label">Закрепленные</div>

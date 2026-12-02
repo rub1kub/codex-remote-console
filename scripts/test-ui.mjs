@@ -22,7 +22,8 @@ import { testTerminalInput } from "./test-terminal-input.mjs";
 
 const focusedChecks = {
   "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
-  "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput, "terminal-input": testTerminalInput
+  "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput, "terminal-input": testTerminalInput,
+  "thread-order": testThreadOrder
 };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 const selectedChecks = only?.split(",");
@@ -88,7 +89,8 @@ try {
 }
 
 async function runFocused(check) {
-  const page = await browser.newPage({ viewport: { width: 860, height: 620 } });
+  const viewport = check === testThreadOrder ? { width: 1100, height: 850 } : { width: 860, height: 620 };
+  const page = await browser.newPage({ viewport });
   try { await check(page, baseUrl); }
   finally { await page.close(); }
 }
@@ -337,9 +339,6 @@ async function runFull() {
   const conversation = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testChat(conversation, baseUrl, capture);
   await conversation.close();
-  const orderPage = await browser.newPage({ viewport: { width: 1100, height: 850 } });
-  await testThreadOrder(orderPage, baseUrl);
-  await orderPage.close();
   const journey = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testUserJourney(journey, baseUrl);
   await journey.close();

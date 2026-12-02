@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.32 - 2026-12-03
+
+- Moving a chat in one project no longer blocks reordering in another. Save errors appear beside the affected list and clear when its retry succeeds, without dismissing unrelated chat errors.
+
 ## 1.11.31 - 2026-12-03
 
 - Double-clicking an approval decision no longer answers the next request.
