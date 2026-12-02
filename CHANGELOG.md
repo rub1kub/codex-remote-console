@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.24 - 2026-12-03
+
+- If deleting a project fails, its chat stays connected and the confirmation dialog shows the reason and lets you retry.
+
 ## 1.11.23 - 2026-12-03
 
 - Copying a code block now preserves its indentation, blank lines and trailing spaces. Backticks inside the code no longer split the copied snippet.

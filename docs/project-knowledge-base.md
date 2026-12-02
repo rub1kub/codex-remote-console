@@ -221,7 +221,7 @@ JSON body ограничен 25 MiB. Отдельного bearer token межд�
 | GET | `/api/profiles` | Список проектов |
 | POST | `/api/profiles` | Создать проект |
 | PATCH | `/api/profiles/:id` | Изменить проект |
-| DELETE | `/api/profiles/:id` | Удалить проект |
+| DELETE | `/api/profiles/:id` | Удалить проект; `deleted: false` означает, что ID уже отсутствовал |
 | GET | `/api/profiles/export` | Bundle schema v1 без IDs и secrets |
 | POST | `/api/profiles/import` | Импорт до 100 проектов, дубли пропускаются |
 | POST | `/api/directories` | Browser локальных или удаленных директорий |
@@ -1407,8 +1407,10 @@ redesign.css с меньшей специфичностью — проверят
 `.thread-context-menu`) с пунктами «Изменить» (`openProfile(profile)`) и
 «Удалить» (`setDeletingProfile(profile)`). Удаление профиля — и из этого
 меню, и из кнопки «Удалить» в самой форме редактирования — всегда идёт
-через подтверждение `deletingProfile`/`confirmDeleteProfile()`, зеркалящее
-`deletingThread`; `removeProfile()` больше не вызывается напрямую из UI.
+через `DeleteProfileDialog`. Пока DELETE ожидает ответа, повторный запрос
+не отправляется. При отказе причина и кнопка повтора остаются в диалоге;
+соединение и история не меняются. Только после подтверждения backend клиент
+убирает ID из списка и отключает его, если он ещё выбран.
 
 Группы проектов в `.project-list` всегда идут вертикально, а каждая
 `.project-row` занимает полную ширину сайдбара. Горизонтальный flex-layout

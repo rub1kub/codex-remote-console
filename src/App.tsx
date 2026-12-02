@@ -59,6 +59,7 @@ import { useProjectInspection } from "./useProjectInspection";
 import { usePreferences } from "./usePreferences";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
+import { DeleteProfileDialog } from "./DeleteProfileDialog";
 import {
   effectiveReasoningLevel,
   fallbackCodexModels,
@@ -3868,13 +3869,6 @@ export default function App() {
     if (anchor) { setThreadMenu(null); setProjectMenu({ profile, ...anchor }); }
   }
 
-  async function confirmDeleteProfile() {
-    if (!deletingProfile) return;
-    const profile = deletingProfile;
-    setDeletingProfile(null);
-    await removeProfile(profile);
-  }
-
   function toggleComposerMenu(event: MouseEvent) {
     event.stopPropagation();
     if (!isComposerMenuOpen && connectionRef.current === "connected") {
@@ -4545,13 +4539,17 @@ export default function App() {
     }
   }
 
-  async function removeProfile(profile: CodexProfile) {
-    await fetch(`/api/profiles/${profile.id}`, { method: "DELETE" });
-    if (selectedProfileId === profile.id) {
-      setSelectedProfileId("");
-      disconnect();
-    }
-    await loadProfiles();
+  function finishProfileRemoval(id: string) {
+    setDeletingProfile(null);
+    setProfiles(current => current.filter(profile => profile.id !== id));
+    if (selectedProfileIdRef.current !== id) return;
+    if (connectionRef.current !== "idle" || wantedProfile.current === id) disconnect();
+    const next = profiles.find(profile => profile.id !== id);
+    setSelectedProfileId(next?.id || "");
+    setActiveThread(null);
+    setMessages([]);
+    setThreads([]);
+    setInput(next ? workspaceDraft(next.id) : "");
   }
 
   function refreshThreads(nextSearch = search) {
@@ -4646,7 +4644,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.23";
+  const appVersion = "1.11.24";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7433,32 +7431,8 @@ export default function App() {
       )}
 
       {deletingProfile && renderLayer(
-        <DialogBackdrop label="Удалить проект" dismiss={() => setDeletingProfile(null)}>
-          <div className="profile-modal chat-modal confirm-modal">
-            <div className="modal-head">
-              <div>
-                <h2>Удалить проект?</h2>
-                <p>{projectTitleOf(deletingProfile)}</p>
-              </div>
-              <button type="button" className="icon-button" aria-label="Отменить удаление проекта" onClick={() => setDeletingProfile(null)}>
-                <X size={16} />
-              </button>
-            </div>
-            <p className="confirm-copy">
-              Проект будет удален из списка вместе с сохраненным подключением.
-              Файлы на диске не изменятся. Действие нельзя отменить.
-            </p>
-            <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => setDeletingProfile(null)}>
-                Отмена
-              </button>
-              <button type="button" className="danger-button strong" onClick={() => void confirmDeleteProfile()}>
-                <Trash2 size={15} />
-                Удалить
-              </button>
-            </div>
-          </div>
-        </DialogBackdrop>
+        <DeleteProfileDialog key={deletingProfile.id} id={deletingProfile.id} title={projectTitleOf(deletingProfile)}
+          dismiss={() => setDeletingProfile(null)} removed={() => finishProfileRemoval(deletingProfile.id)} />
       )}
 
       {isProjectWorkbenchOpen && selectedProfile && renderLayer(
