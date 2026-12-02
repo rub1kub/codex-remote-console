@@ -72,6 +72,10 @@ When the user requests goal mode, keep the tester's exploratory goal and the
 lead's fix-and-verify goal separate. Record reproductions before changing code,
 hand the built candidate back for independent retesting, and push the tested
 fixes. Retesting one pass does not establish that the whole app is bug-free.
+Each round, including candidate acceptance, must exercise at least one new
+user scenario or boundary condition in the running UI. Rotate surfaces across
+rounds and record the conditions actually tried; no round is required to find
+a bug. Do not start a second local test run while one is already active.
 Do not use the user's installed session, SSH profiles, or real conversations.
 The lead integrates changes; one writer and one local build at a time.
 For relevant design or platform decisions ask reviewers to distinguish
