@@ -66,6 +66,7 @@ import { useThreadOrders } from "./useThreadOrders";
 import { DraftFileReads } from "./draftFileReads";
 import { useSkillCatalog } from "./useSkillCatalog";
 import { useChatCompaction } from "./useChatCompaction";
+import { useTurnSteering } from "./useTurnSteering";
 import { fileMatchPreview } from "./fileMatchPreview";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
 import { DialogBackdrop } from "./DialogBackdrop";
@@ -1271,8 +1272,7 @@ export default function App() {
   const [olderPending, setOlderPending] = useState(false);
   const [followingOutput, setFollowingOutput] = useState(true);
   const [turnPlan, setTurnPlan] = useState<Array<{ step: string; status: string }>>([]);
-  const [steering, setSteering] = useState(false);
-  const pendingSteer = useRef<{ text: string; threadId: string; turnId: string } | null>(null);
+  const turnSteering = useTurnSteering();
   const [openStepGroups, setOpenStepGroups] = useState<Record<string, boolean>>({});
   const [threadMenu, setThreadMenu] = useState<{
     thread: CodexThread;
@@ -1361,6 +1361,8 @@ export default function App() {
   const [fileImportQueues] = useState(() => new DraftFileReads());
   const [fileFeedback, setFileFeedback] = useState<Record<string, { reading: boolean; notice: string }>>({});
   const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
+  const steerNotice = turnSteering.notices[composerKey];
+  const steering = steerNotice?.phase === "sending";
   const attachments = attachmentDrafts[composerKey] ?? [];
   const readingFiles = fileFeedback[composerKey]?.reading ?? false;
   const attachmentNotice = fileFeedback[composerKey]?.notice ?? "";
@@ -2293,8 +2295,6 @@ export default function App() {
   }
 
   function resetHistoryView() {
-    pendingSteer.current = null;
-    setSteering(false);
     viewId.current = ++viewSequence.current;
     setHistoryFailed(false);
     setHistoryError("");
@@ -3409,12 +3409,16 @@ export default function App() {
     }
 
     if (message.type === "steered") {
-      const sent = pendingSteer.current;
-      if (message.viewId !== viewId.current || !sent || sent.threadId !== message.threadId || sent.turnId !== message.turnId) return;
-      pendingSteer.current = null;
-      setSteering(false);
-      setInput(current => current === sent.text ? "" : current);
-      setTaskActivity("Уточнение передано агенту");
+      const sent = turnSteering.settle(message.viewId, { thread: message.threadId, turn: message.turnId });
+      if (!sent) return;
+      if (!sent.edited) {
+        setWorkspaceState(current => current.drafts[sent.chat]?.text !== sent.text ? current : {
+          ...current, drafts: { ...current.drafts, [sent.chat]: { text: "", updatedAt: Date.now() } }
+        });
+        if (composerKey === sent.chat) setInput(current => current === sent.text ? "" : current);
+      }
+      if (!sent.ended && activeTaskIdentityRef.current.threadId === sent.thread && activeTaskIdentityRef.current.turnId === sent.turn)
+        setTaskActivity("Уточнение передано агенту");
       return;
     }
 
@@ -3471,14 +3475,12 @@ export default function App() {
         if (message.viewId === listId.current) setListStatus({ phase: "error", text: friendlyErrorMessage(message.message) });
         return;
       }
+      if (message.operation === "steerTurn") {
+        turnSteering.settle(message.viewId, { error: friendlyErrorMessage(message.message) });
+        return;
+      }
       if (message.viewId !== undefined) {
         if (message.viewId !== viewId.current) return;
-        if (message.operation === "steerTurn") {
-          pendingSteer.current = null;
-          setSteering(false);
-          setError("Не удалось передать уточнение. Текст остался в поле ввода. " + friendlyErrorMessage(message.message));
-          return;
-        }
         if (message.operation === "olderTurns") setOlderPending(false);
         else {
           setLoadingThreadId("");
@@ -3791,6 +3793,7 @@ export default function App() {
       taskTokensRef.current = tokens;
       setBusy(false);
       const owner = activeTaskIdentityRef.current.threadId;
+      if (owner) turnSteering.finishTurn(workspaceChatKey(selectedProfileIdRef.current, owner), activeTaskIdentityRef.current.turnId);
       const visible = owner === activeThreadRef.current?.id;
       const compacted = compaction.finish(owner, decision.status === "completed" ? { phase: "done", label: "Контекст сжат" } :
         { phase: "failed", label: decision.errorMessage || (decision.status === "interrupted" ? "Сжатие остановлено" : "Не удалось сжать контекст") });
@@ -4048,6 +4051,7 @@ export default function App() {
   }
 
   function leaveTaskConnection() {
+    turnSteering.reset();
     pendingFork.current = null;
     setForkNotice(null);
     compaction.reset();
@@ -4510,6 +4514,7 @@ export default function App() {
     const outgoingAttachments = attachments;
     const inputItems = attachmentsToInput(text, outgoingAttachments);
     if (inputItems.length === 0) return;
+    turnSteering.edit(composerKey);
     setInput("");
     updateFileFeedback({ notice: "" });
     setAttachments([]);
@@ -4744,7 +4749,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.45";
+  const appVersion = "1.11.46";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5971,10 +5976,11 @@ export default function App() {
             {(readingFiles || attachmentNotice) && <div className="attachment-notice" role="status">
               {readingFiles ? "Читаю вложения…" : attachmentNotice}
             </div>}
+            {steerNotice && <div className="attachment-notice steer-notice" role={steerNotice.phase === "failed" ? "alert" : "status"}>{steerNotice.text}</div>}
             <textarea
               ref={composerInputRef}
               value={input}
-              onChange={(event) => setInput(event.target.value)}
+              onChange={(event) => { turnSteering.edit(composerKey); setInput(event.target.value); }}
               placeholder={connection === "connected" ? "Напишите задачу Codex..." : "Сначала подключитесь к проекту"}
               disabled={connection !== "connected"}
               rows={1}
@@ -6131,10 +6137,9 @@ export default function App() {
                     className="steer-button" disabled={!canSend} title="Передать уточнение в текущий шаг без остановки"
                     onClick={() => {
                       const turnId = activeTaskIdentityRef.current.turnId;
-                      if (!turnId || pendingSteer.current) return;
-                      pendingSteer.current = { text: input, threadId: activeThread.id, turnId };
-                      setSteering(true);
-                      send({ type: "steerTurn", viewId: viewId.current, threadId: activeThread.id, expectedTurnId: turnId, text: input });
+                      if (!turnId || activeTaskIdentityRef.current.threadId !== activeThread.id) return;
+                      const id = turnSteering.begin(composerKey, activeThread.id, turnId, input);
+                      if (id !== null) send({ type: "steerTurn", viewId: id, threadId: activeThread.id, expectedTurnId: turnId, text: input });
                     }}>{steering ? "Передаю…" : "Уточнить"}</button>}
                   <button className="send-button queue" disabled={!canSend} title={sendButtonLabel}>
                     <ArrowUp size={15} />

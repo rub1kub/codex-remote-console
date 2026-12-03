@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.46 - 2026-12-03
+
+- Completing a turn releases the composer even if a clarification has not been acknowledged. A late acceptance or refusal is shown in its original chat; acceptance clears only the unchanged submitted draft.
+
 ## 1.11.45 - 2026-12-03
 
 - Copying a chat shows progress, prevents duplicate forks and allows retry after a refusal. If you navigate elsewhere, the completed copy remains available without replacing your open chat or draft.
