@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.62 - 2026-12-03
+
+- Files containing only blank lines now open and copy as text. Large UTF-8 previews stop before an incomplete character, so copying the beginning of a file no longer inserts a replacement symbol.
+
 ## 1.11.61 - 2026-12-03
 
 - Each queued message now keeps the model, reasoning level and speed selected when you queued it. Changing those controls affects later submissions, not tasks already waiting.

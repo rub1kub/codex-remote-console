@@ -5,8 +5,9 @@ import path from "node:path";
 export async function testFileCopy(page, base, dataDir) {
   page.setDefaultTimeout(5000);
   const projectPath = await mkdtemp(path.join(dataDir, "copy-files-"));
-  const contents = { "a/same.txt": "  первый\r\n", "b/same.txt": "второй\n", "empty.txt": "",
-    "binary.bin": Buffer.from([0, 5, 0, 4]), "large.txt": "abc\n".repeat(33000) };
+  const prefixText = "abc\n".repeat(29999) + "end"; // 119999 source bytes.
+  const contents = { "a/same.txt": "  первый\r\n", "b/same.txt": "второй\n", "empty.txt": "", "lines.txt": "\n\n\n",
+    "binary.bin": Buffer.from([0, 5, 0, 4]), "large.txt": prefixText + "🙂tail" };
   await mkdir(path.join(projectPath, "a")); await mkdir(path.join(projectPath, "b"));
   for (const [file, data] of Object.entries(contents)) await writeFile(path.join(projectPath, file), data);
   const response = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Файлы QA", projectPath } });
@@ -65,12 +66,14 @@ export async function testFileCopy(page, base, dataDir) {
   assert.equal(await value(), contents["b/same.txt"]);
   await search.fill(""); await select("empty.txt"); await textButton.click(); await status.getByText("Текст скопирован").waitFor();
   assert.equal(await value(), "");
+  await select("lines.txt"); await textButton.click(); await status.getByText("Текст скопирован").waitFor();
+  assert.equal(await value(), "\n\n\n");
   await select("binary.bin"); assert(await textButton.isDisabled()); await pathButton.press("Enter");
   await status.getByText("Путь скопирован").waitFor(); assert.equal(await value(), "binary.bin");
   await select("large.txt"); const prefix = btn("Скопировать только начало файла");
   assert.equal(await prefix.textContent(), "Копировать начало"); assert.equal(await textButton.count(), 0);
   await prefix.press("Enter"); await status.getByText("Скопировано только начало файла").waitFor();
-  assert.equal(await value(), contents["large.txt"].slice(0, 120000));
+  assert.equal(await value(), prefixText);
   assert(await header.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-  assert.equal(reads, 5); assert.deepEqual(errors, []);
+  assert.equal(reads, 6); assert.deepEqual(errors, []);
 }

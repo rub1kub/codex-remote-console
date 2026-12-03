@@ -895,6 +895,8 @@ export async function listProjectFiles(
   return parseProjectFileListing(result.stdout, relativePath);
 }
 
+const FILE_PREVIEW_BYTES = 120000;
+
 export async function readProjectFile(
   profile: CodexProfile,
   secrets: ConnectionSecrets,
@@ -911,10 +913,11 @@ export async function readProjectFile(
     'SIZE="$(wc -c < "$TARGET_PATH" 2>/dev/null | tr -d " ")";',
     'printf "__CODEX_REMOTE_SECTION__ meta\\n"',
     'printf "size=%s\\n" "${SIZE:-0}"',
-    'if ! LC_ALL=C grep -Iq . "$TARGET_PATH" 2>/dev/null && [ "${SIZE:-0}" != "0" ]; then printf "binary=1\\n__CODEX_REMOTE_SECTION__ content\\n"; exit 0; fi',
-    'printf "binary=0\\ntruncated=%s\\n" "$([ "${SIZE:-0}" -gt 120000 ] && printf 1 || printf 0)"',
+    'if [ "${SIZE:-0}" != "0" ] && ! head -c 8192 "$TARGET_PATH" | LC_ALL=C grep -Iq "^"; then printf "binary=1\\n__CODEX_REMOTE_SECTION__ content\\n"; exit 0; fi',
+    'printf "binary=0\\n"',
     'printf "__CODEX_REMOTE_SECTION__ content\\n"',
-    'head -c 120000 "$TARGET_PATH"'
+    // Let the transport finish any UTF-8 character starting inside the limit.
+    `head -c ${FILE_PREVIEW_BYTES + 3} "$TARGET_PATH"`
   ].join("\n");
   const result = await runProfileCommand(profile, secrets, command);
   if (result.exitCode !== 0) {
@@ -927,13 +930,22 @@ export async function readProjectFile(
   if (boundary < 0) throw new Error("Не удалось прочитать содержимое файла.");
   const meta = parseKeyValue(sectionBody(parseSections(result.stdout.slice(0, boundary)), "meta"));
   const size = Number(meta.size) || 0;
-  const binary = meta.binary === "1";
+  let content = result.stdout.slice(boundary + marker.length);
+  const binary = meta.binary === "1" || content.includes("\0");
+  const truncated = !binary && (size > FILE_PREVIEW_BYTES || Buffer.byteLength(content) > FILE_PREVIEW_BYTES);
+  if (truncated) {
+    // Buffer.write never emits a partial UTF-8 character. In particular this
+    // also preserves an actual U+FFFD in the source at the end of the preview.
+    const prefix = Buffer.allocUnsafe(FILE_PREVIEW_BYTES);
+    const written = prefix.write(content, "utf8");
+    content = prefix.toString("utf8", 0, written);
+  }
   return {
     path: relativePath,
-    content: binary ? "" : result.stdout.slice(boundary + marker.length),
+    content: binary ? "" : content,
     size,
     binary,
-    truncated: meta.truncated === "1"
+    truncated
   };
 }
 
