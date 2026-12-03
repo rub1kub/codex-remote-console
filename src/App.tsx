@@ -45,7 +45,7 @@ import {
   X,
   Zap
 } from "lucide-react";
-import { CSSProperties, FormEvent, MouseEvent, PointerEvent as ReactPointerEvent, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRef, CSSProperties, FormEvent, MouseEvent, PointerEvent as ReactPointerEvent, PureComponent, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { TaskCenter } from "./TaskCenter";
@@ -637,6 +637,33 @@ function renderTerminalOutput(buffer: string): ReactNode[] {
     if (lineIndex < lines.length - 1) nodes.push("\n");
   });
   return nodes;
+}
+
+type TerminalOutputProps = { text: string };
+class TerminalOutput extends PureComponent<TerminalOutputProps, object, boolean> {
+  private readonly viewport = createRef<HTMLPreElement>();
+
+  // Measure before React inserts the new lines: after insertion even a reader
+  // who was at the tail can appear to be a whole page behind it.
+  getSnapshotBeforeUpdate() {
+    const el = this.viewport.current;
+    return !!el && el.scrollHeight - el.clientHeight - el.scrollTop <= 2;
+  }
+
+  private followTail() {
+    const el = this.viewport.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }
+
+  componentDidMount() { this.followTail(); }
+  componentDidUpdate(_prevProps: TerminalOutputProps, _prevState: object, wasAtTail: boolean) {
+    if (wasAtTail) this.followTail();
+  }
+  render() {
+    return <pre className="terminal-output" ref={this.viewport} tabIndex={0} role="region" aria-label="Вывод терминала">
+      {renderTerminalOutput(this.props.text)}
+    </pre>;
+  }
 }
 
 // Case-insensitive literal highlight, matching the server-side -F/-i search.
@@ -1321,7 +1348,6 @@ export default function App() {
     terminalSessionRef.current = next;
     renderTerminalSession(next);
   }
-  const terminalOutputRef = useRef<HTMLPreElement | null>(null);
   const [secretStatus, setSecretStatus] = useState<SecretStoreStatus | null>(null);
   const [appUpdates, setAppUpdates] = useState<Partial<Record<AppPreferences["appUpdateChannel"], AppUpdatePanelState>>>({});
   const pendingUpdateChecks = useRef(new Set<AppPreferences["appUpdateChannel"]>());
@@ -1956,12 +1982,6 @@ export default function App() {
     const target = container.querySelector(`[data-line="${preview.activeLine}"]`);
     target?.scrollIntoView({ block: "center" });
   }, [preview]);
-
-  useEffect(() => {
-    if (!isTerminalOpen) return;
-    const container = terminalOutputRef.current;
-    if (container) container.scrollTop = container.scrollHeight;
-  }, [terminalSession?.output, isTerminalOpen]);
 
   useEffect(() => {
     const closeTransientMenus = () => {
@@ -4667,7 +4687,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.80";
+  const appVersion = "1.11.81";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7233,11 +7253,8 @@ export default function App() {
               ))}
             </div>
             {terminalSession?.error && <div className="folder-error">{terminalSession.error}</div>}
-            <pre className="terminal-output" ref={terminalOutputRef}>
-              {terminalSession?.output
-                ? renderTerminalOutput(terminalSession.output)
-                : connection === "connected" ? "Открываю сессию…" : "Сначала подключитесь к проекту."}
-            </pre>
+            <TerminalOutput key={terminalSession?.id ?? "inactive"} text={terminalSession?.output ||
+              (connection === "connected" ? "Открываю сессию…" : "Сначала подключитесь к проекту.")} />
             <form
               className="terminal-command-row"
               onSubmit={(event) => {

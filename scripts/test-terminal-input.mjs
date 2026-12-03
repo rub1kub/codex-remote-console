@@ -43,6 +43,26 @@ export async function testTerminalInput(page, base) {
   await line.fill("метка А"); await line.press("Enter"); await output.getByText(/Получено метка А/).waitFor();
   await line.fill("строка А"); await line.press("ArrowUp"); assert.equal(await line.inputValue(), "метка А");
   await line.press("ArrowDown"); assert.equal(await line.inputValue(), "строка А");
+  async function appendLines(first, last) {
+    const data = Array.from({ length: last - first + 1 }, (_, i) => "строка #" + (first + i) + "\n").join("");
+    emit({ type: "terminalOutput", sessionId: opened[0][1], data });
+    await output.getByText(new RegExp("строка #" + last + "\\b")).waitFor();
+    await output.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+  const atTail = () => page.waitForFunction(() => {
+    const el = document.querySelector(".terminal-output");
+    return el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 2;
+  }, null, { timeout: 3000 });
+  await appendLines(1, 80); await atTail();
+  await line.press("Shift+Tab");
+  assert(await output.evaluate(el => el === document.activeElement));
+  const reading = await output.evaluate(el => el.scrollTop = Math.floor(el.scrollTop / 3));
+  await appendLines(81, 95);
+  assert(Math.abs(await output.evaluate(el => el.scrollTop) - reading) <= 1, "new terminal output displaced the reader");
+  await output.press("End"); await atTail();
+  await appendLines(96, 110); await atTail();
+  assert.equal(await line.inputValue(), "строка А");
+  assert.equal(written.length, 1, "scrolling terminal output sent the draft");
   await hide(); await open();
   assert.deepEqual(opened.map(([id]) => id), ["Alpha"]);
   assert((await output.innerText()).includes("Получено метка А")); assert.equal(await line.inputValue(), "строка А");

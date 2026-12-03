@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.81 - 2026-12-03
+
+- New terminal output no longer scrolls past the lines you are reading. Following resumes when you scroll back to the bottom or press End in the output.
+
 ## 1.11.80 - 2026-12-03
 
 - The project command editor and the `/cmd` and `/commands` shortcuts preserve shell whitespace, including line breaks and escaped trailing spaces. Opening the editor still does not run the command.
