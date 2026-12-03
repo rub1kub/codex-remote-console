@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.58 - 2026-12-03
+
+- Numbered lists in chat now retain their starting number, including zero and lists that resume after an explanatory paragraph. Visible and accessible step numbers now match.
+
 ## 1.11.57 - 2026-12-03
 
 - Unstaging a rename in the Git panel clears both sides of the rename. Its original path is no longer left staged for deletion. Batch operations keep the pair in one request and count it as one selected change.

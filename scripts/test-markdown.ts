@@ -32,6 +32,12 @@ assert(!rendered.includes("##"), "literal ## leaked into the rendered output");
 assert(rendered.includes("<ul") && rendered.includes("<li"), "unordered list did not render as ul/li");
 assert((rendered.match(/<li/g) ?? []).length === 3, "total list item count is wrong (2 unordered + 1 ordered)");
 assert(rendered.includes("<ol") && rendered.includes("Админка нарушает"), "ordered list did not render as ol/li");
+const numbered = html(renderMarkdownBlock("1. Один\n2. Два\n3. Три\n\nПояснение\n\n4. Четыре\n5. Пять\n6. Шесть\n\n0) Ноль\n1) Один\n\n7. Семь\n8. Восемь\n\n- Маркер", "numbers", false));
+const starts = [...numbered.matchAll(/<ol\b[^>]*>/g)].map(([tag]) => tag.match(/\bstart="(\d+)"/)?.[1] ?? "1");
+assert(starts.join(",") === "1,4,0,7", "initial list markers lost: " + starts);
+assert(!/<ul\b[^>]*\bstart=/.test(numbered), "an unordered list received a numeric start");
+const longMarker = html(renderMarkdownBlock("1234567890. Это текст", "long-marker", false));
+assert(!longMarker.includes("<ol") && longMarker.includes("1234567890."), "oversized marker was converted to a list number");
 assert(rendered.includes("<code") && rendered.includes("200"), "inline code inside a list item was lost");
 assert(rendered.includes("<blockquote"), "blockquote did not render as a blockquote element");
 

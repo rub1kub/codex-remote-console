@@ -131,12 +131,13 @@ export function renderInlineText(text: string, keyPrefix: string) {
 }
 
 type MarkdownLineKind = "heading" | "unordered" | "ordered" | "quote" | "text" | "blank";
+const orderedMarker = /^\s*(\d{1,9})[.)]\s+(?=\S)/;
 
 function markdownLineKind(line: string): MarkdownLineKind {
   if (!line.trim()) return "blank";
   if (/^#{1,6}\s+\S/.test(line)) return "heading";
   if (/^\s*[-*]\s+\S/.test(line)) return "unordered";
-  if (/^\s*\d+[.)]\s+\S/.test(line)) return "ordered";
+  if (orderedMarker.test(line)) return "ordered";
   if (/^\s*>\s?/.test(line)) return "quote";
   return "text";
 }
@@ -171,16 +172,16 @@ export function renderMarkdownBlock(text: string, keyPrefix: string, muted: bool
     }
 
     if (kind === "unordered" || kind === "ordered") {
-      const itemPattern = kind === "unordered" ? /^\s*[-*]\s+(.*)$/ : /^\s*\d+[.)]\s+(.*)$/;
+      const marker = kind === "ordered" ? orderedMarker : /^\s*[-*]\s+/;
+      const start = kind === "ordered" ? Number(orderedMarker.exec(lines[index])![1]) : undefined;
       const items: string[] = [];
       while (index < lines.length && markdownLineKind(lines[index]) === kind) {
-        const itemMatch = lines[index].match(itemPattern);
-        items.push(itemMatch ? itemMatch[1] : lines[index]);
+        items.push(lines[index].replace(marker, ""));
         index += 1;
       }
       const ListTag = kind === "unordered" ? "ul" : "ol";
       blocks.push(
-        <ListTag key={key} className="message-list">
+        <ListTag key={key} className="message-list" start={start === 1 ? undefined : start}>
           {items.map((item, itemIndex) => (
             <li key={`${key}-item-${itemIndex}`}>{renderInlineText(item.trim(), `${key}-${itemIndex}`)}</li>
           ))}
