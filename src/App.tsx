@@ -52,6 +52,7 @@ import { TaskCenter } from "./TaskCenter";
 import { ProjectWorkbench } from "./ProjectWorkbench";
 import { dedupeThreadItems } from "./messageHistory";
 import { matchesCommandKey } from "./keyboardShortcut";
+import { threadDateGroup, useLocalCalendarDay } from "./threadCalendar";
 import { uiStorage, type DesktopUiState } from "./uiStorage";
 import { MessageContent } from "./messageMarkdown";
 import { ElapsedTime } from "./ElapsedTime";
@@ -477,19 +478,6 @@ function projectMomentum(velocityPxPerSecond: number, decelerationRate = 0.998) 
 function readSidebarCollapsed() {
   if (typeof window === "undefined") return false;
   return uiStorage().getItem(sidebarCollapsedStorageKey) === "1";
-}
-
-function localCalendarDay(date: Date) {
-  // Encode the local date, not the instant: two local midnights can be 23 or 25 hours apart.
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
-}
-
-function threadDateGroup(updatedAt: number, today: number) {
-  const days = today - localCalendarDay(new Date(updatedAt * 1000));
-  if (days <= 0) return "Сегодня";
-  if (days === 1) return "Вчера";
-  if (days < 7) return "На этой неделе";
-  return "Ранее";
 }
 
 const dateFormatter = new Intl.DateTimeFormat("ru", {
@@ -1706,10 +1694,10 @@ export default function App() {
     [sortedThreads, threadMetadata]
   );
 
+  const today = useLocalCalendarDay();
   const recentThreadGroups = useMemo(() => {
     if (manualOrder?.recent?.length) return recentThreads.length ? [{ label: "Мой порядок", items: recentThreads }] : [];
     const groups = new Map<string, CodexThread[]>();
-    const today = localCalendarDay(new Date());
     recentThreads.forEach((thread) => {
       const key = threadDateGroup(thread.updatedAt, today);
       const items = groups.get(key);
@@ -1717,7 +1705,7 @@ export default function App() {
       else groups.set(key, [thread]);
     });
     return Array.from(groups.entries()).map(([label, items]) => ({ label, items }));
-  }, [recentThreads, manualOrder]);
+  }, [recentThreads, manualOrder, today]);
 
   const turnDisplay = useMemo(() => buildTurnDisplay(messages), [messages]);
 
@@ -4703,7 +4691,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.92";
+  const appVersion = "1.11.93";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

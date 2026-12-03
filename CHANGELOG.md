@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.93 - 2026-12-03
+
+- Returning to an open window on the next day refreshes the sidebar’s date groups without reloading the chat, requesting new history, or polling a clock.
+
 ## 1.11.92 - 2026-12-03
 
 - The sidebar groups chats by local calendar date rather than elapsed 24-hour periods. A daylight-saving transition no longer puts yesterday’s chat under Today.

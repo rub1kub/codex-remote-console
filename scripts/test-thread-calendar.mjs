@@ -4,13 +4,14 @@ export async function testThreadCalendar(page, base) {
   const profile = { id: "calendar", name: "Календарь", projectPath: "/fixture/calendar", mode: "local" };
   const ages = [0, 1, 2, 6, 7];
   const expected = ["Сегодня", "Вчера", "На этой неделе", "На этой неделе", "Ранее"];
-  let threads = [];
+  let threads = [], listReads = 0, chatReads = 0;
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
   await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
     const q = JSON.parse(raw), emit = obj => socket.send(JSON.stringify(obj));
     if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
-    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: threads } });
+    if (q.type === "listThreads") { listReads++; emit({ type: "threads", viewId: q.viewId, result: { data: threads } }); }
+    if (q.type === "readThread") { chatReads++; emit({ type: "thread", viewId: q.viewId, result: { thread: threads.find(t => t.id === q.threadId) } }); }
   }));
   const cdp = await page.context().newCDPSession(page);
   try {
@@ -32,6 +33,22 @@ export async function testThreadCalendar(page, base) {
       const groups = await page.locator(".thread-date-group [data-thread-id]").evaluateAll(rows =>
         rows.map(row => [row.dataset.threadId, row.closest("section").querySelector(".thread-group-label").textContent]));
       assert.deepEqual(groups, ages.map((d, i) => ["day-" + d, expected[i]]), timezoneId + " " + now);
+    }
+    const active = page.locator('[data-thread-id="day-0"]');
+    await active.locator(".thread-main").click();
+    await page.getByRole("heading", { name: "В этом чате пока нет сообщений" }).waitFor();
+    const editor = page.locator(".composer textarea"), draft = "Сохранить этот черновик";
+    await editor.fill(draft); await editor.evaluate(el => el.setSelectionRange(3, 7));
+    const before = [listReads, chatReads];
+    for (const [time, event, group] of [["2026-03-10T09:00:00Z", "focus", "Вчера"],
+      ["2026-03-11T09:00:00Z", "visibilitychange", "На этой неделе"]]) {
+      await page.clock.setFixedTime(new Date(time));
+      await page.evaluate(type => (type === "focus" ? window : document).dispatchEvent(new Event(type)), event);
+      await page.locator(".thread-date-group").filter({ has: page.getByText(group, { exact: true }) })
+        .locator('[data-thread-id="day-0"].active').waitFor({ timeout: 2500 });
+      assert.deepEqual([listReads, chatReads], before, "regrouping should not reload history");
+      assert.deepEqual(await editor.evaluate(el => [el.value, el.selectionStart, el.selectionEnd, document.activeElement === el]),
+        [draft, 3, 7, true]);
     }
   } finally { await cdp.detach(); }
 }
