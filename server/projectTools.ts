@@ -393,7 +393,7 @@ export async function stageProjectPaths(
   await runChecked(
     profile,
     secrets,
-    `git add -- ${cleanPaths.map(shellQuote).join(" ")}`,
+    `git --literal-pathspecs add -- ${cleanPaths.map(shellQuote).join(" ")}`,
     "Unable to stage project paths."
   );
   return getProjectGitStatus(profile, secrets);
@@ -408,9 +408,9 @@ export async function unstageProjectPaths(
   const pathArgs = cleanPaths.map(shellQuote).join(" ");
   const command = [
     "if git rev-parse --verify HEAD >/dev/null 2>&1; then",
-    `git restore --staged -- ${pathArgs}`,
+    `git --literal-pathspecs restore --staged -- ${pathArgs}`,
     "else",
-    `git update-index --force-remove -- ${pathArgs}`,
+    `git --literal-pathspecs update-index --force-remove -- ${pathArgs}`,
     "fi"
   ].join("\n");
   await runChecked(profile, secrets, command, "Unable to unstage project paths.");

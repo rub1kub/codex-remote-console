@@ -264,7 +264,7 @@ presentation layer. При переименовании список и заго
 
 | Метод | Route | Body дополнительно | Эффект |
 |---|---|---|---|
-| POST | `/api/project/git/stage` | `paths: string[]` | Git stage, максимум 100 путей |
+| POST | `/api/project/git/stage` | `paths: string[]` | Git stage, максимум 100 путей; при stage и unstage пути буквальные, даже если в имени есть квадратные скобки |
 | POST | `/api/project/git/unstage` | `paths: string[]` | Git unstage; для переименования панель передаёт оба имени в одном пакете, но считает их одной выбранной строкой |
 | POST | `/api/project/git/commit` | `message: string` | Commit staged changes |
 | POST | `/api/project/git/push` | — | Push текущей branch/upstream |

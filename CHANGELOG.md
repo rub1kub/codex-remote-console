@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.60 - 2026-12-03
+
+- Staging or unstaging a file in the Git panel now treats its name literally. Selecting a route such as `pages/[id].tsx` no longer changes the index for neighboring files.
+
 ## 1.11.59 - 2026-12-03
 
 - Importing projects now keeps SSH profiles on different ports, even with the same target and directory. A port left to SSH configuration stays distinct from an explicitly specified port; importing the same bundle twice still skips duplicates.

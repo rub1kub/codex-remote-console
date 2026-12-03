@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -29,6 +29,35 @@ function assert(condition, message) {
 
 async function git(root, ...args) {
   return execFileAsync("git", args, { cwd: root });
+}
+
+async function testLiteralSelection(root, profile, outside) {
+  const selected = "pages/[id].tsx", neighbors = ["pages/d.tsx", "pages/i.tsx"];
+  const repo = await mkdtemp(path.join(root, "selection-"));
+  const local = { ...profile, projectPath: repo };
+  await git(repo, "init", "--quiet");
+  await mkdir(path.join(repo, "pages"));
+  const indexed = async () => (await git(repo, "diff", "--cached", "--name-only", "-z")).stdout;
+  for (const phase of ["new", "modified"]) {
+    for (const name of [selected, ...neighbors]) await writeFile(path.join(repo, name), phase);
+    await stageProjectPaths(local, {}, [selected]);
+    assert(await indexed() === selected + "\0", phase + ": selected route staged its neighbors");
+    await git(repo, "add", "--", "pages");
+    await unstageProjectPaths(local, {}, [selected]);
+    assert(await indexed() === neighbors.join("\0") + "\0", phase + ": unstaging route changed its neighbors");
+    assert(await readFile(path.join(repo, selected), "utf8") === phase, phase + ": working file changed");
+    if (phase === "new") {
+      await git(repo, "add", "--", "pages");
+      await git(repo, "-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture");
+    }
+  }
+  const before = await indexed();
+  await symlink(outside, path.join(repo, "external"), process.platform === "win32" ? "junction" : "dir");
+  for (const invalid of [path.join(repo, selected), "../outside", "external/HEAD"]) {
+    let refused = false;
+    try { await stageProjectPaths(local, {}, [invalid]); } catch { refused = true; }
+    assert(refused && await indexed() === before, "invalid path affected index");
+  }
 }
 
 async function main() {
@@ -166,6 +195,7 @@ async function main() {
       file.originalPath === "file with spaces.txt"
     ), "status did not parse a staged rename");
 
+    await testLiteralSelection(root, profile, remoteRoot);
     console.log("project tools tests: ok");
   } finally {
     await rm(root, { recursive: true, force: true });
