@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { Client } from "ssh2";
+import { shellQuote, shellQuotePath } from "./shellQuote";
 
 import type {
   AppPreferences,
@@ -46,24 +47,6 @@ export type CodexCliStatus = {
 };
 
 const COMMAND_TIMEOUT_MS = 180_000;
-
-function shellQuote(value: string) {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
-
-function shellQuotePath(value: string) {
-  if (value === "~") return "~";
-  if (value.startsWith("~/")) {
-    const rest = value
-      .slice(2)
-      .split("/")
-      .filter(Boolean)
-      .map(shellQuote)
-      .join("/");
-    return rest ? `~/${rest}` : "~";
-  }
-  return shellQuote(value);
-}
 
 function expandLocalPath(value: string) {
   if (value === "~") return os.homedir();

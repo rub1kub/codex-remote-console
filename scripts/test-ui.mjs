@@ -35,6 +35,7 @@ import { testChatCompaction } from "./test-chat-compaction.mjs";
 import { testChatSearch } from "./test-chat-search.mjs";
 import { testDiffCopy } from "./test-diff-copy.mjs";
 import { testChangedFileSelection } from "./test-changed-file-selection.mjs";
+import { testCliCommandPath } from "./test-cli-command-path.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
 import { testAppUpdates } from "./test-app-updates.mjs";
@@ -44,6 +45,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "cli-command-path": (page, base) => testCliCommandPath(page, base, dataDir),
   "changed-file-selection": (page, base) => testChangedFileSelection(page, base, dataDir),
   "thread-hiding": testThreadHiding,
   "quick-commands": testQuickCommands,

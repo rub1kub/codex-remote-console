@@ -131,6 +131,7 @@ import type {
   UserInput
 } from "./types";
 import { endpointKey } from "../server/sshEndpoint";
+import { shellQuotePath } from "../server/shellQuote";
 import { MAX_QUICK_COMMANDS, uniqueQuickCommands } from "../server/quickCommands";
 import type { OrderChange, OrderSection, ThreadOrder } from "../server/threadOrder";
 import { ThreadReorderList } from "./ThreadReorderList";
@@ -4292,7 +4293,8 @@ export default function App() {
   }
 
   function codexCommand(subcommand: string) {
-    return `${selectedProfile?.codexBin || "codex"} ${subcommand}`.trim();
+    const executable = selectedProfile?.codexBin || "codex";
+    return `${executable === "codex" ? "codex" : shellQuotePath(executable)} ${subcommand}`.trim();
   }
 
   function handleSlashInput(text: string) {
@@ -4660,7 +4662,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.76";
+  const appVersion = "1.11.77";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -4777,7 +4779,7 @@ export default function App() {
         detail: "codex doctor --summary",
         icon: <Check size={15} />,
         disabled: !selectedProfileId,
-        run: () => openProjectCommands(`${selectedProfile?.codexBin || "codex"} doctor --summary --ascii`)
+        run: () => openProjectCommands(codexCommand("doctor --summary --ascii"))
       },
       {
         id: "features",
@@ -4785,7 +4787,7 @@ export default function App() {
         detail: "codex features list",
         icon: <SlidersHorizontal size={15} />,
         disabled: !selectedProfileId,
-        run: () => openProjectCommands(`${selectedProfile?.codexBin || "codex"} features list`)
+        run: () => openProjectCommands(codexCommand("features list"))
       },
       {
         id: "review",

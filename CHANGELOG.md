@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.77 - 2026-12-03
+
+- Codex shortcuts in the palette and composer now run the configured executable even when its path contains spaces or apostrophes. Opening a shortcut still only prepares the command for review.
+
 ## 1.11.76 - 2026-12-03
 
 - Changed-file buttons in task details and chat replies distinguish same-named files by folder. Selecting one shows and copies only that file’s Git patch; the status and panel heading use the same path.

@@ -10,6 +10,7 @@ import path from "node:path";
 import readline from "node:readline";
 import type { Writable } from "node:stream";
 import { Client, type ClientChannel } from "ssh2";
+import { shellQuote, shellQuotePath } from "./shellQuote";
 
 import type {
   CodexProfile,
@@ -92,24 +93,6 @@ function hasDisplayableHistoryItems(turns: ThreadTurn[]) {
 
     return value.type === "commandExecution" || value.type === "fileChange";
   }));
-}
-
-function shellQuote(value: string) {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
-
-function shellQuotePath(value: string) {
-  if (value === "~") return "~";
-  if (value.startsWith("~/")) {
-    const rest = value
-      .slice(2)
-      .split("/")
-      .filter(Boolean)
-      .map(shellQuote)
-      .join("/");
-    return rest ? `~/${rest}` : "~";
-  }
-  return shellQuote(value);
 }
 
 function expandLocalPath(value: string) {
@@ -366,7 +349,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       clientInfo: {
         name: "codex_remote_console",
         title: "Codex Remote Console",
-        version: "1.11.76"
+        version: "1.11.77"
       },
       capabilities: {
         experimentalApi: true
