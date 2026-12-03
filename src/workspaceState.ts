@@ -20,6 +20,7 @@ export type WorkspaceTaskStatus =
   | "completed"
   | "failed"
   | "interrupted"
+  | "unconfirmed"
   | "waiting";
 
 export type WorkspaceTaskMetrics = {
@@ -72,6 +73,7 @@ export type WorkspaceStateUpdateResult = {
 
 type StoredWorkspaceState = {
   version: typeof WORKSPACE_STATE_VERSION;
+  desktopRunId?: string;
   data: WorkspaceState;
 };
 
@@ -87,6 +89,7 @@ const taskStatuses = new Set<WorkspaceTaskStatus>([
   "completed",
   "failed",
   "interrupted",
+  "unconfirmed",
   "waiting"
 ]);
 
@@ -260,33 +263,46 @@ export function workspaceChatKey(profileId: string, threadId: string) {
   return `${encodeURIComponent(profileId)}:${encodeURIComponent(threadId)}`;
 }
 
-export function loadWorkspaceState(storage: UiStorage | null = browserStorage()): WorkspaceState {
+export function loadWorkspaceState(storage?: UiStorage | null): WorkspaceState {
+  if (storage === undefined) return openWorkspaceView().initial;
   try { return decodeWorkspaceState(storage?.getItem(WORKSPACE_STATE_STORAGE_KEY) ?? null); }
   catch { return createEmptyWorkspaceState(); }
 }
 
-function decodeWorkspaceState(raw: string | null): WorkspaceState {
+function decodeWorkspaceState(raw: string | null, desktopRunId?: string): WorkspaceState {
   try {
     if (!raw) return createEmptyWorkspaceState();
     const stored: unknown = JSON.parse(raw);
     if (!isRecord(stored) || stored.version !== WORKSPACE_STATE_VERSION) {
       return createEmptyWorkspaceState();
     }
-    return sanitizeWorkspaceState(stored.data);
+    const state = sanitizeWorkspaceState(stored.data);
+    if (desktopRunId && stored.desktopRunId !== desktopRunId) {
+      state.tasks = state.tasks.map(task => {
+        if (task.status !== "running" && task.status !== "waiting") return task;
+        // A queued item has never started; an approval wait belongs to an actual turn.
+        if (task.status === "waiting" && task.startedAt === undefined) {
+          return { ...task, status: "interrupted", unread: true, summary: "Не отправлено: очередь не сохраняется при закрытии приложения." };
+        }
+        return { ...task, status: "unconfirmed", unread: true };
+      });
+    }
+    return state;
   } catch {
     return createEmptyWorkspaceState();
   }
 }
 
-function encodeWorkspaceState(state: WorkspaceState) {
-  const stored: StoredWorkspaceState = { version: WORKSPACE_STATE_VERSION, data: sanitizeWorkspaceState(state) };
+function encodeWorkspaceState(state: WorkspaceState, desktopRunId?: string) {
+  const stored: StoredWorkspaceState = { version: WORKSPACE_STATE_VERSION, desktopRunId, data: sanitizeWorkspaceState(state) };
   return JSON.stringify(stored);
 }
 
 export function saveWorkspaceState(
   state: WorkspaceState,
-  storage: UiStorage | null = browserStorage()
+  storage?: UiStorage | null
 ) {
+  if (storage === undefined) return openWorkspaceView().save(state);
   if (!storage) return false;
   try {
     storage.setItem(WORKSPACE_STATE_STORAGE_KEY, encodeWorkspaceState(state));
@@ -342,16 +358,16 @@ function mergeWorkspaceEdits(before: WorkspaceState, next: WorkspaceState, share
 export function openWorkspaceView() {
   const key = WORKSPACE_STATE_STORAGE_KEY, storage = browserStorage();
   const native = typeof window !== "undefined" ? window.codexRemote?.uiState : undefined;
-  let raw: string | null = null, revision = -1;
+  let raw: string | null = null, revision = -1, desktopRunId: string | undefined;
   try {
     let first = native?.read(key);
     if (!first?.known) {
       raw = storage?.getItem(key) ?? null;
       if (native && raw !== null) first = native.read(key); // after legacy migration
     }
-    if (first?.ok) { revision = first.revision; raw = first.value ?? null; }
+    if (first?.ok) { revision = first.revision; raw = first.value ?? null; desktopRunId = first.desktopRunId; }
   } catch { /* start empty if storage is unavailable */ }
-  const initial = decodeWorkspaceState(raw);
+  const initial = decodeWorkspaceState(raw, desktopRunId);
   if (native) raw = null; // desktop compares revisions, not whole strings
   let baseline = initial, shared = initial;
   function refresh() {
@@ -365,7 +381,7 @@ export function openWorkspaceView() {
       if (value === raw) return false;
       raw = value;
     }
-    shared = decodeWorkspaceState(raw);
+    shared = decodeWorkspaceState(raw, desktopRunId);
     return true;
   }
   return {
@@ -381,7 +397,7 @@ export function openWorkspaceView() {
       try {
         if (!native) refresh();
         do {
-          const merged = mergeWorkspaceEdits(baseline, next, shared), encoded = encodeWorkspaceState(merged);
+          const merged = mergeWorkspaceEdits(baseline, next, shared), encoded = encodeWorkspaceState(merged, desktopRunId);
           if (native) {
             const committed = native.commitWorkspace(revision, encoded);
             if (committed === null) continue;
@@ -400,8 +416,13 @@ export function openWorkspaceView() {
 
 export function updateWorkspaceState(
   updater: (current: WorkspaceState) => WorkspaceState,
-  storage: UiStorage | null = browserStorage()
+  storage?: UiStorage | null
 ): WorkspaceStateUpdateResult {
+  if (storage === undefined) {
+    const view = openWorkspaceView();
+    const state = sanitizeWorkspaceState(updater(view.initial));
+    return { state, persisted: view.save(state) };
+  }
   const state = sanitizeWorkspaceState(updater(loadWorkspaceState(storage)));
   return { state, persisted: saveWorkspaceState(state, storage) };
 }

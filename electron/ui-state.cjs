@@ -1,4 +1,5 @@
 const { mkdir, readFile, rename, writeFile } = require("node:fs/promises");
+const { randomUUID } = require("node:crypto");
 const path = require("node:path");
 
 // No paths or arbitrary storage keys cross the renderer boundary.
@@ -9,6 +10,7 @@ const keys = new Set([
 const maxChars = 5 * 1024 * 1024;
 
 async function openUiState(directory) {
+  const desktopRunId = randomUUID(); // shared by all windows until the desktop process exits
   const values = new Map(), writes = new Map(), failed = new Set();
   const revisions = new Map();
   const queued = new Set();
@@ -60,7 +62,7 @@ async function openUiState(directory) {
       if (!keys.has(key)) return { ok: false };
       const revision = revisions.get(key) ?? 0;
       if (since === revision) return { ok: true, revision, unchanged: true };
-      return { ok: true, revision, known: values.has(key), value: values.get(key) ?? null };
+      return { ok: true, revision, desktopRunId, known: values.has(key), value: values.get(key) ?? null };
     },
     write(key, value) {
       if (!keys.has(key) || !(value === null || (typeof value === "string" && value.length <= maxChars))) return false;

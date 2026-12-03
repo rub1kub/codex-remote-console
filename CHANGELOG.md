@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.72 - 2026-12-03
+
+- After a desktop restart the task center distinguishes an unconfirmed turn from a live one, and an unsent queue item from an approval wait. Reconnecting does not resend either. Opening another window in the same run leaves live tasks alone.
+
 ## 1.11.71 - 2026-12-03
 
 - Text attachments within the existing 220,000-byte limit are sent in full, including the last line. The composer no longer silently cuts accepted files at 120,000 UTF-16 code units.

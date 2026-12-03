@@ -45,6 +45,7 @@ const statusLabels: Record<WorkspaceTaskStatus, string> = {
   completed: "Готово",
   failed: "Ошибка",
   interrupted: "Прервано",
+  unconfirmed: "Статус неизвестен",
   waiting: "Ожидает"
 };
 
@@ -110,7 +111,7 @@ function matchesFilter(task: WorkspaceTaskRecord, filter: TaskCenterFilter) {
   if (filter === "all") return true;
   if (filter === "running") return task.status === "running";
   if (filter === "completed") return task.status === "completed";
-  return task.status === "failed" || task.status === "interrupted" || task.status === "waiting";
+  return task.status === "failed" || task.status === "interrupted" || task.status === "waiting" || task.status === "unconfirmed";
 }
 
 function formatDuration(milliseconds: number) {
@@ -143,6 +144,7 @@ function StatusIcon({ status }: { status: WorkspaceTaskStatus }) {
   if (status === "completed") return <CheckCircle2 {...props} color="#278153" />;
   if (status === "failed") return <CircleAlert {...props} color="#c14f49" />;
   if (status === "interrupted") return <CirclePause {...props} color="#a56b24" />;
+  if (status === "unconfirmed") return <CircleAlert {...props} color="#a56b24" />;
   return <Clock3 {...props} color="#7968a8" />;
 }
 
@@ -288,6 +290,9 @@ export function TaskCenter({
           </div>
         ) : visibleTasks.map((task) => {
           const metrics = metricLabels(task);
+          const summary = task.status === "unconfirmed"
+            ? task.threadId ? "Приложение было закрыто до получения результата. Проверьте историю чата." : "Приложение было закрыто до получения результата."
+            : task.summary;
           const expanded = !task.threadId && detailId === task.id;
           const draft = expanded ? getDraftContext?.(task) : undefined;
           const timestamp = task.completedAt ?? task.updatedAt ?? task.startedAt ?? task.createdAt;
@@ -307,8 +312,8 @@ export function TaskCenter({
               <span style={{ display: "grid", width: 22, height: 22, placeItems: "center" }}><StatusIcon status={task.status} /></span>
               <span style={{ display: "grid", minWidth: 0, gap: 4 }}>
                 <strong style={{ overflow: "hidden", fontSize: 12, lineHeight: 1.35, textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{task.title}</strong>
-                {task.summary && (
-                  <span style={{ display: "-webkit-box", overflow: "hidden", fontSize: 11, lineHeight: 1.35, WebkitBoxOrient: "vertical", WebkitLineClamp: expanded ? undefined : 2, ...mutedStyle }}>{task.summary}</span>
+                {summary && (
+                  <span style={{ display: "-webkit-box", overflow: "hidden", fontSize: 11, lineHeight: 1.35, WebkitBoxOrient: "vertical", WebkitLineClamp: expanded ? undefined : 2, ...mutedStyle }}>{summary}</span>
                 )}
                 {!task.threadId && <span style={{ fontSize: 12, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
                   {expanded
