@@ -306,7 +306,7 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `forkThread` | `threadId`, `viewId` | `thread/fork`; до ответа повтор недоступен. Созданная после перехода в другой чат копия не перехватывает выбор и доступна по кнопке. Отказ и повтор привязаны к исходному чату. |
 | `archiveThread` | `threadId` | `thread/archive` |
 | `unarchiveThread` | `threadId` | `thread/unarchive` |
-| `deleteThread` | `threadId` | `thread/delete` |
+| `deleteThread` | `threadId`, `viewId` операции | `thread/delete`; ответ или отказ относится к этому запросу, а не к открытой истории |
 | `compactThread` | `threadId`, request `viewId` | `thread/compact/start`; подтверждение `{}` не является началом или завершением turn |
 | `reviewStart` | `target`, optional thread | native `review/start` |
 | `sendMessage` | text/input | resume/start thread, then `turn/start` |
@@ -1120,6 +1120,9 @@ Thread presentation:
   последней обычной страницы текущего проекта и состояния архива (размер
   задаётся `historyLimit`). Вне подключения поиск отключён.
 - Архивирование, восстановление и удаление меняют список после ответа Codex.
+  Пока подтверждённое удаление выполняется, его статус виден в строке чата,
+  второе подтверждение того же удаления недоступно. После отказа можно
+  повторить с новым подтверждением; сообщения об ошибках других чатов остаются.
   При отказе чат остаётся на месте с видимой ошибкой. Отдельное локальное
   скрытие не удаляет чат на сервере. Из центра задач чат читается по ID,
   независимо от фильтра или размера списка в сайдбаре.
@@ -1599,7 +1602,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 Для готовой сборки можно запустить только затронутый сценарий:
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
-`--only=terminal-input`, `--only=thread-order`, `--only=thread-pins`, `--only=attachment-delivery`, `--only=new-chat-draft`, `--only=skill-mentions`
+`--only=terminal-input`, `--only=thread-order`, `--only=thread-pins`, `--only=thread-deletion`, `--only=attachment-delivery`, `--only=new-chat-draft`, `--only=skill-mentions`
 а также `--only=turn-steering`, `--only=chat-fork`, `--only=project-destinations`, `--only=app-updates`, `--only=file-copy`, `--only=diff-copy`, `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. Проверка `node scripts/test-app-update-api.mjs` использует реальный loopback endpoint и подменяет только GitHub. В одноразовых локальных
 проектах эти проверки используют настоящее сохранение инструкций и поиск по содержимому,
 соответственно, без запуска Codex CLI.

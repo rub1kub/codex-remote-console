@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.51 - 2026-12-03
+
+- Each chat now shows when deletion is pending and rejects duplicate confirmations. A failed deletion stays on that chat; a successful retry removes it without dismissing errors in another chat.
+
 ## 1.11.50 - 2026-12-03
 
 - Empty text files and text files identified by extension when their MIME type is missing now reach the agent. Files that cannot be sent are named and rejected at selection, rather than appearing as attachments in messages that never included them.

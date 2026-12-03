@@ -9,6 +9,7 @@ import { testChat } from "./test-chat.mjs";
 import { testControlStates } from "./test-control-states.mjs";
 import { testThreadOrder } from "./test-thread-order.mjs";
 import { testThreadPins } from "./test-thread-pins.mjs";
+import { testThreadDeletion } from "./test-thread-deletion.mjs";
 import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
 import { testUserJourney } from "./test-user-journey.mjs";
 import { testPreferenceSaves } from "./test-preference-saves.mjs";
@@ -39,7 +40,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 const focusedChecks = {
   "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
   "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput, "terminal-input": testTerminalInput,
-  "thread-order": testThreadOrder, "thread-pins": testThreadPins, "attachment-delivery": testAttachmentDelivery,
+  "thread-order": testThreadOrder, "thread-pins": testThreadPins, "thread-deletion": testThreadDeletion, "attachment-delivery": testAttachmentDelivery,
   "new-chat-draft": testNewChatDraft, "skill-mentions": testSkillMentions,
   "instruction-save": (page, base) => testInstructionSave(page, base, dataDir),
   "match-preview": (page, base) => testMatchPreview(page, base, dataDir),

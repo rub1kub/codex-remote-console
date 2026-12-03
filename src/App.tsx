@@ -68,6 +68,7 @@ import { useSkillCatalog } from "./useSkillCatalog";
 import { useChatCompaction } from "./useChatCompaction";
 import { attachmentsToInput, buildAttachmentFromFile, type ComposerAttachment } from "./composerAttachments";
 import { useThreadPins } from "./useThreadPins";
+import { useThreadDeletions } from "./useThreadDeletions";
 import { useTurnSteering } from "./useTurnSteering";
 import { fileMatchPreview } from "./fileMatchPreview";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
@@ -1275,7 +1276,7 @@ export default function App() {
     }
   }, [renamingThread]);
   const [deletingThread, setDeletingThread] = useState<CodexThread | null>(null);
-  const [pendingDeleteThreadId, setPendingDeleteThreadId] = useState("");
+  const deletions = useThreadDeletions();
   const [isCommandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const [isSettingsClosing, setSettingsClosing] = useState(false);
@@ -3306,15 +3307,13 @@ export default function App() {
     }
 
     if (message.type === "threadDeleted") {
-      setPendingDeleteThreadId((current) =>
-        current === message.threadId ? "" : current
-      );
       if (message.archiveError) {
         setError({ operation: "archiveThread", threadId: message.threadId,
           text: "Не удалось архивировать чат. " + friendlyErrorMessage(message.archiveError) });
         return;
       }
       const operation = message.archived ? "archiveThread" : message.restored ? "unarchiveThread" : null;
+      if (!operation && !deletions.settle(message.threadId, message.viewId)) return;
       if (operation) setError(current => typeof current !== "string" &&
         current.operation === operation && current.threadId === message.threadId ? "" : current);
       setSearchIndex(current => current.filter(t => t.id !== message.threadId));
@@ -3391,7 +3390,10 @@ export default function App() {
         return;
       }
       if (message.operation === "newThread" && pendingCreation.current?.viewId === message.viewId) finishCreation();
-      if (message.operation === "deleteThread") setPendingDeleteThreadId("");
+      if (message.operation === "deleteThread") {
+        deletions.settle(message.threadId, message.viewId, friendlyErrorMessage(message.message));
+        return;
+      }
       if (message.operation === "sendMessage" && message.clientTaskId) {
         const id = message.clientTaskId;
         const draft = pendingSends.current.get(id);
@@ -3996,6 +3998,8 @@ export default function App() {
   }
 
   function leaveTaskConnection() {
+    setDeletingThread(null);
+    deletions.reset();
     turnSteering.reset();
     pendingFork.current = null;
     setForkNotice(null);
@@ -4179,13 +4183,17 @@ export default function App() {
     }
   }
 
-  async function confirmDeleteThread() {
-    if (!deletingThread) return;
+  function askDeleteThread(thread: CodexThread) {
+    if (connectionRef.current === "connected" && !deletions.pending.current.has(thread.id)) setDeletingThread(thread);
+  }
 
-    const thread = deletingThread;
+  function confirmDeleteThread() {
+    if (!deletingThread || connectionRef.current !== "connected" || wsRef.current?.readyState !== WebSocket.OPEN) return;
+    const id = deletingThread.id;
+    const request = ++viewSequence.current;
+    if (!deletions.begin(id, request)) return;
     setDeletingThread(null);
-    setPendingDeleteThreadId(thread.id);
-    send({ type: "deleteThread", threadId: thread.id });
+    send({ type: "deleteThread", threadId: id, viewId: request });
   }
 
   async function hideActiveThreadLocally() {
@@ -4341,7 +4349,7 @@ export default function App() {
         archiveActiveThread();
         return true;
       case "delete":
-        if (activeThread) setDeletingThread(activeThread);
+        if (activeThread) askDeleteThread(activeThread);
         return true;
       case "compact":
         compactThread();
@@ -4657,7 +4665,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.50";
+  const appVersion = "1.11.51";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -4979,7 +4987,9 @@ export default function App() {
   const renderThreadRow = (thread: CodexThread) => {
     const pinned = Boolean(threadMetadata[thread.id]?.pinned);
     const isThreadLoading = loadingThreadId === thread.id;
-    const isDeleting = pendingDeleteThreadId === thread.id;
+    const deletion = deletions.rows[thread.id];
+    const isDeleting = deletion?.phase === "pending";
+    const deleteHint = deletion?.phase === "failed" ? `Не удалось удалить чат: ${deletion.message}` : "Удаляю чат…";
     const threadTitle = displayTitleOf(thread, threadMetadata[thread.id]);
     const compactRow = compaction.rows[thread.id];
     const pinNotice = pins.notices[thread.id];
@@ -5005,6 +5015,8 @@ export default function App() {
           onClick={() => selectThread(thread)} disabled={isDeleting}>
           <span>{threadTitle}</span>
           <small>{formatDate(thread.updatedAt)} · {thread.source}</small>
+          {deletion && <small role={isDeleting ? "status" : "alert"} title={deleteHint}
+            className={`compact-feedback ${deletion.phase}`}>{deleteHint}</small>}
           {compactRow && <small role="status" title={compactRow.label} className={`compact-feedback ${compactRow.phase}`}>{compactRow.label}</small>}
           {pinNotice && <small role={pinNotice.phase === "failed" ? "alert" : "status"} title={pinHint}
             className={`compact-feedback ${pinNotice.phase}`}>{pinHint}</small>}
@@ -7456,8 +7468,9 @@ export default function App() {
             type="button"
             role="menuitem"
             className="danger"
+            disabled={connection !== "connected" || deletions.rows[threadMenu.thread.id]?.phase === "pending"}
             onClick={() => {
-              setDeletingThread(threadMenu.thread);
+              askDeleteThread(threadMenu.thread);
               setThreadMenu(null);
             }}
           >
