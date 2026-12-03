@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.56 - 2026-12-03
+
+- Confirming a word with an input method no longer runs a command. The palette leaves candidate selection and cancellation to the input method and acts on a separate Enter.
+
 ## 1.11.55 - 2026-12-03
 
 - The history limit no longer resets between keystrokes. Enter or leaving the field saves a whole number from 10 to 300; incomplete or out-of-range values leave the saved setting untouched.

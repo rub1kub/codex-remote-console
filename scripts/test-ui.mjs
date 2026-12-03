@@ -11,7 +11,7 @@ import { testThreadOrder } from "./test-thread-order.mjs";
 import { testThreadPins } from "./test-thread-pins.mjs";
 import { testThreadDeletion } from "./test-thread-deletion.mjs";
 import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
-import { testUserJourney } from "./test-user-journey.mjs";
+import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
 import { testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
 import { testModelSelection } from "./test-model-selection.mjs";
 import { testProfileRemoval } from "./test-profile-removal.mjs";
@@ -49,7 +49,7 @@ const focusedChecks = {
   "diff-copy": (page, base) => testDiffCopy(page, base, dataDir),
   "file-copy": (page, base) => testFileCopy(page, base, dataDir), "app-updates": testAppUpdates,
   "project-destinations": testProjectDestinations, "chat-fork": testChatFork, "turn-steering": testTurnSteering,
-  "review-lifecycle": testReviewLifecycle, "history-limit": testHistoryLimit
+  "review-lifecycle": testReviewLifecycle, "history-limit": testHistoryLimit, "palette-ime": testPaletteComposition
 };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 const selectedChecks = only?.split(",");
@@ -368,6 +368,9 @@ async function runFull() {
   const journey = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testUserJourney(journey, baseUrl);
   await journey.close();
+  const paletteIme = await browser.newPage();
+  await testPaletteComposition(paletteIme, baseUrl);
+  await paletteIme.close();
   const preferences = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testPreferenceSaves(preferences, baseUrl);
   await preferences.close();

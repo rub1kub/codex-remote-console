@@ -4678,7 +4678,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.55";
+  const appVersion = "1.11.56";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7351,6 +7351,11 @@ export default function App() {
                 value={commandQuery}
                 onChange={(event) => setCommandQuery(event.target.value)}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+                    // The IME owns candidate navigation, confirmation and cancellation.
+                    event.stopPropagation();
+                    return;
+                  }
                   if (event.key === "Enter") {
                     event.preventDefault();
                     const action = filteredCommandActions.find((item) => !item.disabled);

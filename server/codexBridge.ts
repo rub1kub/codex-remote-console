@@ -366,7 +366,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       clientInfo: {
         name: "codex_remote_console",
         title: "Codex Remote Console",
-        version: "1.11.55"
+        version: "1.11.56"
       },
       capabilities: {
         experimentalApi: true

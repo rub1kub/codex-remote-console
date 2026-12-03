@@ -1,6 +1,26 @@
 import assert from "node:assert/strict";
 import { paint } from "./test-control-states.mjs";
 
+export async function testPaletteComposition(page, url) {
+  await page.goto(url);
+  await page.keyboard.press("Control+k");
+  const search = page.getByPlaceholder("Что сделать?");
+  await search.fill("Настройки");
+  for (const [key, isComposing, keyCode] of [
+    ["Enter", true, 13], ["Enter", false, 229], ["ArrowDown", true, 40], ["Escape", true, 27]
+  ]) {
+    const untouched = await search.evaluate((el, init) => {
+      const event = new KeyboardEvent("keydown", { ...init, bubbles: true, cancelable: true });
+      return el.dispatchEvent(event) && el.isConnected && document.activeElement === el;
+    }, { key, isComposing, keyCode });
+    assert(untouched, `IME key ${key}/${keyCode} was consumed by the palette`);
+    assert(await search.isVisible(), "palette closed before composition ended");
+  }
+  await search.press("Enter");
+  await page.getByRole("dialog", { name: "Настройки", exact: true }).waitFor();
+  assert.equal(await search.count(), 0);
+}
+
 async function testAttachmentLimits(page, composer) {
   const chooser = page.locator('.composer-box input[type="file"]');
   const notice = page.locator(".attachment-notice");
