@@ -4340,13 +4340,7 @@ export default function App() {
     return `${executable === "codex" ? "codex" : shellQuotePath(executable)} ${subcommand}`;
   }
 
-  function handleSlashInput(text: string) {
-    const match = /^\/\s*(\S+)(?:\s([\s\S]*))?$/.exec(text);
-    if (!match) return false;
-    const command = match[1].toLowerCase();
-    // Only the first separator belongs to the shortcut. Its payload can be a shell script.
-    const argument = match[2]?.trim() ? match[2] : "";
-
+  function handleBareSlash(command: string) {
     switch (command) {
       case "diff":
         void openProjectDiff();
@@ -4359,10 +4353,6 @@ export default function App() {
       case "health":
       case "status":
         void openProjectHealth();
-        return true;
-      case "commands":
-      case "cmd":
-        openProjectCommands(argument);
         return true;
       case "terminal":
         openTerminalDrawer();
@@ -4404,6 +4394,28 @@ export default function App() {
       case "mention":
         setInput("@");
         return true;
+      case "skills":
+        setInput((current) => (current ? `${current.trim()} @skill:` : "@skill:"));
+        return true;
+      case "logout":
+        openProjectCommands(codexCommand("logout"));
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  function handleSlashInput(text: string) {
+    const match = /^\/(\S+)(?:\s([\s\S]*))?$/.exec(text);
+    if (!match) return false;
+    const command = match[1].toLowerCase();
+    // Only the first separator belongs to the shortcut. Its payload can be a shell script.
+    const argument = match[2]?.trim() ? match[2] : "";
+    switch (command) {
+      case "commands":
+      case "cmd":
+        openProjectCommands(argument);
+        return true;
       case "review":
         startNativeReview(parseReviewTarget(argument));
         return true;
@@ -4424,9 +4436,6 @@ export default function App() {
       case "login":
         openProjectCommands(codexCommand(argument ? `login ${argument}` : "login"));
         return true;
-      case "logout":
-        openProjectCommands(codexCommand("logout"));
-        return true;
       case "app-server":
         openProjectCommands(codexCommand(argument ? `app-server ${argument}` : "app-server --help"));
         return true;
@@ -4442,9 +4451,6 @@ export default function App() {
       case "exec-server":
         openProjectCommands(codexCommand(argument ? `exec-server ${argument}` : "exec-server --help"));
         return true;
-      case "skills":
-        setInput((current) => (current ? `${current.trim()} @skill:` : "@skill:"));
-        return true;
       case "cloud":
         openProjectCommands(codexCommand(argument ? `cloud ${argument}` : "cloud"));
         return true;
@@ -4458,7 +4464,8 @@ export default function App() {
         submitTaskOrQueue(argument ? `/goal ${argument}` : "Покажи текущую цель задачи и прогресс.");
         return true;
       default:
-        return false;
+        // A question starting with a zero-argument shortcut is still a message.
+        return !argument && handleBareSlash(command);
     }
   }
 
@@ -4704,7 +4711,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.99";
+  const appVersion = "1.11.100";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

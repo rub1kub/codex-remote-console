@@ -156,7 +156,17 @@ export async function testAttachmentDelivery(page, base, dataDir) {
     assert(await chip("note.txt").isVisible() && await chip("pixel.png").isVisible());
     assert.equal(frames.length, before, "opening a panel must not send anything to the agent");
   }
-  await editor.fill("С файлами");
-  assert.deepEqual(await submit(), [{ type: "text", text: "С файлами", text_elements: [] },
+  const question = "/settings\nЧто означает этот пункт меню?\n";
+  await editor.fill(question);
+  assert.deepEqual(await submit(), [{ type: "text", text: question, text_elements: [] },
     attachmentText("note.txt", "draft"), { type: "image", url: "data:image/png;base64," + png.toString("base64"), detail: "auto" }]);
+  const settings = page.getByRole("dialog", { name: "Настройки", exact: true });
+  assert.equal(await settings.count(), 0, "a question opened settings");
+  const sent = frames.length;
+  await editor.fill("/settings  "); await editor.press("Enter");
+  await settings.waitFor(); await settings.press("Escape");
+  assert.equal(frames.length, sent, "a bare shortcut sent a turn");
+  const sameLine = "/archive зачем нужна эта команда?";
+  await editor.fill(sameLine);
+  assert.deepEqual(await submit(), [{ type: "text", text: sameLine, text_elements: [] }]);
 }
