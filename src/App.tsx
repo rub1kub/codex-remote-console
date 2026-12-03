@@ -1246,7 +1246,10 @@ export default function App() {
   const [olderCursor, setOlderCursor] = useState<string | null>(null);
   const [olderPending, setOlderPending] = useState(false);
   const [followingOutput, setFollowingOutput] = useState(true);
-  const [turnPlan, setTurnPlan] = useState<Array<{ step: string; status: string }>>([]);
+  const [latestPlan, setLatestPlan] = useState<{
+    profileId: string; threadId?: string; steps: Array<{ step: string; status: string }>;
+  } | null>(null);
+  const [planExpanded, setPlanExpanded] = useState(false);
   const turnSteering = useTurnSteering();
   const [openStepGroups, setOpenStepGroups] = useState<Record<string, boolean>>({});
   const [threadMenu, setThreadMenu] = useState<{
@@ -1716,6 +1719,8 @@ export default function App() {
   [workspaceState.tasks, selectedProfileId, activeThread?.id]);
   const lastTaskSummary = !isBusy && activeThread && recentSummary?.profileId === selectedProfileId &&
     recentSummary.threadId === activeThread.id && recentSummary.completedAt >= (recordedRun?.completedAt ?? 0) ? recentSummary : null;
+  const planOwner = latestPlan?.threadId ?? activeTaskIdentityRef.current.threadId ?? lastTaskSummary?.threadId;
+  const turnPlan = latestPlan?.profileId === selectedProfileId && planOwner === activeThread?.id ? latestPlan.steps : [];
   const finishedRun = isBusy ? undefined : lastTaskSummary ?? recordedRun;
   const elapsedMs = lastTaskSummary?.elapsedMs ?? recordedRun?.metrics?.durationMs ??
     (recordedRun?.completedAt != null && recordedRun.startedAt != null ? Math.max(0, recordedRun.completedAt - recordedRun.startedAt) : null);
@@ -2299,7 +2304,6 @@ export default function App() {
     prependAnchor.current = null;
     followingRef.current = true;
     setFollowingOutput(true);
-    setTurnPlan([]);
   }
 
   function send(payload: { type: string; [key: string]: unknown }) {
@@ -2855,7 +2859,8 @@ export default function App() {
   }
 
   function resetTaskCollectors() {
-    setTurnPlan([]);
+    setLatestPlan(null);
+    setPlanExpanded(false);
     taskCommandsRef.current = [];
     taskFilesRef.current = [];
     setLastTaskSummary(null);
@@ -3668,6 +3673,16 @@ export default function App() {
         activeTaskIdentityRef.current,
         params
       );
+      // Like metrics, the latest plan belongs to the running turn, not the
+      // currently visible transcript. Moving between chats must not discard it.
+      if (method === "turn/plan/updated") {
+        if (Array.isArray(params.plan)) {
+          setLatestPlan({ profileId: selectedProfileIdRef.current, threadId: activeTaskIdentityRef.current.threadId,
+            steps: params.plan.filter((entry: any) => typeof entry?.step === "string" &&
+              ["pending", "inProgress", "completed"].includes(entry.status)) });
+        }
+        return;
+      }
       if (method === "thread/tokenUsage/updated" || method === "item/started" || method === "item/completed") mergeAndSetTaskTokens(params);
       if (method === "item/completed" && params.item) {
         const command = commandSummaryFromItem(params.item);
@@ -3679,13 +3694,6 @@ export default function App() {
       // but never put its events into the visible transcript.
       const owner = activeTaskIdentityRef.current.threadId;
       if (owner && owner !== activeThreadRef.current?.id) return;
-    }
-
-    if (method === "turn/plan/updated") {
-      if (Array.isArray(params.plan)) setTurnPlan(params.plan.filter((entry: any) =>
-        typeof entry?.step === "string" && ["pending", "inProgress", "completed"].includes(entry.status)
-      ));
-      return;
     }
 
     if (method === "item/started" && params.item) {
@@ -4656,7 +4664,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.74";
+  const appVersion = "1.11.75";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5769,7 +5777,9 @@ export default function App() {
                 <span>{taskTokenLabel}</span>
               )}
             </div>
-            {turnPlan.length > 0 && <details className="agent-plan"><summary>План · {turnPlan.filter(step => step.status === "completed").length}/{turnPlan.length}</summary>
+            {turnPlan.length > 0 && <details className="agent-plan" open={planExpanded}
+              onToggle={event => setPlanExpanded(event.currentTarget.open)}>
+              <summary>План · {turnPlan.filter(step => step.status === "completed").length}/{turnPlan.length}</summary>
               <ol aria-label="План агента">{turnPlan.map((entry, i) => <li key={i} data-status={entry.status}>
                 <span>{entry.status === "completed" ? "Готово" : entry.status === "inProgress" ? "В работе" : "В планах"}</span>{entry.step}
               </li>)}</ol>

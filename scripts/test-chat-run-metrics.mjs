@@ -65,7 +65,29 @@ export async function testChatRunMetrics(page, base) {
   }
   await page.goto(base);
   await page.locator(".project-open").filter({ hasText: "Alpha" }).click(); await select("First");
-  await run("Первая задача"); usage("First", 168); await open();
+  await run("Первая задача"); usage("First", 168);
+  const plan = (id, done, extra = {}) => event("turn/plan/updated", id, {
+    plan: ["Разобрать", "Исправить", "Проверить"].map((step, index) => ({
+      step, status: index < done ? "completed" : index === done ? "inProgress" : "pending"
+    })), ...extra
+  });
+  const planBox = page.locator(".agent-plan");
+  plan("First", 1); await planBox.getByText("План · 1/3").click();
+  await select("Second"); const editor = page.locator(".composer textarea");
+  await editor.fill("Свой черновик");
+  plan("First", 2);
+  plan("Second", 3);
+  plan("First", 3, { turnId: "obsolete" });
+  await select("First");
+  await planBox.getByText("План · 2/3").waitFor();
+  assert(await planBox.locator("ol").isVisible(), "returning collapsed the open plan");
+  assert.equal(await planBox.locator("li[data-status=completed]").count(), 2);
+  await select("Second");
+  assert.equal(await planBox.count(), 0, "another chat showed the active plan");
+  assert.equal(await editor.inputValue(), "Свой черновик");
+  await select("First");
+  await planBox.getByText("План · 2/3").waitFor();
+  await open();
   await panel.getByText("Codex работает", { exact: true }).waitFor();
   const timeLabel = panel.getByText("время", { exact: true });
   await timeLabel.waitFor(); await close(); await setTimer(false); await open();
@@ -77,7 +99,9 @@ export async function testChatRunMetrics(page, base) {
   await select("Second"); await open(); await metrics("--", "--"); await close();
   await select("First"); await open(); await metrics("0:07", "168", "Codex закончил"); await close();
 
-  await select("Second"); await run("Вторая задача"); await select("First"); await open();
+  await select("Second"); await run("Вторая задача");
+  assert.equal(await planBox.count(), 0, "new run inherited a plan");
+  await select("First"); await open();
   // Second is running in the background. Its events update its metrics, not First's timeline.
   usage("Second", 91); event("item/agentMessage/delta", "Second", { itemId: "private-second", delta: "Только для второго" });
   complete("Second", 3000); await metrics("0:07", "168", "Codex закончил");
