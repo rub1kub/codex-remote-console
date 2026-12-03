@@ -9,7 +9,9 @@ export async function testThreadOrder(page, base) {
     profiles.push((await res.json()).profile);
   }
   const ids = ["PinA", "PinB", "Today", "Yesterday", "Earlier"];
-  for (const id of ids.slice(0, 2)) assert((await page.request.patch(base + "/api/thread-metadata/" + id, { data: { pinned: true } })).ok());
+  for (const p of profiles) for (const id of ids.slice(0, 2)) {
+    assert((await page.request.patch(base + "/api/thread-metadata/" + id, { data: { profileId: p.id, pinned: true } })).ok());
+  }
   const now = Math.floor(Date.now() / 1000);
   const history = ids.map((id, i) => ({ id, name: id, updatedAt: now - [0, 1, 0, 86400, 1209600][i],
     createdAt: 10, cwd: "/fixture", preview: id, source: "cli", status: "idle" }));

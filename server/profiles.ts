@@ -11,7 +11,8 @@ import type {
   AppPreferences,
   CodexProfile,
   ProfileInput,
-  ThreadMetadata
+  ThreadMetadata,
+  ThreadMetadataSnapshot
 } from "./types";
 
 type Store = {
@@ -19,6 +20,7 @@ type Store = {
   profiles: CodexProfile[];
   preferences: AppPreferences;
   threadMetadata: Record<string, ThreadMetadata>;
+  threadMetadataByProfile: Record<string, Record<string, ThreadMetadata>>;
 };
 
 const legacyDefaultUpdateCommand =
@@ -70,18 +72,21 @@ async function readStore(): Promise<Store> {
   try {
     const raw = await readFile(storePath, "utf8");
     const parsed = JSON.parse(raw) as Partial<Store>;
+    const profiles = Array.isArray(parsed.profiles) ? parsed.profiles : [];
+    const legacy = parsed.threadMetadata && typeof parsed.threadMetadata === "object" ? parsed.threadMetadata : {};
+    // Older versions saved no owner. Only a sole project can inherit that
+    // store automatically; ambiguous entries stay intact until explicitly assigned.
+    const soleOwner = !parsed.threadMetadataByProfile && profiles.length === 1;
     return {
-      profiles: Array.isArray(parsed.profiles) ? parsed.profiles : [],
+      profiles,
       threadOrders: parsed.threadOrders ?? {},
       preferences: normalizePreferences(parsed.preferences),
-      threadMetadata:
-        parsed.threadMetadata && typeof parsed.threadMetadata === "object"
-          ? parsed.threadMetadata
-          : {}
+      threadMetadata: soleOwner ? {} : legacy,
+      threadMetadataByProfile: parsed.threadMetadataByProfile ?? (soleOwner ? { [profiles[0].id]: legacy } : {})
     };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return { profiles: [], preferences: defaultPreferences, threadMetadata: {}, threadOrders: {} };
+      return { profiles: [], preferences: defaultPreferences, threadMetadata: {}, threadMetadataByProfile: {}, threadOrders: {} };
     }
     throw error;
   }
@@ -288,6 +293,7 @@ export async function deleteProfile(id: string) {
     const previousLength = store.profiles.length;
     await forgetProfileSecret(id);
     delete store.threadOrders[id];
+    delete store.threadMetadataByProfile[id];
     store.profiles = store.profiles.filter((profile) => profile.id !== id);
     return store.profiles.length !== previousLength;
   });
@@ -305,9 +311,12 @@ export async function savePreferences(input: Partial<AppPreferences>) {
   });
 }
 
-export async function getThreadMetadata() {
-  const { threadMetadata, threadOrders } = await readStore();
-  return { threadMetadata, threadOrders };
+export async function getThreadMetadata(): Promise<ThreadMetadataSnapshot> {
+  const { profiles, threadMetadata: legacy, threadMetadataByProfile, threadOrders } = await readStore();
+  // Keep the unscoped API readable for older clients without flattening
+  // independent projects into a last-writer-wins map.
+  const threadMetadata = profiles.length === 1 ? { ...legacy, ...threadMetadataByProfile[profiles[0].id] } : legacy;
+  return { threadMetadata, threadMetadataByProfile, unassignedThreadIds: Object.keys(legacy), threadOrders };
 }
 
 export function moveProfileThread(profileId: string, change: OrderChange) {
@@ -400,18 +409,26 @@ function hasThreadMetadata(metadata: ThreadMetadata) {
 
 export async function saveThreadMetadata(
   threadId: string,
-  input: Partial<ThreadMetadata> = {}
+  input: Partial<ThreadMetadata> & { profileId?: string; assignLegacy?: boolean } = {}
 ) {
   return mutateStore((store) => {
-    const current = store.threadMetadata[threadId] ?? {};
-    const next = normalizeThreadMetadata(current, input);
-
-    if (hasThreadMetadata(next)) {
-      store.threadMetadata[threadId] = next;
-    } else {
+    const owner = input.profileId === undefined && store.profiles.length === 1 ? store.profiles[0].id : input.profileId;
+    if (owner !== undefined && !store.profiles.some(p => p.id === owner)) throw new Error("Проект не найден.");
+    const bucket = owner ? store.threadMetadataByProfile[owner] ?? {} : store.threadMetadata;
+    const current = Object.hasOwn(bucket, threadId) ? bucket[threadId] : {};
+    let next = normalizeThreadMetadata(current, input);
+    if (input.assignLegacy === true) {
+      if (!owner || hasThreadMetadata(current) || !Object.hasOwn(store.threadMetadata, threadId)) {
+        throw new Error("Прежние настройки недоступны для привязки.");
+      }
+      next = store.threadMetadata[threadId];
       delete store.threadMetadata[threadId];
     }
-    return store.threadMetadata[threadId] ?? {};
+    const updated = { ...bucket, [threadId]: next };
+    if (!hasThreadMetadata(next)) delete updated[threadId];
+    if (owner) store.threadMetadataByProfile[owner] = updated;
+    else store.threadMetadata = updated;
+    return next;
   });
 }
 

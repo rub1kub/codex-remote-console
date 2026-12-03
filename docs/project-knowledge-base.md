@@ -231,9 +231,19 @@ JSON body ограничен 25 MiB. Отдельного bearer token межд�
 
 | Метод | Route | Назначение |
 |---|---|---|
-| GET | `/api/thread-metadata` | Получить map `{ threadId: metadata }` |
+| GET | `/api/thread-metadata` | Карты `threadMetadataByProfile`, `threadOrders`, непривязанные `unassignedThreadIds` и прежнее поле `threadMetadata` для совместимости |
 | PATCH | `/api/profiles/:id/thread-order` | Сдвиг относительно соседнего чата или сброс порядка по дате. Меняет только локальный список проекта. |
-| PATCH | `/api/thread-metadata/:threadId` | Pin, local title, local hidden state |
+| PATCH | `/api/thread-metadata/:threadId` | `profileId` и изменения `pinned/title/hidden` либо `assignLegacy: true` для явной привязки старой записи |
+
+Имя, закрепление и скрытие принадлежат паре (проект, ID чата); ожидание,
+ошибка и откат закрепления тоже адресованы этой паре. Старый файл с одним
+проектом сохраняет прежнее оформление автоматически. При нескольких
+проектах старая запись без владельца остаётся нетронутой и не показывается
+поверх независимой истории. Команда в меню строки переносит её в выбранный
+проект; она не затирает уже сохранённые настройки. Привязка и обновление
+файла атомарны. Контроль обновления со старой версии:
+`node scripts/test-thread-metadata-store.mjs` после сборки и UI-проверка
+`--only=thread-metadata-scope`.
 
 Метаданные не переписывают upstream Codex transcript. Они являются локальным
 presentation layer. При переименовании список и заголовок получают новое имя
@@ -763,7 +773,8 @@ CODEX_REMOTE_CONSOLE_HOME=/tmp/isolated-store
 
 - `profiles`;
 - `preferences`;
-- `threadMetadata`.
+- `threadMetadataByProfile` и `threadOrders`;
+- `threadMetadata` для старых записей, ещё не привязанных к проекту.
 
 Запись:
 

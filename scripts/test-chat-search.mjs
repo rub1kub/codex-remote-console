@@ -7,7 +7,7 @@ export async function testChatSearch(page, base) {
   const thread = id => ({ id, name: id, preview: id, updatedAt: 10, createdAt: 10, source: "cli", cwd: profile.projectPath, turns: [] });
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
-  await page.route("**/api/thread-metadata", r => r.fulfill({ json: { threadMetadata: { alias: { title: "Заметки" } }, threadOrders: {} } }));
+  await page.route("**/api/thread-metadata", r => r.fulfill({ json: { threadMetadataByProfile: { [profile.id]: { alias: { title: "Заметки" } } }, threadOrders: {} } }));
   const events = new EventEmitter(), requests = [], sent = [];
   let emit;
   await page.routeWebSocket("**/ws", socket => {

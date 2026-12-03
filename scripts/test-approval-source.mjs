@@ -8,7 +8,7 @@ export async function testApprovalSource(page, base) {
   let emit;
   const replies = [], sends = [];
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
-  await page.route("**/api/thread-metadata", r => r.fulfill({ json: { threadMetadata: { A: { title: "Заметки" } }, threadOrders: {} } }));
+  await page.route("**/api/thread-metadata", r => r.fulfill({ json: { threadMetadataByProfile: { [profile.id]: { A: { title: "Заметки" } } }, threadOrders: {} } }));
   await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false, notifyOnCompletion: false } } }));
   await page.route("**/api/project/checkpoint", r => r.fulfill({ json: {} }));
   await page.routeWebSocket("**/ws", socket => {

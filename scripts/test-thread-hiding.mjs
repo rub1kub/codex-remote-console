@@ -3,7 +3,8 @@ import { EventEmitter, once } from "node:events";
 
 export async function testThreadHiding(page, base) {
   page.setDefaultTimeout(4500);
-  const profile = { id: "hide-qa", name: "Проверка скрытия", mode: "local", projectPath: "/fixture/hiding" };
+  const created = await page.request.post(base + "/api/profiles", { data: { name: "Проверка скрытия", mode: "local", projectPath: "/fixture/hiding" } });
+  assert(created.ok()); const { profile } = await created.json();
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
   const ids = ["hide-a", "hide-b", "hide-c", "hide-d"];
@@ -26,7 +27,7 @@ export async function testThreadHiding(page, base) {
   const select = id => row(id).locator(".thread-main").click();
   const hide = page.getByRole("button", { name: "Скрыть", exact: true });
   const editor = page.locator(".composer textarea"), title = page.locator(".chat-title h1");
-  const metadata = async () => (await (await page.request.get(base + "/api/thread-metadata")).json()).threadMetadata;
+  const metadata = async () => (await (await page.request.get(base + "/api/thread-metadata")).json()).threadMetadataByProfile[profile.id];
   const startHide = async () => {
     await select(ids[0]); await hide.waitFor();
     const route = once(pending, "request", { signal: AbortSignal.timeout(4500) }).then(([r]) => r);

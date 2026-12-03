@@ -12,6 +12,7 @@ import { testThreadCalendar } from "./test-thread-calendar.mjs";
 import { testThreadSelection } from "./test-thread-selection.mjs";
 import { testThreadTitles } from "./test-thread-titles.mjs";
 import { testThreadPins } from "./test-thread-pins.mjs";
+import { testThreadMetadataScope } from "./test-thread-metadata-scope.mjs";
 import { testThreadDeletion } from "./test-thread-deletion.mjs";
 import { testThreadHiding } from "./test-thread-hiding.mjs";
 import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
@@ -54,6 +55,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "thread-metadata-scope": testThreadMetadataScope,
   "thread-calendar": testThreadCalendar,
   "thread-selection": testThreadSelection,
   "file-navigation": (page, base) => testFileNavigation(page, base, dataDir),

@@ -29,6 +29,13 @@ export type ThreadMetadata = {
   hidden?: boolean;
 };
 
+export type ThreadMetadataSnapshot = {
+  threadMetadata: Record<string, ThreadMetadata>;
+  threadMetadataByProfile: Record<string, Record<string, ThreadMetadata>>;
+  unassignedThreadIds: string[];
+  threadOrders: Record<string, import("./threadOrder").ThreadOrder>;
+};
+
 export type DirectoryEntry = {
   name: string;
   path: string;

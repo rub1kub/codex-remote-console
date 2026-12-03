@@ -128,6 +128,7 @@ import type {
   ServerMessage,
   SkillMetadata,
   ThreadMetadata,
+  ThreadMetadataSnapshot,
   ThreadItem,
   TurnModelOptions,
   UserInput
@@ -135,7 +136,7 @@ import type {
 import { endpointKey } from "../server/sshEndpoint";
 import { shellQuotePath } from "../server/shellQuote";
 import { MAX_QUICK_COMMANDS, uniqueQuickCommands } from "../server/quickCommands";
-import type { OrderChange, OrderSection, ThreadOrder } from "../server/threadOrder";
+import type { OrderChange, OrderSection } from "../server/threadOrder";
 import { ThreadReorderList } from "./ThreadReorderList";
 import {
   completionDecisionForActiveTask,
@@ -978,6 +979,9 @@ function upsertMessage(
   return copy;
 }
 
+type MetadataMap = Record<string, ThreadMetadata>;
+const emptyMetadata: MetadataMap = {};
+
 function hasThreadMetadata(metadata?: ThreadMetadata): metadata is ThreadMetadata {
   return Boolean(metadata?.pinned || metadata?.title || metadata?.hidden);
 }
@@ -1223,16 +1227,19 @@ export default function App() {
     }
     return result;
   }, [temporarySecrets, profiles]);
-  const [threadMetadata, setThreadMetadata] = useState<Record<string, ThreadMetadata>>({});
-  const pins = useThreadPins((id, pinned) => {
-    setThreadMetadata(current => {
-      const next = { ...current };
-      const metadata = { ...current[id], pinned: pinned || undefined };
-      if (hasThreadMetadata(metadata)) next[id] = metadata;
-      else delete next[id];
-      return next;
+  const [metadataByProfile, setMetadataByProfile] = useState<Record<string, MetadataMap>>({});
+  const [unassignedMetadata, setUnassignedMetadata] = useState<MetadataMap>({});
+  const threadMetadata = metadataByProfile[selectedProfileId] ?? emptyMetadata;
+  function applyMetadata(profileId: string, id: string, change: Partial<ThreadMetadata>) {
+    setMetadataByProfile(current => {
+      const bucket = current[profileId] ?? emptyMetadata;
+      const metadata = { ...bucket[id], ...change };
+      const updated = { ...bucket, [id]: metadata };
+      if (!hasThreadMetadata(metadata)) delete updated[id];
+      return { ...current, [profileId]: updated };
     });
-  });
+  }
+  const pins = useThreadPins((profileId, id, pinned) => applyMetadata(profileId, id, { pinned: pinned || undefined }));
   const threadOrderStore = useThreadOrders();
   const threadOrders = threadOrderStore.orders;
   const orderPhase = threadOrderStore.phases[selectedProfileId];
@@ -2143,8 +2150,9 @@ export default function App() {
 
   async function loadThreadMetadata() {
     const response = await fetch("/api/thread-metadata");
-    const data = (await response.json()) as { threadMetadata: Record<string, ThreadMetadata>; threadOrders?: Record<string, ThreadOrder> };
-    setThreadMetadata(data.threadMetadata || {});
+    const data = (await response.json()) as ThreadMetadataSnapshot;
+    setMetadataByProfile(data.threadMetadataByProfile || {});
+    setUnassignedMetadata(Object.fromEntries((data.unassignedThreadIds ?? []).map(id => [id, data.threadMetadata[id]])));
     threadOrderStore.setOrders(data.threadOrders || {});
   }
 
@@ -4183,7 +4191,7 @@ export default function App() {
   }
 
   function togglePin(thread: CodexThread) {
-    return pins.toggle(thread.id, Boolean(threadMetadata[thread.id]?.pinned));
+    return pins.toggle(selectedProfileId, thread.id, Boolean(threadMetadata[thread.id]?.pinned));
   }
 
   function openRenameThread(thread: CodexThread, opener: HTMLElement) {
@@ -4213,15 +4221,13 @@ export default function App() {
         method: "PATCH",
         signal: AbortSignal.timeout(15000),
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: nextTitle })
+        body: JSON.stringify({ profileId: selectedProfileId, title: nextTitle })
       });
       const data = (await response.json()) as { metadata?: ThreadMetadata; error?: string };
       if (!response.ok) {
         throw new Error(data.error || "Не удалось переименовать чат.");
       }
-      setThreadMetadata(current => ({
-        ...current, [threadId]: { ...current[threadId], title: data.metadata?.title ?? nextTitle }
-      }));
+      applyMetadata(selectedProfileId, threadId, { title: data.metadata?.title ?? nextTitle });
       setRenamingThread(null);
     } catch (failure) {
       setRenameError(failure instanceof Error && failure.name === "TimeoutError"
@@ -4250,8 +4256,30 @@ export default function App() {
   async function hideActiveThreadLocally() {
     if (!activeThread || !historyFailed || !isThreadNotFoundError(historyError)) return;
     const id = activeThread.id, profileId = selectedProfileId, originView = viewId.current;
-    if (!await hiding.save(workspaceChatKey(profileId, id), id)) return;
-    setThreadMetadata(current => ({ ...current, [id]: { ...current[id], pinned: undefined, hidden: true } }));
+    if (!await hiding.save(profileId, id)) return;
+    applyMetadata(profileId, id, { pinned: undefined, hidden: true });
+    finishLocalHide(profileId, id, originView);
+  }
+
+  async function assignLegacyMetadata(id: string) {
+    const profileId = selectedProfileId, originView = viewId.current;
+    setThreadMenu(null);
+    try {
+      const response = await fetch(`/api/thread-metadata/${encodeURIComponent(id)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ profileId, assignLegacy: true })
+      });
+      const data = await response.json() as { metadata?: ThreadMetadata; error?: string };
+      if (!response.ok || !data.metadata) throw new Error(data.error || "Не удалось привязать прежние настройки.");
+      applyMetadata(profileId, id, data.metadata);
+      setUnassignedMetadata(current => { const next = { ...current }; delete next[id]; return next; });
+      if (data.metadata.hidden) finishLocalHide(profileId, id, originView);
+    } catch (error) {
+      if (selectedProfileIdRef.current === profileId) setError(error instanceof Error ? error.message : "Не удалось привязать прежние настройки.");
+    }
+  }
+
+  function finishLocalHide(profileId: string, id: string, originView: number) {
     const saved = readStoredUiState();
     if (saved.selectedProfileId === profileId && saved.activeThreadId === id) writeStoredUiState({ activeThreadId: undefined });
     if (selectedProfileIdRef.current !== profileId || activeThreadRef.current?.id !== id || viewId.current !== originView) return;
@@ -4609,6 +4637,7 @@ export default function App() {
   function finishProfileRemoval(id: string) {
     terminalLine.forget(id);
     threadOrderStore.forget(id);
+    setMetadataByProfile(current => { const next = { ...current }; delete next[id]; return next; });
     setDeletingProfile(null);
     setProfiles(current => current.filter(profile => profile.id !== id));
     if (selectedProfileIdRef.current !== id) return;
@@ -4713,7 +4742,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.104";
+  const appVersion = "1.11.105";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5041,7 +5070,7 @@ export default function App() {
     const deleteHint = deletion?.phase === "failed" ? `Не удалось удалить чат: ${deletion.message}` : "Удаляю чат…";
     const threadTitle = displayTitleOf(thread, threadMetadata[thread.id]);
     const compactRow = compaction.rows[thread.id];
-    const pinNotice = pins.notices[thread.id];
+    const pinNotice = pins.notices[workspaceChatKey(selectedProfileId, thread.id)];
     const pinHint = pinNotice?.phase === "saving" ? "Сохраняю закрепление…" : pinNotice?.message;
     return (
       <div
@@ -7438,6 +7467,12 @@ export default function App() {
 
       {threadMenu && renderLayer(
         <ContextMenu anchor={threadMenu} label="Действия с чатом" dismiss={() => setThreadMenu(null)}>
+          {Object.hasOwn(unassignedMetadata, threadMenu.thread.id) && !hasThreadMetadata(threadMetadata[threadMenu.thread.id]) && (
+            <button type="button" role="menuitem" onClick={() => void assignLegacyMetadata(threadMenu.thread.id)}>
+              <History size={15} />{unassignedMetadata[threadMenu.thread.id]?.hidden
+                ? "Привязать прежние настройки и скрыть чат здесь" : "Привязать прежние настройки чата к этому проекту"}
+            </button>
+          )}
           {reorderEnabled && ([-1, 1] as const).map(delta => {
             const other = neighbor(threadMenu.thread, delta);
             return <button key={delta} type="button" role="menuitem" disabled={!other} onClick={() => {

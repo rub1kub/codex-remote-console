@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { workspaceChatKey } from "./workspaceState";
 
 type HideNotice = { phase: "saving" } | { phase: "failed"; message: string };
 
@@ -7,14 +8,15 @@ type HideNotice = { phase: "saving" } | { phase: "failed"; message: string };
 export function useThreadHiding() {
   const pending = useRef(new Set<string>());
   const [notices, setNotices] = useState<Partial<Record<string, HideNotice>>>({});
-  async function save(key: string, id: string) {
+  async function save(profileId: string, id: string) {
+    const key = workspaceChatKey(profileId, id);
     if (pending.current.has(key)) return false;
     pending.current.add(key);
     setNotices(current => ({ ...current, [key]: { phase: "saving" } }));
     try {
       const response = await fetch(`/api/thread-metadata/${encodeURIComponent(id)}`, {
         method: "PATCH", headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(15000), body: JSON.stringify({ hidden: true, pinned: false })
+        signal: AbortSignal.timeout(15000), body: JSON.stringify({ profileId, hidden: true, pinned: false })
       });
       const data = await response.json() as { metadata?: { hidden?: boolean }; error?: string };
       if (!response.ok || data.metadata?.hidden !== true) throw new Error(data.error || "Скрытие не подтверждено.");

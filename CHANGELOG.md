@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.105 - 2026-12-03
+
+- Local chat names, pins, and hidden status belong to their project, including after a restart. Old settings with more than one possible owner are kept until you assign them from that chat's menu.
+
 ## 1.11.104 - 2026-12-03
 
 - The project-wide Changes view marks untracked files as excluded from the copied patch even when it also contains tracked changes.

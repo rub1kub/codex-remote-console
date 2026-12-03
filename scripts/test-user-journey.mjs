@@ -60,7 +60,7 @@ export async function testUserJourney(page, base) {
   let deliver, onList;
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false, animations: false } } }));
-  await page.route("**/api/thread-metadata", r => r.fulfill({ json: { threadMetadata: { A: { title: "Заметки" } }, threadOrders: {} } }));
+  await page.route("**/api/thread-metadata", r => r.fulfill({ json: { threadMetadataByProfile: { [profile.id]: { A: { title: "Заметки" } } }, threadOrders: {} } }));
   await page.routeWebSocket("**/ws", s => s.onMessage(raw => {
     const q = JSON.parse(raw), emit = v => s.send(JSON.stringify(v));
     deliver = emit;

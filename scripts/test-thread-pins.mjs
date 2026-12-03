@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 // Use the real isolated metadata store. Delay/refuse only the specified PATCHes.
 export async function testThreadPins(page, base) {
   page.setDefaultTimeout(5000);
-  const profile = { id: "pin-fixture", name: "Проверка закреплений", mode: "local", projectPath: "/fixture/pins" };
+  const created = await page.request.post(base + "/api/profiles", { data: { name: "Проверка закреплений", mode: "local", projectPath: "/fixture/pins" } });
+  assert(created.ok()); const { profile } = await created.json();
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
   const ids = ["pin-a", "pin-b", "pin-c"];
   const threads = ids.map(id => ({ id, name: id, preview: id, cwd: profile.projectPath, updatedAt: 10, createdAt: 10, source: "cli" }));
@@ -16,14 +17,14 @@ export async function testThreadPins(page, base) {
     if (q.type === "sendMessage") sends++;
   }));
   const path = id => "/api/thread-metadata/" + id;
-  assert((await page.request.patch(base + path("pin-a"), { data: { title: "Тестовое имя" } })).ok());
+  assert((await page.request.patch(base + path("pin-a"), { data: { profileId: profile.id, title: "Тестовое имя" } })).ok());
   const row = id => page.locator(`.thread-row[data-thread-id="${id}"]`);
   const toggle = async (id, label) => {
     await row(id).locator(".thread-main").click({ button: "right" });
     await page.getByRole("menuitem", { name: label, exact: true }).click();
   };
   const section = (id, value) => page.locator(`.thread-row[data-thread-id="${id}"][data-section="${value}"]`).waitFor();
-  const saved = async () => (await (await page.request.get(base + "/api/thread-metadata")).json()).threadMetadata;
+  const saved = async () => (await (await page.request.get(base + "/api/thread-metadata")).json()).threadMetadataByProfile[profile.id];
   let releaseA, releaseB, committedB;
   const gateA = new Promise(resolve => { releaseA = resolve; }), gateB = new Promise(resolve => { releaseB = resolve; });
   const bStored = new Promise(resolve => { committedB = resolve; });
