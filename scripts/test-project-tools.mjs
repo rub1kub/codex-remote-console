@@ -103,7 +103,23 @@ async function main() {
     assert(branches.some((branch) => branch.name === "main" && branch.current), "branch list misses current branch");
 
     await git(root, "remote", "add", "origin", remoteRoot);
-    const push = await pushCurrentBranch(profile, {});
+    await git(root, "switch", "-qc", "alternate");
+    await git(root, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "Other branch");
+    const refused = await pushCurrentBranch(profile, {}, "main").then(() => null, error => error);
+    assert(refused?.name === "GitPushBranchConflictError", "push did not refuse a switch after confirmation");
+    const refs = async () => (await git(remoteRoot, "for-each-ref", "--format=%(refname)", "refs/heads")).stdout;
+    assert(await refs() === "", "stale confirmation changed the remote");
+    await git(root, "switch", "-q", "main");
+    for (const invalid of [undefined, "", "refs/heads/../alternate"]) {
+      const error = await pushCurrentBranch(profile, {}, invalid).then(() => null, cause => cause);
+      assert(error && await refs() === "", "invalid or absent confirmation pushed a branch");
+    }
+    // The local ref given to Git itself must be pinned even if HEAD moves
+    // after the status preflight. Pre-push receives that literal source ref.
+    const hooks = await mkdtemp(path.join(root, ".git", "qa-hooks-"));
+    await git(root, "config", "core.hooksPath", hooks);
+    await writeFile(path.join(hooks, "pre-push"), "#!/bin/sh\nread -r src oid dst old || exit 1\n[ \"$src\" = refs/heads/main ]\n", { mode: 0o755 });
+    const push = await pushCurrentBranch(profile, {}, "main");
     assert(push.branch === "main" && push.remote === "origin", "push used the wrong branch or remote");
     const pushedHead = (await git(remoteRoot, "rev-parse", "refs/heads/main")).stdout.trim();
     assert(pushedHead === commit.commit, "push did not update the current branch");

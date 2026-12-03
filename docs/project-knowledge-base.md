@@ -268,7 +268,7 @@ presentation layer. При переименовании список и заго
 | POST | `/api/project/git/stage` | `paths: string[]` | Git stage, максимум 100 путей; при stage и unstage пути буквальные, даже если в имени есть квадратные скобки |
 | POST | `/api/project/git/unstage` | `paths: string[]` | Git unstage; для переименования панель передаёт оба имени в одном пакете, но считает их одной выбранной строкой |
 | POST | `/api/project/git/commit` | `message: string` | Commit staged changes |
-| POST | `/api/project/git/push` | — | Push текущей branch/upstream |
+| POST | `/api/project/git/push` | `expectedBranch` (обязательно) | Push подтверждённой ветки; 409, если checkout уже сменился |
 | POST | `/api/project/checkpoint` | `label?: string` | Hidden Git checkpoint ref |
 | PUT | `/api/project/instructions` | `content`, `expectedRevision` | Guarded write `AGENTS.md` |
 | POST | `/api/project/command` | `command: string` | Произвольный shell command |
@@ -1019,6 +1019,12 @@ line-numbered рендером (`<pre className="file-preview-content lined">`,
 - stage/unstage выбранных paths;
 - commit;
 - push с вычислением upstream.
+
+Подтверждение Push фиксирует имя исходной ветки при открытии. Backend
+отклоняет запрос без имени и сверяет его с текущей веткой до отправки.
+При несовпадении UI обновляет Git-статус и ждёт нового согласия. Источник
+refspec — полное `refs/heads/<подтверждённая ветка>`, а не подвижный `HEAD`.
+Это согласие на ветку, не на конкретный хеш коммита.
 
 Paths валидируются и передаются как literal pathspec/после `--`.
 Commit message ограничено 16 KiB и проверяется на control characters.

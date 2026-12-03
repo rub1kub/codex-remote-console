@@ -180,11 +180,13 @@ const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
 
 class ProjectApiError extends Error {
   readonly currentRevision?: string;
+  readonly httpStatus?: number;
 
-  constructor(message: string, currentRevision?: string) {
+  constructor(message: string, currentRevision?: string, httpStatus?: number) {
     super(message);
     this.name = "ProjectApiError";
     this.currentRevision = currentRevision;
+    this.httpStatus = httpStatus;
   }
 }
 
@@ -233,7 +235,8 @@ async function requestJson<T>(
         : `Запрос завершился с ошибкой ${response.status}.`,
       typeof errorBody.currentRevision === "string"
         ? errorBody.currentRevision
-        : undefined
+        : undefined,
+      response.status
     );
   }
 
@@ -332,7 +335,7 @@ export function ProjectWorkbench({
   const [gitAction, setGitAction] = useState<GitAction>(null);
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [commitMessage, setCommitMessage] = useState("");
-  const [pushConfirmation, setPushConfirmation] = useState(false);
+  const [pushConfirmation, setPushConfirmation] = useState<string | null>(null);
 
   const [runtime, setRuntime] = useState<ProjectRuntimeSnapshot | null>(null);
   const [runtimeLoading, setRuntimeLoading] = useState(false);
@@ -477,7 +480,7 @@ export function ProjectWorkbench({
     setGitAction(null);
     setSelectedPaths([]);
     setCommitMessage("");
-    setPushConfirmation(false);
+    setPushConfirmation(null);
     setRuntime(null);
     setRuntimeLoading(false);
     setAgentsFile(null);
@@ -553,7 +556,7 @@ export function ProjectWorkbench({
 
   function selectTab(tab: WorkbenchTab) {
     setActiveTab(tab);
-    setPushConfirmation(false);
+    setPushConfirmation(null);
   }
 
   function handleTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>, index: number) {
@@ -574,7 +577,7 @@ export function ProjectWorkbench({
     if (event.key === "Escape") {
       event.preventDefault();
       if (confirmation) setConfirmation(null);
-      else if (pushConfirmation) setPushConfirmation(false);
+      else if (pushConfirmation) setPushConfirmation(null);
       else requestClose();
       return;
     }
@@ -701,16 +704,16 @@ export function ProjectWorkbench({
   }
 
   async function pushBranch() {
-    if (gitAction) return;
+    if (gitAction || !pushConfirmation) return;
     const identity = requestIdentity;
-    setPushConfirmation(false);
+    setPushConfirmation(null);
     setGitAction("push");
     setTabFeedback("git", null);
     try {
       const response = await requestJson<{ push?: GitPushResult }>(
         "/api/project/git/push",
         "POST",
-        apiBody()
+        apiBody({ expectedBranch: pushConfirmation })
       );
       const result = requiredPayload(response.push, "В ответе отсутствует результат push.");
       if (requestIdentityRef.current !== identity) return;
@@ -733,6 +736,10 @@ export function ProjectWorkbench({
       void refreshBranchesQuietly(identity);
     } catch (error) {
       if (requestIdentityRef.current !== identity) return;
+      if (error instanceof ProjectApiError && error.httpStatus === 409) {
+        await loadGit();
+        if (requestIdentityRef.current !== identity) return;
+      }
       setTabFeedback("git", {
         tone: "error",
         message: errorMessage(error, "Не удалось отправить ветку.")
@@ -997,11 +1004,11 @@ export function ProjectWorkbench({
                         type="button"
                         className="secondary-button"
                         disabled={
-                          Boolean(gitAction) ||
+                          Boolean(gitAction) || gitLoading ||
                           !gitStatus.branch.head ||
                           gitStatus.branch.head === "(detached)"
                         }
-                        onClick={() => setPushConfirmation(true)}
+                        onClick={() => setPushConfirmation(gitStatus.branch.head)}
                       >
                         <Upload size={15} aria-hidden="true" />
                         Push
@@ -1015,10 +1022,10 @@ export function ProjectWorkbench({
                       <div>
                         <strong id="push-confirmation-title">Отправить текущую ветку?</strong>
                         <p>
-                          Ветка <code>{gitStatus.branch.head}</code> будет отправлена в настроенный remote.
+                          Ветка <code>{pushConfirmation}</code> будет отправлена в настроенный remote.
                         </p>
                         <div className="project-workbench-confirmation-actions">
-                          <button type="button" className="secondary-button" onClick={() => setPushConfirmation(false)} autoFocus>
+                          <button type="button" className="secondary-button" onClick={() => setPushConfirmation(null)} autoFocus>
                             Отмена
                           </button>
                           <button type="button" className="primary-button" onClick={() => void pushBranch()}>

@@ -147,6 +147,13 @@ export class AgentsRevisionConflictError extends Error {
   }
 }
 
+export class GitPushBranchConflictError extends Error {
+  constructor() {
+    super("Текущая ветка изменилась. Ничего не отправлено. Проверьте ветку и подтвердите Push заново.");
+    this.name = "GitPushBranchConflictError";
+  }
+}
+
 function shellQuote(value: string) {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
@@ -559,15 +566,18 @@ async function resolvePushTarget(
 
 export async function pushCurrentBranch(
   profile: CodexProfile,
-  secrets: ConnectionSecrets
+  secrets: ConnectionSecrets,
+  expectedBranch: string
 ): Promise<GitPushResult> {
+  if (typeof expectedBranch !== "string" || !expectedBranch) throw new Error("Сначала подтвердите ветку для Push.");
+  const branch = validateBranchName(expectedBranch);
   const status = await getProjectGitStatus(profile, secrets);
-  if (!status.branch.head || status.branch.head === "(detached)") {
-    throw new Error("Cannot push while Git HEAD is detached.");
+  if (status.branch.head !== branch || status.branch.head === "(detached)") {
+    throw new GitPushBranchConflictError();
   }
-  const branch = validateBranchName(status.branch.head);
   const target = await resolvePushTarget(profile, secrets, branch);
-  const refspec = `HEAD:refs/heads/${target.remoteBranch}`;
+  // HEAD can still switch while resolving the upstream or starting Git.
+  const refspec = `refs/heads/${branch}:refs/heads/${target.remoteBranch}`;
   const command = [
     "git push --porcelain",
     target.setUpstream ? "--set-upstream" : "",

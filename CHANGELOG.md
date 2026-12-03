@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.74 - 2026-12-03
+
+- Git Push uses the branch named in the confirmation. Switching branches before confirming now refuses the push and refreshes the Git panel; a later checkout cannot substitute its HEAD as the push source.
+
 ## 1.11.73 - 2026-12-03
 
 - The composer distinguishes references to same-named files by their parent folders. Hover, keyboard focus and the remove button's accessible name reveal the full path without changing what is sent.

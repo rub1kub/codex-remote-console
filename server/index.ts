@@ -8,6 +8,7 @@ import { CodexBridge, ThreadResumeError } from "./codexBridge";
 import { endpointKey } from "./sshEndpoint";
 import {
   AgentsRevisionConflictError,
+  GitPushBranchConflictError,
   commitProjectChanges,
   createProjectCheckpoint,
   getProjectGitStatus,
@@ -399,7 +400,7 @@ export async function startServer(
   app.post("/api/project/git/push", async (request, response, next) => {
     try {
       const { profile, secrets } = await getProfileWithSecrets(request.body ?? {});
-      response.json({ push: await pushCurrentBranch(profile, secrets) });
+      response.json({ push: await pushCurrentBranch(profile, secrets, request.body?.expectedBranch) });
     } catch (error) {
       next(error);
     }
@@ -961,6 +962,10 @@ export async function startServer(
           error: error.message,
           currentRevision: error.currentRevision
         });
+        return;
+      }
+      if (error instanceof GitPushBranchConflictError) {
+        response.status(409).json({ error: error.message });
         return;
       }
       response.status(400).json({ error: error.message });
