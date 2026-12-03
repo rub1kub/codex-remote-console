@@ -1345,6 +1345,7 @@ export default function App() {
   const [isJournalOpen, setJournalOpen] = useState(false);
   const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
+  const composerSettingsButtonRef = useRef<HTMLButtonElement>(null);
   const mentions = useComposerMention(composerInputRef, composerKey, input, setInput);
   const skillMentionQuery = mentions.mention?.kind === "skill" ? mentions.mention.query : null;
   const fileMentionQuery = mentions.mention?.kind === "file" ? mentions.mention.query : undefined;
@@ -3958,14 +3959,19 @@ export default function App() {
     });
   }
 
+  function finishComposerChoice() {
+    composerSettingsButtonRef.current?.focus({ preventScroll: true });
+    setComposerMenuOpen(false);
+    setOpenComposerSubmenu(null);
+  }
+
   function updateSelectedModel(model: string) {
     if (!selectedProfile) {
       setProfileOpen(true);
       return;
     }
 
-    setComposerMenuOpen(false);
-    setOpenComposerSubmenu(null);
+    finishComposerChoice();
     void chooseProfileModel(selectedProfile.id, model);
   }
 
@@ -4696,7 +4702,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.96";
+  const appVersion = "1.11.97";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5949,9 +5955,17 @@ export default function App() {
                 <Paperclip size={15} />
               </button>
               <div className="composer-toggles">
-                <div className="composer-menu-anchor">
+                <div className="composer-menu-anchor" onKeyDown={event => {
+                  if (!isComposerMenuOpen || event.key !== "Escape" || event.defaultPrevented ||
+                    event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  finishComposerChoice();
+                }}>
                   <button
                     type="button"
+                    ref={composerSettingsButtonRef}
+                    aria-expanded={isComposerMenuOpen}
                     className={`composer-control composer-settings-control ${isComposerMenuOpen ? "active" : ""}`}
                     onClick={toggleComposerMenu}
                     title="Модель и режим ответа"
@@ -5974,7 +5988,7 @@ export default function App() {
                             type="button"
                             className="popover-option"
                             onClick={() => {
-                              setComposerMenuOpen(false);
+                              finishComposerChoice();
                               void updatePreferences({ reasoningLevel: option.value });
                             }}
                           >
@@ -5988,6 +6002,7 @@ export default function App() {
                         <button
                           type="button"
                           className={`popover-disclosure ${openComposerSubmenu === "model" ? "open" : ""}`}
+                          aria-expanded={openComposerSubmenu === "model"}
                           onClick={() =>
                             setOpenComposerSubmenu((current) =>
                               current === "model" ? null : "model"
@@ -6028,6 +6043,7 @@ export default function App() {
                         <button
                           type="button"
                           className={`popover-disclosure ${openComposerSubmenu === "speed" ? "open" : ""}`}
+                          aria-expanded={openComposerSubmenu === "speed"}
                           onClick={() =>
                             setOpenComposerSubmenu((current) =>
                               current === "speed" ? null : "speed"
@@ -6053,8 +6069,7 @@ export default function App() {
                                 type="button"
                                 className="popover-option stacked"
                                 onClick={() => {
-                                  setComposerMenuOpen(false);
-                                  setOpenComposerSubmenu(null);
+                                  finishComposerChoice();
                                   void updatePreferences({ responseSpeed: option.value });
                                 }}
                               >

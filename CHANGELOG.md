@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.97 - 2026-12-03
+
+- Closing the model picker with Escape or choosing an option returns keyboard focus to its button, keeping the draft within easy keyboard reach.
+
 ## 1.11.96 - 2026-12-03
 
 - File references in chat replies keep the entire path when folder or file names contain parentheses. The path no longer spills into the message after the label.

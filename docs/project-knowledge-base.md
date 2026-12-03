@@ -1093,7 +1093,8 @@ Escape из предупреждения в другой вкладке возв
 - profiles и connection state;
 - threads, active thread и messages;
 - WebSocket transport;
-- model catalog, reasoning и speed;
+- model catalog, reasoning и speed (при выборе опции или Escape внутри меню
+  фокус возвращается на кнопку «Модель и режим ответа» рядом с редактором);
 - composer, native inputs и attachments;
 - task state, queue, timers и token counters;
 - approval queue;
