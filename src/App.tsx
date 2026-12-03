@@ -4448,22 +4448,14 @@ export default function App() {
     if (connection !== "connected" || loadingThreadId || steering || backgroundTask || fileImportQueues.has(composerKey)) return;
     if (openTemplateCommand(input)) return;
     const outgoingAttachments = attachments;
-    const inputItems = attachmentsToInput(text, outgoingAttachments);
-    if (inputItems.length === 0) return;
+    if (!text && !outgoingAttachments.length) return;
     turnSteering.edit(composerKey);
     setInput("");
+    // Commands consume their own text, not the draft files they never use.
+    if (handleSlashInput(text)) return;
     updateFileFeedback({ notice: "" });
     setAttachments([]);
-    if (handleSlashInput(text)) {
-      return;
-    }
-
-    if (isBusy) {
-      enqueueTask(text, inputItems, outgoingAttachments);
-      return;
-    }
-
-    startTask(text, inputItems, outgoingAttachments);
+    submitTaskOrQueue(text, attachmentsToInput(text, outgoingAttachments), outgoingAttachments);
   }
 
   function openProfile(profile?: CodexProfile, template?: CodexProfile) {
@@ -4685,7 +4677,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.52";
+  const appVersion = "1.11.53";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

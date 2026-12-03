@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.53 - 2026-12-03
+
+- Opening a panel with a slash command and Enter now keeps unsent attachments, just like choosing the command from suggestions. The files are included in the next message you send.
+
 ## 1.11.52 - 2026-12-03
 
 - Stop during review startup now interrupts the intended turn once its ID arrives. Late launch acknowledgements no longer revive finished reviews, and retrying clears the launch error for that chat.

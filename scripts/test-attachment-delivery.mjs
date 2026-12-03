@@ -18,6 +18,10 @@ export async function testAttachmentDelivery(page, base) {
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
   await page.route("**/api/project/checkpoint", r => r.fulfill({ json: {} }));
+  await page.route("**/api/project/health", r => r.fulfill({ json: { health: {
+    cwd: profile.projectPath, isGit: false, dirtyFiles: 0, packageJson: false, packageManager: "npm",
+    scripts: [], availableChecks: [], diagnostics: [], sections: [], command: "", exitCode: 0
+  } } }));
   await page.routeWebSocket("**/ws", socket => socket.onMessage(async raw => {
     const q = JSON.parse(raw), emit = value => socket.send(JSON.stringify(value));
     if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
@@ -64,4 +68,23 @@ export async function testAttachmentDelivery(page, base) {
   await notice.waitFor(); assert(await send.isDisabled());
   await editor.fill("Только текст"); assert.deepEqual(await submit(), [{ type: "text", text: "Только текст", text_elements: [] }]);
   assert.equal(await page.getByText(/Вложения:.*example\.bin/).count(), 0);
+
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV1kAAAAASUVORK5CYII=", "base64");
+  await picker.setInputFiles([{ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("draft") },
+    { name: "pixel.png", mimeType: "image/png", buffer: png }]);
+  await chip("pixel.png").waitFor();
+  const before = frames.length;
+  for (const via of ["enter", "suggestion"]) {
+    await editor.fill("/status");
+    if (via === "enter") await editor.press("Enter");
+    else await page.locator(".slash-suggest button").filter({ hasText: "/status" }).click();
+    const panel = page.getByRole("dialog", { name: "Проверка проекта" });
+    await panel.waitFor(); await panel.press("Escape");
+    assert.equal(await editor.inputValue(), "");
+    assert(await chip("note.txt").isVisible() && await chip("pixel.png").isVisible());
+    assert.equal(frames.length, before, "opening a panel must not send anything to the agent");
+  }
+  await editor.fill("С файлами");
+  assert.deepEqual(await submit(), [{ type: "text", text: "С файлами", text_elements: [] },
+    attachmentText("note.txt", "draft"), { type: "image", url: "data:image/png;base64," + png.toString("base64"), detail: "auto" }]);
 }
