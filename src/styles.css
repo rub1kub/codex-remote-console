@@ -2601,6 +2601,11 @@ textarea:focus {
   font-weight: 750;
 }
 
+.command-result code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .health-grid strong,
 .command-result strong {
   color: #2c2c2e;

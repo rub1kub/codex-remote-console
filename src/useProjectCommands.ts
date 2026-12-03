@@ -28,12 +28,11 @@ export function useProjectCommands(key: string, defaultCommand: string) {
     setOpenKey(key);
   }
   async function run(command: string, execute: (command: string) => Promise<ProjectCommandResult>) {
-    const clean = command.trim();
-    if (!key || !clean || busy.current.has(key)) return;
+    if (!key || !command.trim() || busy.current.has(key)) return;
     busy.current.add(key);
-    update({ command: clean, lastCommand: clean, running: true, result: undefined, error: undefined });
+    update({ command, lastCommand: command, running: true, result: undefined, error: undefined });
     try {
-      update({ result: await execute(clean), running: false });
+      update({ result: await execute(command), running: false });
     } catch (failure) {
       update({ error: failure instanceof Error ? failure.message : "Команда не выполнилась.", running: false });
     } finally {

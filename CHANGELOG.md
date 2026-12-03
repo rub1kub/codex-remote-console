@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.80 - 2026-12-03
+
+- The project command editor and the `/cmd` and `/commands` shortcuts preserve shell whitespace, including line breaks and escaped trailing spaces. Opening the editor still does not run the command.
+
 ## 1.11.79 - 2026-12-03
 
 - Task notifications distinguish successful, failed and interrupted runs without exposing error details on the desktop. The task center also labels a failure correctly when no diagnostic message is available.

@@ -2736,12 +2736,12 @@ export default function App() {
   function runProjectCommand(command = commandRunner.command) {
     const target = projectApiBody();
     if (!selectedProfile || target.profileId !== selectedProfile.id) return;
-    return commandRunner.run(command, async clean => {
+    return commandRunner.run(command, async script => {
       addLog("Запущена команда проекта");
       const response = await fetch("/api/project/command", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...target, command: clean })
+        body: JSON.stringify({ ...target, command: script })
       });
       const data = (await response.json()) as { result?: ProjectCommandResult; error?: string };
       if (!response.ok || !data.result) {
@@ -4300,16 +4300,15 @@ export default function App() {
 
   function codexCommand(subcommand: string) {
     const executable = selectedProfile?.codexBin || "codex";
-    return `${executable === "codex" ? "codex" : shellQuotePath(executable)} ${subcommand}`.trim();
+    return `${executable === "codex" ? "codex" : shellQuotePath(executable)} ${subcommand}`;
   }
 
   function handleSlashInput(text: string) {
-    if (!text.startsWith("/")) return false;
-    const [rawCommand, ...rest] = text.slice(1).trim().split(/\s+/);
-    const command = rawCommand.toLowerCase();
-    const argument = rest.join(" ").trim();
-
-    if (!command) return false;
+    const match = /^\/\s*(\S+)(?:\s([\s\S]*))?$/.exec(text);
+    if (!match) return false;
+    const command = match[1].toLowerCase();
+    // Only the first separator belongs to the shortcut. Its payload can be a shell script.
+    const argument = match[2]?.trim() ? match[2] : "";
 
     switch (command) {
       case "diff":
@@ -4436,7 +4435,7 @@ export default function App() {
     turnSteering.edit(composerKey);
     setInput("");
     // Commands consume their own text, not the draft files they never use.
-    if (handleSlashInput(text)) return;
+    if (handleSlashInput(input.trimStart())) return;
     updateFileFeedback({ notice: "" });
     setAttachments([]);
     submitTaskOrQueue(text, attachmentsToInput(text, outgoingAttachments), outgoingAttachments);
@@ -4668,7 +4667,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.79";
+  const appVersion = "1.11.80";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6705,7 +6704,9 @@ export default function App() {
             </div>
             <label>
               Команда
-              <input
+              <textarea
+                rows={3}
+                spellCheck={false}
                 value={commandRunner.command}
                 readOnly={commandRunner.running}
                 onChange={(event) => commandRunner.edit(event.target.value)}

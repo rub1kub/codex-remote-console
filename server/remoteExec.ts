@@ -508,17 +508,16 @@ export function runProfileCommand(
 }
 
 function validateProjectCommand(command: string) {
-  const clean = command.trim();
-  if (!clean) {
+  if (!command.trim()) {
     throw new Error("Команда пустая.");
   }
-  if (clean.length > 4000) {
+  if (command.length > 4000) {
     throw new Error("Команда слишком длинная.");
   }
-  if (clean.includes("\0")) {
+  if (command.includes("\0")) {
     throw new Error("Команда содержит недопустимый символ.");
   }
-  return clean;
+  return command;
 }
 
 function parseSections(stdout: string) {
