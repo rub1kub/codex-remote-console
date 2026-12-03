@@ -40,6 +40,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "profile-transfer": testProfileTransfer,
   "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
   "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput, "terminal-input": testTerminalInput,
   "thread-order": testThreadOrder, "thread-pins": testThreadPins, "thread-deletion": testThreadDeletion, "attachment-delivery": testAttachmentDelivery,
@@ -379,8 +380,5 @@ async function runFull() {
   const removal = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testProfileRemoval(removal, baseUrl);
   await removal.close();
-  const transfer = await browser.newPage({ viewport: { width: 860, height: 620 } });
-  await testProfileTransfer(transfer, baseUrl);
-  await transfer.close();
   for (const check of Object.values(focusedChecks)) await runFocused(check);
 }

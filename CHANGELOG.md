@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.59 - 2026-12-03
+
+- Importing projects now keeps SSH profiles on different ports, even with the same target and directory. A port left to SSH configuration stays distinct from an explicitly specified port; importing the same bundle twice still skips duplicates.
+
 ## 1.11.58 - 2026-12-03
 
 - Numbered lists in chat now retain their starting number, including zero and lists that resume after an explanatory paragraph. Visible and accessible step numbers now match.

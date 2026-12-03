@@ -360,10 +360,9 @@ export async function importProfileBundle(input: unknown) {
         throw new Error("Profile bundle contains an invalid sandbox mode.");
       }
       const profile = normalizeProfile(candidate as ProfileInput);
+      const endpoint = endpointKey(profile);
       const duplicate = store.profiles.some((item) =>
-        item.mode === profile.mode &&
-        item.sshTarget === profile.sshTarget &&
-        item.projectPath === profile.projectPath
+        item.projectPath === profile.projectPath && endpointKey(item) === endpoint
       );
       if (duplicate) {
         skipped.push(profile.name);

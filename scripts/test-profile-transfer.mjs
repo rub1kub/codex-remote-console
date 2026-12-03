@@ -58,6 +58,25 @@ export async function testProfileTransfer(page, url) {
   await send(fixture);
   await card.getByRole("status").getByText("Импортировано проектов: 0; пропущено: 1.").waitFor();
   assert.equal(writes, 3);
+  const ssh = { mode: "ssh", name: "Port22", sshTarget: "qa@example.invalid", port: 22, projectPath: "/fixture/shared" };
+  assert.equal((await page.request.post(url + "/api/profiles", { data: ssh })).status(), 201);
+  const endpoints = JSON.stringify({ schemaVersion: 1, profiles: [
+    { ...ssh, name: "Alias" }, { ...ssh, name: "Port2222", port: 2222 },
+    { ...ssh, name: "ConfiguredPort", port: undefined }, project("TransferGamma")
+  ] });
+  async function importEndpoints(added, skipped) {
+    const result = page.waitForResponse(res => res.url().endsWith("/api/profiles/import"));
+    await send(endpoints);
+    const body = await (await result).json();
+    assert.deepEqual(body.imported.map(p => p.name), added);
+    assert.deepEqual(body.skipped, skipped);
+    await card.getByRole("status").getByText(`Импортировано проектов: ${added.length}; пропущено: ${skipped.length}.`).waitFor();
+  }
+  await importEndpoints(["Port2222", "ConfiguredPort", "TransferGamma"], ["Alias"]);
+  await importEndpoints([], ["Alias", "Port2222", "ConfiguredPort", "TransferGamma"]);
+  const { bundle } = await (await page.request.get(url + "/api/profiles/export")).json();
+  const copied = bundle.profiles.filter(p => p.sshTarget === ssh.sshTarget && p.projectPath === ssh.projectPath);
+  assert.deepEqual(new Set(copied.map(p => p.port)), new Set([22, 2222, undefined]));
   await page.keyboard.press("Escape"); await settings.waitFor({ state: "detached" });
   assert.equal(await page.locator(".project-open").filter({ hasText: "TransferBeta" }).count(), 1);
   assert(await unrelated.isVisible()); assert.equal(await page.locator(".chat-errors").getByRole("alert").count(), 1);
