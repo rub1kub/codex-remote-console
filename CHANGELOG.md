@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.82 - 2026-12-03
+
+- Closing Settings returns keyboard focus immediately, so typing can continue at the original caret during the exit animation. Reduced motion skips the exit animation altogether.
+
 ## 1.11.81 - 2026-12-03
 
 - New terminal output no longer scrolls past the lines you are reading. Following resumes when you scroll back to the bottom or press End in the output.

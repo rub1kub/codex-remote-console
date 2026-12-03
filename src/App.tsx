@@ -1856,10 +1856,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    settingsVisibleRef.current = isSettingsOpen;
-  }, [isSettingsOpen]);
-
-  useEffect(() => {
     if (isBusy || taskCompletedAt === null) return;
     const timeout = window.setTimeout(() => setTaskCompletedAt(null), Math.max(0, taskCompletedAt + 12_000 - Date.now()));
     return () => window.clearTimeout(timeout);
@@ -2219,24 +2215,13 @@ export default function App() {
   }
 
   function closeSettings() {
-    if (!settingsVisibleRef.current) {
-      return;
-    }
-
-    if (!preferencesRef.current.animations) {
-      settingsVisibleRef.current = false;
-      setSettingsClosing(false);
-      setSettingsOpen(false);
-      return;
-    }
-
+    if (!settingsVisibleRef.current) return;
+    // Release the focus trap now. Only the noninteractive visual layer fades out.
+    settingsVisibleRef.current = false;
+    setSettingsOpen(false);
+    if (!preferencesRef.current.animations || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     setSettingsClosing(true);
-    if (settingsCloseTimerRef.current) {
-      window.clearTimeout(settingsCloseTimerRef.current);
-    }
     settingsCloseTimerRef.current = window.setTimeout(() => {
-      settingsVisibleRef.current = false;
-      setSettingsOpen(false);
       setSettingsClosing(false);
       settingsCloseTimerRef.current = null;
     }, 260);
@@ -4687,7 +4672,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.81";
+  const appVersion = "1.11.82";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7556,11 +7541,12 @@ export default function App() {
         <div
           className={`settings-backdrop ${isSettingsClosing ? "closing" : ""}`}
           role="presentation"
+          {...(isSettingsClosing ? { inert: "", "aria-hidden": true } : {})}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) closeSettings();
           }}
         >
-          <aside ref={settingsDialogRef} className="settings-drawer" role="dialog" aria-modal="true" aria-label="Настройки" tabIndex={-1}>
+          <aside ref={settingsDialogRef} className="settings-drawer" role="dialog" aria-modal={isSettingsOpen || undefined} aria-label="Настройки" tabIndex={-1}>
             <div className="modal-head">
               <div>
                 <h2>Настройки</h2>
