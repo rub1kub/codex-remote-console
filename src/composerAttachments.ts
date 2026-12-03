@@ -4,7 +4,7 @@ import { distinctFileLabel } from "./fileLabels";
 // Only represent attachments that have a corresponding Codex input.
 export type ComposerAttachment = { id: string; name: string } & (
   | { kind: "image"; url: string }
-  | { kind: "file"; text: string }
+  | { kind: "file"; text: string; size: number }
   | { kind: "mention" | "skill"; path: string }
 );
 
@@ -36,7 +36,7 @@ export async function buildAttachmentFromFile(file: File, localProject: boolean)
   if (isText && file.size <= inlineByteLimit) {
     // The empty string is valid file content, not a missing attachment.
     const text = await file.text();
-    return { attachment: { ...identity, kind: "file", text } };
+    return { attachment: { ...identity, kind: "file", text, size: file.size } };
   }
   const path = (file as File & { path?: string }).path;
   if (localProject && path) return { attachment: { ...identity, kind: "mention", path } };

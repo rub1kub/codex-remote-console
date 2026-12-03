@@ -1691,6 +1691,45 @@ html.theme-snap *::after {
   display: none;
 }
 
+.command-studio .text-file-chip {
+  gap: 0;
+  padding: 0;
+  max-width: min(100%, 20rem);
+  cursor: default;
+}
+
+.text-file-chip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.text-file-chip .attachment-open { min-width: 0; gap: 5px; padding: 3px 6px; }
+.text-file-chip svg, .text-file-chip small { flex: none; }
+.text-file-chip .attachment-open small { font-size: 10px; white-space: nowrap; color: var(--text-2); }
+.text-file-chip .attachment-remove { flex: none; min-width: 26px; padding: 2px; }
+.text-file-chip .attachment-open:hover { background: var(--surface-3); color: var(--text-1); }
+.text-file-chip .attachment-remove:hover { background: var(--surface-3); color: var(--danger-accent); }
+.text-attachment-preview .modal-head > div { min-width: 0; overflow-wrap: anywhere; }
+.text-attachment-preview pre {
+  margin: 0;
+  max-height: 55vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-1);
+}
+
 .attachment-chip.mention:focus-visible {
   max-width: min(100%, 32rem);
 }

@@ -11,7 +11,8 @@ export async function testQueueRecovery({ page, composer, take, emit, row, respo
     await page.locator(".attachment-chip").getByText(name).waitFor();
   };
   const clearFiles = async () => {
-    while (await page.locator(".attachment-chip").count()) await page.locator(".attachment-chip").first().click();
+    const remove = page.getByRole("button", { name: /^Убрать вложение:/ });
+    while (await remove.count()) await remove.first().click();
   };
   const notify = (method, params) => emit({ type: "notification", message: { method, params } });
   const begin = (q, id) => {

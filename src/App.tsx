@@ -2839,8 +2839,10 @@ export default function App() {
 
   function removeAttachment(id: string, button: HTMLButtonElement) {
     if (document.activeElement === button) {
-      const neighbor = button.nextElementSibling ?? button.previousElementSibling;
-      (neighbor instanceof HTMLButtonElement ? neighbor : composerInputRef.current)?.focus({ preventScroll: true });
+      const chip = button.closest(".attachment-chip");
+      const neighbor = chip?.nextElementSibling ?? chip?.previousElementSibling;
+      const target = neighbor instanceof HTMLButtonElement ? neighbor : neighbor?.querySelector<HTMLButtonElement>(".attachment-remove");
+      (target ?? composerInputRef.current)?.focus({ preventScroll: true });
     }
     setAttachments((current) => current.filter((attachment) => attachment.id !== id));
   }
@@ -4700,7 +4702,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.89";
+  const appVersion = "1.11.90";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5910,7 +5912,7 @@ export default function App() {
               <div className="attachment-strip">
                 {attachments.map((attachment) => (
                   <ComposerAttachmentChip key={attachment.id} attachment={attachment}
-                    label={attachmentLabel(attachment, attachments)} remove={removeAttachment} />
+                    label={attachmentLabel(attachment, attachments)} siblings={attachments} remove={removeAttachment} renderLayer={renderLayer} />
                 ))}
               </div>
             )}

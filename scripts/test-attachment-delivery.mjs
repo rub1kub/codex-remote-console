@@ -83,8 +83,30 @@ export async function testAttachmentDelivery(page, base, dataDir) {
   await page.getByRole("heading", { name: "В этом чате пока нет сообщений" }).waitFor();
   await checkComposerDrop(page, editor, chip, dataDir);
   assert.equal(frames.length, 0, "dropping text or files must never send a turn");
+  const same = "отчёт.txt", left = "Общий заголовок\nверсия A\n", right = "Общий заголовок\nверсия B\n";
+  await picker.setInputFiles([right, left].map(text => ({ name: same, mimeType: "text/plain", buffer: Buffer.from(text) })));
+  const previewButtons = page.getByRole("button", { name: /^Просмотреть вложение: отчёт\.txt/ });
+  const modal = page.getByRole("dialog", { name: "Предпросмотр вложения" });
+  await previewButtons.nth(1).waitFor();
+  assert.notEqual(await previewButtons.nth(0).getAttribute("aria-label"), await previewButtons.nth(1).getAttribute("aria-label"));
+  for (const [i, text] of [right, left].entries()) {
+    assert((await previewButtons.nth(i).innerText()).includes(`№${i + 1} · ${Buffer.byteLength(text)} Б`));
+    await previewButtons.nth(i).press("Enter");
+    await modal.waitFor(); assert.equal(await modal.locator("pre").textContent(), text);
+    await modal.press("Escape"); await modal.waitFor({ state: "detached" });
+    assert(await previewButtons.nth(i).evaluate(el => el === document.activeElement));
+  }
+  const removeCopy = page.getByRole("button", { name: /^Убрать вложение: отчёт\.txt.*№2/ });
+  await removeCopy.press("Space");
+  assert(await chip(same).evaluate(el => el === document.activeElement));
+  assert.equal(frames.length, 0, "inspection and removal must not submit the draft");
+  assert.deepEqual(await submit(), [attachmentText(same, right)]);
   const empty = { name: "пустой.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) };
-  await picker.setInputFiles(empty); await chip(empty.name).waitFor(); await editor.fill("Описание");
+  await picker.setInputFiles(empty); await chip(empty.name).waitFor();
+  await page.getByRole("button", { name: "Просмотреть вложение: " + empty.name, exact: true }).click();
+  await modal.getByText("Файл пустой.").waitFor(); await modal.getByText("0 Б", { exact: true }).waitFor();
+  await modal.getByRole("button", { name: "Закрыть" }).click();
+  await editor.fill("Описание");
   assert.deepEqual(await submit(), [{ type: "text", text: "Описание", text_elements: [] }, attachmentText(empty.name, "")]);
   await picker.setInputFiles(empty); await chip(empty.name).waitFor();
   assert.deepEqual(await submit(), [attachmentText(empty.name, "")]);

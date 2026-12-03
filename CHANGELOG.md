@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.90 - 2026-12-03
+
+- Open a text attachment in the draft to read it before sending or removing it. Same-name files have separate numbered labels and exact byte sizes; Codex receives the original filenames and contents.
+
 ## 1.11.89 - 2026-12-03
 
 - Dragging selected text into a chat draft inserts it where you drop it. Dropping files still attaches them without inserting their text descriptions or sending a message.

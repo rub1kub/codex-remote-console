@@ -42,7 +42,8 @@ async function testAttachmentLimits(page, composer) {
   await notice.waitFor({ state: "detached" });
   await chip(names[12]).press("Space");
   assert(await chip(names[9]).evaluate(el => el === document.activeElement));
-  while (await page.locator(".attachment-chip").count()) await page.locator(".attachment-chip").first().press("Space");
+  const remove = page.getByRole("button", { name: /^Убрать вложение:/ });
+  while (await remove.count()) await remove.first().press("Space");
   assert(await composer.evaluate(el => el === document.activeElement), "last attachment did not return focus to draft");
   assert.equal(await composer.inputValue(), draft);
 }
