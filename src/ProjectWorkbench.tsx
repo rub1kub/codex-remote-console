@@ -25,6 +25,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState
@@ -346,6 +347,7 @@ export function ProjectWorkbench({
   const drawerRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const instructionsEditorRef = useRef<HTMLTextAreaElement>(null);
+  const confirmationReturn = useRef<HTMLElement | "editor" | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const requestIdentity = `${profileId}\u0000${password ?? ""}`;
@@ -483,8 +485,16 @@ export function ProjectWorkbench({
     setInstructionsLoading(false);
     setInstructionsSaving(false);
     setInstructionConflict(null);
+    confirmationReturn.current = null;
     setConfirmation(null);
   }, [requestIdentity]);
+
+  useLayoutEffect(() => {
+    if (confirmation || !open || !confirmationReturn.current) return;
+    const target = confirmationReturn.current === "editor" ? instructionsEditorRef.current : confirmationReturn.current;
+    confirmationReturn.current = null;
+    (target?.isConnected ? target : closeButtonRef.current)?.focus({ preventScroll: true });
+  }, [confirmation, activeTab, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -533,6 +543,8 @@ export function ProjectWorkbench({
   function requestClose() {
     if (isMutating) return;
     if (agentsDirty) {
+      confirmationReturn.current = activeTab === "instructions" ? "editor" :
+        document.activeElement instanceof HTMLElement ? document.activeElement : closeButtonRef.current;
       setConfirmation("close");
       return;
     }
@@ -732,6 +744,7 @@ export function ProjectWorkbench({
 
   function requestInstructionsReload() {
     if (agentsDirty) {
+      confirmationReturn.current = "editor";
       setConfirmation("reload");
       return;
     }
@@ -1323,7 +1336,11 @@ export function ProjectWorkbench({
                 </strong>
                 <p>Несохранённые изменения AGENTS.md будут потеряны.</p>
                 <div className="project-workbench-confirmation-actions">
-                  <button type="button" className="secondary-button" onClick={() => setConfirmation(null)} autoFocus>
+                  <button type="button" className="secondary-button" onClick={() => {
+                    confirmationReturn.current = "editor";
+                    setActiveTab("instructions");
+                    setConfirmation(null);
+                  }} autoFocus>
                     Продолжить редактирование
                   </button>
                   <button

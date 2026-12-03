@@ -33,6 +33,25 @@ export async function testInstructionSave(page, base, dataDir) {
   const instructions = page.getByRole("tab", { name: /Инструкции/ });
   await page.goto(base); await page.locator(".project-open").click();
   await page.keyboard.press("Control+Shift+g"); await instructions.click();
+  await editor.fill("АБ"); await editor.press("Home"); await editor.press("ArrowRight");
+  const prompt = page.getByRole("alertdialog"), resume = prompt.getByRole("button", { name: "Продолжить редактирование" });
+  const reload = page.getByRole("button", { name: "Загрузить AGENTS.md заново" });
+  let inserted = "";
+  for (const [action, letter] of [["close", "x"], ["reload", "y"]]) {
+    if (action === "close") await editor.press("Escape"); else await reload.click();
+    await prompt.waitFor(); assert(await focused(resume));
+    await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
+    assert(await focused(resume), "Tab escaped the confirmation");
+    await page.keyboard.press(action === "close" ? "Escape" : "Enter");
+    await prompt.waitFor({ state: "detached" });
+    assert(await focused(editor), `cancel ${action}: typing lost its target`);
+    inserted += letter; await page.keyboard.type(letter);
+    assert.equal(await editor.inputValue(), "А" + inserted + "Б");
+    await page.keyboard.press("Tab");
+    assert(await editor.evaluate(el => el.closest('[role="dialog"]').contains(document.activeElement)));
+    await editor.focus();
+  }
+  await assert.rejects(readFile(path.join(projectPath, "AGENTS.md")), { code: "ENOENT" });
   await editor.fill("Первый текст"); await editor.press("End");
   const denied = await holdSave(() => editor.press("Control+s"));
   assert(await focused(editor)); assert(!(await editor.isEditable()));

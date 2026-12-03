@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.69 - 2026-12-03
+
+- Cancelling a discard or reload prompt in the project instructions editor restores keyboard focus and the existing caret. Typing can continue immediately without clicking or tabbing through the main window.
+
 ## 1.11.68 - 2026-12-03
 
 - The command palette, task center, project panel and instruction-save shortcuts work with a Cyrillic keyboard layout. Latin shortcuts retain their printed letters on alternate layouts; IME composition and AltGr input do not open panels.
