@@ -2801,6 +2801,12 @@ export default function App() {
     return names.length ? `Лимит: ${maxComposerAttachments} вложений. Не добавлены (${names.length}): ${names.join(", ")}.` : "";
   }
 
+  function isComposerTextDrop(target: EventTarget, transfer: DataTransfer) {
+    const editor = composerInputRef.current;
+    return editor !== null && target === editor && !editor.disabled && transfer.types.includes("text/plain") &&
+      !transfer.types.includes("Files") && !transfer.files.length;
+  }
+
   function addFiles(fileList: FileList | File[]) {
     const files = Array.from(fileList);
     if (!files.length || connectionRef.current !== "connected") return;
@@ -4694,7 +4700,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.88";
+  const appVersion = "1.11.89";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5830,11 +5836,13 @@ export default function App() {
           <div
             className="composer-box"
             onDragOver={(event) => {
-              event.preventDefault();
+              if (!isComposerTextDrop(event.target, event.dataTransfer)) event.preventDefault();
             }}
             onDrop={(event) => {
+              // Let the textarea choose the drop caret and preserve native undo.
+              if (isComposerTextDrop(event.target, event.dataTransfer)) return;
               event.preventDefault();
-              void addFiles(event.dataTransfer.files);
+              if (event.dataTransfer.files.length) void addFiles(event.dataTransfer.files);
             }}
           >
             <input

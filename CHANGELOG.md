@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.89 - 2026-12-03
+
+- Dragging selected text into a chat draft inserts it where you drop it. Dropping files still attaches them without inserting their text descriptions or sending a message.
+
 ## 1.11.88 - 2026-12-03
 
 - Content search shows an excerpt around the literal match, even near the end of a long line. Opening the result still checks the current file before highlighting that line.

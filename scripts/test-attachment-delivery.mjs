@@ -1,9 +1,43 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import { createRequire } from "node:module";
 
 const { CodexBridge } = createRequire(import.meta.url)("../build/server/codexBridge.js");
 
-export async function testAttachmentDelivery(page, base) {
+async function checkComposerDrop(page, editor, chip, dataDir) {
+  const cdp = await page.context().newCDPSession(page);
+  const caption = "цитата", final = "LEFT цитата RIGHT";
+  const items = [{ mimeType: "text/plain", data: caption }];
+  const drop = async (position, files) => {
+    for (const type of ["dragEnter", "dragOver", "drop"]) {
+      await cdp.send("Input.dispatchDragEvent", { type, ...position, data: { items, files, dragOperationsMask: 1 } });
+    }
+  };
+  try {
+    await editor.fill("LEFT  RIGHT");
+    const position = await editor.evaluate(input => {
+      const box = input.getBoundingClientRect(), style = getComputedStyle(input);
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.font = style.fontSize + " " + style.fontFamily;
+      return { x: box.left + input.clientLeft + parseFloat(style.paddingLeft) + ctx.measureText("LEFT ").width,
+        y: box.top + input.clientTop + parseFloat(style.paddingTop) + parseFloat(style.lineHeight) / 2 };
+    });
+    // CDP drives Chromium's own default insertion, unlike a synthetic DOM drop.
+    await drop(position);
+    assert.equal(await editor.inputValue(), final, "native text drop must insert once at the drop caret");
+    const button = await page.locator(".composer-icon-button").first().boundingBox();
+    await drop({ x: button.x + button.width / 2, y: button.y + button.height / 2 });
+    assert.equal(await editor.inputValue(), final, "dropping on a control must not edit the draft");
+    const file = path.join(dataDir, "drop-note.txt"); await writeFile(file, "Тестовое вложение");
+    await drop(position, [file]); await chip("drop-note.txt").waitFor();
+    assert.equal(await editor.inputValue(), final, "a file drop must not insert the accompanying text");
+    await chip("drop-note.txt").click();
+    await editor.fill("");
+  } finally { await cdp.detach(); }
+}
+
+export async function testAttachmentDelivery(page, base, dataDir) {
   page.setDefaultTimeout(5000);
   const profile = { id: "file-qa", name: "Вложения", mode: "local", projectPath: "/fixture/files" };
   const thread = { id: "file-chat", name: "Проверка файлов", preview: "", cwd: profile.projectPath, updatedAt: 1, createdAt: 1, source: "cli", turns: [] };
@@ -47,6 +81,8 @@ export async function testAttachmentDelivery(page, base) {
   }
   await page.goto(base); await page.locator(".project-open").click(); await page.locator(".thread-main").click();
   await page.getByRole("heading", { name: "В этом чате пока нет сообщений" }).waitFor();
+  await checkComposerDrop(page, editor, chip, dataDir);
+  assert.equal(frames.length, 0, "dropping text or files must never send a turn");
   const empty = { name: "пустой.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) };
   await picker.setInputFiles(empty); await chip(empty.name).waitFor(); await editor.fill("Описание");
   assert.deepEqual(await submit(), [{ type: "text", text: "Описание", text_elements: [] }, attachmentText(empty.name, "")]);
