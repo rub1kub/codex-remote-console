@@ -12,7 +12,7 @@ import { testThreadPins } from "./test-thread-pins.mjs";
 import { testThreadDeletion } from "./test-thread-deletion.mjs";
 import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
 import { testUserJourney } from "./test-user-journey.mjs";
-import { testPreferenceSaves } from "./test-preference-saves.mjs";
+import { testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
 import { testModelSelection } from "./test-model-selection.mjs";
 import { testProfileRemoval } from "./test-profile-removal.mjs";
 import { testProfileSave } from "./test-profile-save.mjs";
@@ -49,7 +49,7 @@ const focusedChecks = {
   "diff-copy": (page, base) => testDiffCopy(page, base, dataDir),
   "file-copy": (page, base) => testFileCopy(page, base, dataDir), "app-updates": testAppUpdates,
   "project-destinations": testProjectDestinations, "chat-fork": testChatFork, "turn-steering": testTurnSteering,
-  "review-lifecycle": testReviewLifecycle
+  "review-lifecycle": testReviewLifecycle, "history-limit": testHistoryLimit
 };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 const selectedChecks = only?.split(",");
@@ -371,6 +371,9 @@ async function runFull() {
   const preferences = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testPreferenceSaves(preferences, baseUrl);
   await preferences.close();
+  const historySettings = await browser.newPage();
+  await testHistoryLimit(historySettings, baseUrl);
+  await historySettings.close();
   const modelPicker = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testModelSelection(modelPicker, baseUrl);
   await modelPicker.close();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.55 - 2026-12-03
+
+- The history limit no longer resets between keystrokes. Enter or leaving the field saves a whole number from 10 to 300; incomplete or out-of-range values leave the saved setting untouched.
+
 ## 1.11.54 - 2026-12-03
 
 - The terminal and one-shot commands now preserve Cyrillic text and emoji even when the OS delivers a character in two separate reads.

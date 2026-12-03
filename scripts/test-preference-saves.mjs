@@ -1,5 +1,38 @@
 import assert from "node:assert/strict";
 
+export async function testHistoryLimit(page, url) {
+  const writes = [];
+  const isWrite = req => req.url().endsWith("/api/preferences") && req.method() === "PATCH";
+  page.on("request", req => { if (isWrite(req)) writes.push(req.postDataJSON()); });
+  const limit = page.getByRole("spinbutton", { name: "Лимит истории", exact: true });
+  const open = async () => {
+    await page.getByRole("button", { name: "Настройки", exact: true }).click();
+    await page.getByRole("button", { name: "Поведение", exact: true }).click();
+  };
+  await page.goto(url); await open();
+  await limit.fill("");
+  await limit.pressSequentially("120", { delay: 100 });
+  assert.equal(await limit.inputValue(), "120");
+  assert.deepEqual(writes, [], "partial numbers must not be sent while typing");
+  async function commit(key, expected) {
+    const saved = page.waitForResponse(res => isWrite(res.request()));
+    await limit.press(key);
+    assert.equal((await (await saved).json()).preferences.historyLimit, expected);
+  }
+  await commit("Tab", 120);
+  for (const invalid of ["", "9", "301", "12.5"]) {
+    await limit.fill(invalid); await limit.press("Tab");
+    assert.equal(await limit.getAttribute("aria-invalid"), "true");
+    assert.equal(await limit.inputValue(), invalid);
+  }
+  assert.deepEqual(writes, [{ historyLimit: 120 }]);
+  await limit.fill("10"); await commit("Enter", 10); await limit.press("Tab");
+  await limit.fill("300"); await commit("Tab", 300);
+  await page.reload(); await open();
+  assert.equal(await limit.inputValue(), "300");
+  assert.deepEqual(writes, [120, 10, 300].map(historyLimit => ({ historyLimit })));
+}
+
 export async function testPreferenceSaves(page, url) {
   let saved = { theme: "light", compactMode: false, animations: false, autoCheckUpdates: false, autoCheckAppUpdates: false };
   const pending = [], writes = [];

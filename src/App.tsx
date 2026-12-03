@@ -57,6 +57,7 @@ import { useDialogFocus } from "./useDialogFocus";
 import { useProjectCommands } from "./useProjectCommands";
 import { useProjectInspection } from "./useProjectInspection";
 import { usePreferences } from "./usePreferences";
+import { HistoryLimitField } from "./HistoryLimitField";
 import { useProfileTransfer } from "./useProfileTransfer";
 import { FileMentionPicker } from "./FileMentionPicker";
 import { FeedbackCopyButton, FileCopyActions, ReportCopyButton } from "./CopyActions";
@@ -4677,7 +4678,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.54";
+  const appVersion = "1.11.55";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7963,17 +7964,10 @@ export default function App() {
                   onChange={(event) => void updatePreferences({ showDiagnostics: event.target.checked })}
                 />
               </label>
-              <label>
-                Лимит истории
-                <input
-                  type="number"
-                  min={10}
-                  max={300}
-                  value={preferences.historyLimit}
-                  onChange={(event) => void updatePreferences({ historyLimit: Number(event.target.value) })}
-                  autoComplete="off"
-                />
-              </label>
+              <HistoryLimitField
+                value={preferences.historyLimit}
+                onSave={historyLimit => void updatePreferences({ historyLimit })}
+              />
               </section>
             </div>
             </div>
