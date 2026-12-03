@@ -343,6 +343,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
   private pending = new Map<number | string, PendingRequest>();
   private activeThreadId?: string;
   private liveTurn?: { threadId: string; turnId: string };
+  private startingTurn?: { threadId: string; sawStart: boolean; completed: Set<string> };
   private lastStderr = "";
 
   constructor(
@@ -365,7 +366,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       clientInfo: {
         name: "codex_remote_console",
         title: "Codex Remote Console",
-        version: "1.11.51"
+        version: "1.11.52"
       },
       capabilities: {
         experimentalApi: true
@@ -569,17 +570,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       throw new Error("Message is empty.");
     }
 
-    const result = (await this.request(
-      "turn/start",
-      buildTurnParams(this.profile, targetThreadId, turnInput, options),
-      REQUEST_TIMEOUT_MS,
-      value => {
-        const turnId = (value as { turn?: { id?: string } })?.turn?.id;
-        if (turnId) this.liveTurn = { threadId: targetThreadId, turnId };
-      }
-    )) as { turn?: { id?: string } };
-    this.activeThreadId = targetThreadId;
-    return { ...result, threadId: targetThreadId };
+    return this.requestTurnStart("turn/start", targetThreadId, buildTurnParams(this.profile, targetThreadId, turnInput, options));
   }
 
   async startReview(target: ReviewTarget, threadId?: string) {
@@ -597,13 +588,27 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       throw new Error("Codex did not return a thread id.");
     }
 
-    const result = await this.request("review/start", {
+    return this.requestTurnStart("review/start", targetThreadId, {
       threadId: targetThreadId,
       target,
       delivery: null
     });
-    this.activeThreadId = targetThreadId;
-    return result;
+  }
+
+  private async requestTurnStart(method: "turn/start" | "review/start", threadId: string, params: unknown) {
+    // Both launches may acknowledge before or after their lifecycle events.
+    // A reply may establish identity but cannot resurrect a terminal turn.
+    const launch = { threadId, sawStart: false, completed: new Set<string>() };
+    this.startingTurn = launch;
+    try {
+      const result = await this.request(method, params, REQUEST_TIMEOUT_MS, value => {
+        const turnId = (value as { turn?: { id?: string } })?.turn?.id;
+        if (this.startingTurn !== launch || launch.sawStart || !turnId || launch.completed.has(turnId)) return;
+        this.activeThreadId = threadId;
+        this.liveTurn = { threadId, turnId };
+      }) as { turn?: { id?: string } };
+      return { ...result, threadId };
+    } finally { if (this.startingTurn === launch) this.startingTurn = undefined; }
   }
 
   async interrupt(threadId: string, turnId: string) {
@@ -850,11 +855,15 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       | undefined;
 
     if (message.method === "turn/started" && params?.threadId && params.turn?.id) {
+      if (this.startingTurn) this.startingTurn.sawStart = true;
       this.activeThreadId = params.threadId;
       this.liveTurn = { threadId: params.threadId, turnId: params.turn.id };
     }
     if (message.method === "turn/completed") {
       const completedTurnId = params?.turn?.id ?? params?.turnId;
+      if (this.startingTurn && completedTurnId && (!params?.threadId || params.threadId === this.startingTurn.threadId)) {
+        this.startingTurn.completed.add(completedTurnId);
+      }
       if (this.liveTurn && completedTurnId === this.liveTurn.turnId && (!params?.threadId || params.threadId === this.liveTurn.threadId)) {
         this.liveTurn = undefined;
       }

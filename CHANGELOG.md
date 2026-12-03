@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.52 - 2026-12-03
+
+- Stop during review startup now interrupts the intended turn once its ID arrives. Late launch acknowledgements no longer revive finished reviews, and retrying clears the launch error for that chat.
+
 ## 1.11.51 - 2026-12-03
 
 - Each chat now shows when deletion is pending and rejects duplicate confirmations. A failed deletion stays on that chat; a successful retry removes it without dismissing errors in another chat.

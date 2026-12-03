@@ -639,7 +639,7 @@ export async function startServer(
         if ((messageType === "archiveThread" || messageType === "unarchiveThread") && typeof message.threadId === "string") {
           archiveThreadId = message.threadId;
         }
-        if (message.type === "sendMessage" && typeof message.clientTaskId === "string") clientTaskId = message.clientTaskId;
+        if ((message.type === "sendMessage" || message.type === "reviewStart") && typeof message.clientTaskId === "string") clientTaskId = message.clientTaskId;
         if (typeof message.viewId === "number") viewId = message.viewId;
 
         if (message.type === "connect") {

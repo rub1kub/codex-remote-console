@@ -36,6 +36,7 @@ import { testAppUpdates } from "./test-app-updates.mjs";
 import { testProjectDestinations } from "./test-project-destinations.mjs";
 import { testChatFork } from "./test-chat-fork.mjs";
 import { testTurnSteering } from "./test-turn-steering.mjs";
+import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
   "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
@@ -47,7 +48,8 @@ const focusedChecks = {
   "chat-run-metrics": testChatRunMetrics, "chat-compaction": testChatCompaction, "profile-save": testProfileSave, "chat-search": testChatSearch,
   "diff-copy": (page, base) => testDiffCopy(page, base, dataDir),
   "file-copy": (page, base) => testFileCopy(page, base, dataDir), "app-updates": testAppUpdates,
-  "project-destinations": testProjectDestinations, "chat-fork": testChatFork, "turn-steering": testTurnSteering
+  "project-destinations": testProjectDestinations, "chat-fork": testChatFork, "turn-steering": testTurnSteering,
+  "review-lifecycle": testReviewLifecycle
 };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 const selectedChecks = only?.split(",");

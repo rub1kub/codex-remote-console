@@ -308,7 +308,7 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `unarchiveThread` | `threadId` | `thread/unarchive` |
 | `deleteThread` | `threadId`, `viewId` операции | `thread/delete`; ответ или отказ относится к этому запросу, а не к открытой истории |
 | `compactThread` | `threadId`, request `viewId` | `thread/compact/start`; подтверждение `{}` не является началом или завершением turn |
-| `reviewStart` | `target`, optional thread | native `review/start` |
+| `reviewStart` | `target`, optional thread, `clientTaskId` | native `review/start`; подтверждение и отказ возвращают ID локальной задачи |
 | `sendMessage` | text/input | resume/start thread, then `turn/start` |
 | `respondRequest` | `requestId`, `result` | Ответ на app-server request |
 | `interrupt` | `threadId`, `expectedTurnId` | `turn/interrupt` только для этой пары |
@@ -1223,6 +1223,10 @@ store и отдельной политики для чувствительных
 отправки ждёт совпадающего terminal-события прежде, чем запускать очередь;
 само подтверждение получения interrupt не является завершением.
 
+Ревью имеет собственную запись в центре задач. Ранняя остановка ждёт ID
+хода от ответа или уведомления; отказ запуска относится к исходному чату.
+Поздний ответ запуска ревью не возобновляет уже законченный ход.
+
 ## 16. Attachments, mentions и approvals
 
 ### Inputs
@@ -1602,7 +1606,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 Для готовой сборки можно запустить только затронутый сценарий:
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
-`--only=terminal-input`, `--only=thread-order`, `--only=thread-pins`, `--only=thread-deletion`, `--only=attachment-delivery`, `--only=new-chat-draft`, `--only=skill-mentions`
+`--only=terminal-input`, `--only=thread-order`, `--only=thread-pins`, `--only=thread-deletion`, `--only=attachment-delivery`, `--only=review-lifecycle`, `--only=new-chat-draft`, `--only=skill-mentions`
 а также `--only=turn-steering`, `--only=chat-fork`, `--only=project-destinations`, `--only=app-updates`, `--only=file-copy`, `--only=diff-copy`, `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. Проверка `node scripts/test-app-update-api.mjs` использует реальный loopback endpoint и подменяет только GitHub. В одноразовых локальных
 проектах эти проверки используют настоящее сохранение инструкций и поиск по содержимому,
 соответственно, без запуска Codex CLI.

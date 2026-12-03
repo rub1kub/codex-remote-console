@@ -1476,6 +1476,8 @@ export default function App() {
   const settingsBodyRef = useRef<HTMLDivElement | null>(null);
   const themeSnapTimerRef = useRef<number | null>(null);
   const activeWorkspaceTaskIdRef = useRef("");
+  const activeReview = useRef<{ id: string; key: string; stopping: boolean } | null>(null);
+  const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({});
   // Only retain the payload until the server acknowledges or rejects the send.
   const pendingSends = useRef(new Map<string, { chatKey: string; text: string; attachments: ComposerAttachment[]; phase: "checkpoint" | "sent" }>());
   const deferredStop = useRef("");
@@ -2843,6 +2845,7 @@ export default function App() {
   }
 
   function clearActiveTaskIdentity() {
+    activeReview.current = null;
     activeTaskIdentityRef.current = {};
     deferredStop.current = "";
   }
@@ -3049,6 +3052,7 @@ export default function App() {
 
   function stopCurrentTask() {
     const id = activeWorkspaceTaskIdRef.current;
+    if (activeReview.current) activeReview.current.stopping = true;
     if (cancelCheckpoint(id)) {
       runNextQueuedTask();
       return;
@@ -3394,6 +3398,7 @@ export default function App() {
         deletions.settle(message.threadId, message.viewId, friendlyErrorMessage(message.message));
         return;
       }
+      if (message.operation === "reviewStart" && (!activeReview.current || message.clientTaskId !== activeReview.current.id)) return;
       if (message.operation === "sendMessage" && message.clientTaskId) {
         const id = message.clientTaskId;
         const draft = pendingSends.current.get(id);
@@ -3441,7 +3446,10 @@ export default function App() {
         return;
       }
       const text = friendlyErrorMessage(message.message);
-      if (message.threadId && (message.operation === "unarchiveThread" || message.operation === "archiveThread")) {
+      if (message.operation === "reviewStart" && activeReview.current) {
+        const key = activeReview.current.key;
+        setReviewErrors(old => ({ ...old, [key]: text }));
+      } else if (message.threadId && (message.operation === "unarchiveThread" || message.operation === "archiveThread")) {
         setError({ operation: message.operation, threadId: message.threadId, text });
       } else {
         setError(text);
@@ -3578,7 +3586,7 @@ export default function App() {
     if (method === "thread/started" && params.thread) {
       // A new implicit turn needs its id. Explicit navigation selects the correlated reply.
       if (!activeTaskIdentityRef.current.threadId && activeWorkspaceTaskIdRef.current &&
-          pendingSends.current.has(activeWorkspaceTaskIdRef.current)) {
+          (pendingSends.current.has(activeWorkspaceTaskIdRef.current) || activeReview.current)) {
         activeTaskIdentityRef.current = { ...activeTaskIdentityRef.current, threadId: params.thread.id };
         if (!activeThreadRef.current) {
           activeThreadRef.current = params.thread;
@@ -3607,7 +3615,8 @@ export default function App() {
       setBusy(true);
       if (!runtimeBusy && !activeWorkspaceTaskIdRef.current) startTaskMetrics();
       setTaskCompletedAt(null);
-      setTaskActivity(compaction.pending.current ? "Сжимаю контекст" : "Начинаю задачу");
+      setTaskActivity(activeReview.current ? (activeReview.current.stopping ? "Останавливаю задачу" : "Ревью изменений") :
+        compaction.pending.current ? "Сжимаю контекст" : "Начинаю задачу");
       mergeAndSetTaskTokens(params);
       resetTaskCollectors();
       if (deferredStop.current && (deferredStop.current === activeWorkspaceTaskIdRef.current ||
@@ -4278,11 +4287,21 @@ export default function App() {
   }
 
   function startNativeReview(target: ReviewTarget = { type: "uncommittedChanges" }) {
-    if (connection !== "connected") {
+    if (connectionRef.current !== "connected" || wsRef.current?.readyState !== WebSocket.OPEN) {
       setError("Сначала подключитесь к проекту.");
       return;
     }
-    if (runtimeBusy) return;
+    if (runtimeBusy || activeWorkspaceTaskIdRef.current || compaction.pending.current) return;
+    const id = "review-" + crypto.randomUUID(), now = Date.now();
+    activeReview.current = { id, key: composerKey, stopping: false };
+    activeWorkspaceTaskIdRef.current = id;
+    setReviewErrors(old => {
+      if (!(composerKey in old)) return old;
+      const next = { ...old }; delete next[composerKey]; return next;
+    });
+    upsertWorkspaceTask({ id, profileId: selectedProfileId, threadId: activeThread?.id,
+      path: selectedProfile?.projectPath, title: "Ревью изменений", status: "running",
+      createdAt: now, updatedAt: now, startedAt: now, unread: false });
     activeTaskIdentityRef.current = { threadId: activeThread?.id };
     startTaskMetrics();
     setBusy(true);
@@ -4290,6 +4309,7 @@ export default function App() {
     resetTaskCollectors();
     send({
       type: "reviewStart",
+      clientTaskId: id,
       threadId: activeThread?.id,
       target
     });
@@ -4665,7 +4685,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.51";
+  const appVersion = "1.11.52";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5901,6 +5921,7 @@ export default function App() {
               {readingFiles ? "Читаю вложения…" : attachmentNotice}
             </div>}
             {steerNotice && <div className="attachment-notice steer-notice" role={steerNotice.phase === "failed" ? "alert" : "status"}>{steerNotice.text}</div>}
+            {reviewErrors[composerKey] && <div className="attachment-notice" role="alert">Не удалось запустить ревью: {reviewErrors[composerKey]}</div>}
             <textarea
               ref={composerInputRef}
               value={input}
