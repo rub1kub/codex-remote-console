@@ -2815,6 +2815,7 @@ html.theme-snap *::after {
 }
 
 /* A disabled primary action goes quiet; only enabled actions carry color. */
+.command-studio .command-runner-panel button[aria-disabled="true"],
 .command-studio .primary-button:disabled {
   border-color: transparent;
   background: color-mix(in srgb, var(--text-3) 26%, var(--surface-1));

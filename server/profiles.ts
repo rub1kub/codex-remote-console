@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { forgetProfileSecret } from "./secrets";
 import { endpointKey } from "./sshEndpoint";
+import { MAX_QUICK_COMMANDS, uniqueQuickCommands } from "./quickCommands";
 import { changeThreadOrder, type OrderChange, type ThreadOrder } from "./threadOrder";
 
 import type {
@@ -116,13 +117,12 @@ function cleanThemeColor(value: unknown) {
   return /^#[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : "";
 }
 
-function cleanStringList(value: unknown, fallback: string[] = []) {
-  const source = Array.isArray(value) ? value : fallback;
-  return source
-    .map((item) => cleanText(item))
-    .filter(Boolean)
-    .filter((item, index, list) => list.indexOf(item) === index)
-    .slice(0, 20);
+function cleanQuickCommands(value: unknown, fallback: string[] = []) {
+  const commands = uniqueQuickCommands(Array.isArray(value) ? value : fallback);
+  if (commands.length > MAX_QUICK_COMMANDS) {
+    throw new Error(`Можно сохранить не больше ${MAX_QUICK_COMMANDS} разных быстрых команд. Сейчас: ${commands.length}.`);
+  }
+  return commands;
 }
 
 function cleanPort(value: unknown) {
@@ -252,7 +252,7 @@ function normalizeProfile(input: ProfileInput, previous?: CodexProfile): CodexPr
     sandboxMode:
       input.sandboxMode ?? previous?.sandboxMode ?? "danger-full-access",
     updateCommand: cleanText(input.updateCommand, previous?.updateCommand ?? ""),
-    quickCommands: cleanStringList(input.quickCommands, previous?.quickCommands ?? []),
+    quickCommands: cleanQuickCommands(input.quickCommands, previous?.quickCommands ?? []),
     createdAt: previous?.createdAt ?? timestamp,
     updatedAt: timestamp
   };

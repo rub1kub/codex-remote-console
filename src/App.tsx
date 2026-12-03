@@ -126,6 +126,7 @@ import type {
   UserInput
 } from "./types";
 import { endpointKey } from "../server/sshEndpoint";
+import { MAX_QUICK_COMMANDS, uniqueQuickCommands } from "../server/quickCommands";
 import type { OrderChange, OrderSection, ThreadOrder } from "../server/threadOrder";
 import { ThreadReorderList } from "./ThreadReorderList";
 import {
@@ -1178,6 +1179,9 @@ export default function App() {
   const [isProfileOpen, setProfileOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<CodexProfile | null>(null);
   const [draft, setDraft] = useState<ProfileDraft>(emptyDraft);
+  const quickCommandsInput = useRef<HTMLTextAreaElement>(null);
+  const quickCommandCount = useMemo(() => uniqueQuickCommands(draft.quickCommands ?? []).length, [draft.quickCommands]);
+  const tooManyQuickCommands = quickCommandCount > MAX_QUICK_COMMANDS;
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaveError, setProfileSaveError] = useState("");
   const [profileHasLaterEdits, setProfileHasLaterEdits] = useState(false);
@@ -4487,6 +4491,13 @@ export default function App() {
   async function saveDraft(event: FormEvent) {
     event.preventDefault();
     if (profileSaveInFlight.current) return;
+    if (tooManyQuickCommands) {
+      const field = quickCommandsInput.current;
+      const details = field?.closest("details");
+      if (details) details.open = true;
+      field?.focus();
+      return;
+    }
     profileSaveInFlight.current = true;
     const submittedRevision = profileDraftRevision.current;
     setSavingProfile(true);
@@ -4656,7 +4667,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.63";
+  const appVersion = "1.11.64";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6401,6 +6412,8 @@ export default function App() {
               <label>
                 Быстрые команды проекта
                 <textarea
+                  ref={quickCommandsInput}
+                  aria-label="Быстрые команды проекта" aria-describedby="quick-commands-hint" aria-invalid={tooManyQuickCommands}
                   value={(draft.quickCommands ?? []).join("\n")}
                   onChange={(event) => updateDraft({
                     quickCommands: event.target.value.split(/\r?\n/)
@@ -6408,7 +6421,11 @@ export default function App() {
                   placeholder={"git status --short\nnpm test\nnpm run build"}
                   rows={3}
                 />
-                <small>По одной команде на строку. Запускаются из меню проекта.</small>
+                <small id="quick-commands-hint" aria-live="polite">
+                  {tooManyQuickCommands
+                    ? `Сейчас ${quickCommandCount} разных команд. Оставьте не больше ${MAX_QUICK_COMMANDS}, чтобы сохранить проект.`
+                    : `По одной команде на строку. Можно сохранить до ${MAX_QUICK_COMMANDS} разных команд.`}
+                </small>
               </label>
 
               <div className="two-fields">
@@ -6688,7 +6705,9 @@ export default function App() {
 
       {commandRunner.visible && renderLayer(
         <DialogBackdrop label="Команды проекта" className="modal-backdrop panel-backdrop" dismiss={commandRunner.close}>
-          <section className="profile-modal command-runner-panel">
+          <section className="profile-modal command-runner-panel" onKeyDown={event => {
+            if (event.key === "Enter" && event.repeat && event.target instanceof HTMLButtonElement) event.preventDefault();
+          }}>
             <div className="modal-head">
               <div>
                 <h2>Команды проекта</h2>
@@ -6700,7 +6719,7 @@ export default function App() {
             </div>
             <div className="quick-command-list">
               {quickCommands.map((command) => (
-                <button key={command} type="button" disabled={commandRunner.running} onClick={() => void runProjectCommand(command)}>
+                <button key={command} type="button" aria-disabled={commandRunner.running} onClick={() => void runProjectCommand(command)}>
                   <Terminal size={14} />
                   {command}
                 </button>
@@ -6717,7 +6736,7 @@ export default function App() {
               />
             </label>
             <div className="modal-actions">
-              <button type="button" className="primary-button" onClick={() => void runProjectCommand()} disabled={commandRunner.running || !commandRunner.command.trim()}>
+              <button type="button" className="primary-button" onClick={() => void runProjectCommand()} disabled={!commandRunner.command.trim()} aria-disabled={commandRunner.running || !commandRunner.command.trim()}>
                 {commandRunner.running ? <Loader2 size={15} className="spin" /> : <Terminal size={15} />}
                 {commandRunner.running ? "Выполняется…" : "Запустить"}
               </button>

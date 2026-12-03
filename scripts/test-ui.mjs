@@ -14,6 +14,7 @@ import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
 import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
 import { testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
 import { testModelSelection } from "./test-model-selection.mjs";
+import { testQuickCommands } from "./test-quick-commands.mjs";
 import { testProfileRemoval } from "./test-profile-removal.mjs";
 import { testProfileSave } from "./test-profile-save.mjs";
 import { testProfileTransfer } from "./test-profile-transfer.mjs";
@@ -40,6 +41,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "quick-commands": testQuickCommands,
   "model-selection": testModelSelection,
   "profile-transfer": testProfileTransfer,
   "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,

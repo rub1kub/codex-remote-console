@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.64 - 2026-12-03
+
+- The project editor explains its 20-command limit and preserves the whole draft if it is exceeded. Profile writes and imports reject oversized lists instead of silently dropping commands.
+- Running a quick or custom command keeps keyboard focus in the command panel. Escape still closes it, and pressing the launch button again while a command runs does not start a duplicate.
+
 ## 1.11.63 - 2026-12-03
 
 - When you change models twice on a slow connection, the latest choice stays in the picker and is used for sending. Saves run in order per project; an earlier error no longer rolls back later choices or other projects.
