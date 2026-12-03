@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.92 - 2026-12-03
+
+- The sidebar groups chats by local calendar date rather than elapsed 24-hour periods. A daylight-saving transition no longer puts yesterday’s chat under Today.
+
 ## 1.11.91 - 2026-12-03
 
 - Sending or queueing a code snippet keeps its leading indentation, tabs, and trailing newlines. The transcript also preserves the lines of pasted user code when reopening a chat.

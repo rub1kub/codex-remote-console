@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+
+export async function testThreadCalendar(page, base) {
+  const profile = { id: "calendar", name: "Календарь", projectPath: "/fixture/calendar", mode: "local" };
+  const ages = [0, 1, 2, 6, 7];
+  const expected = ["Сегодня", "Вчера", "На этой неделе", "На этой неделе", "Ранее"];
+  let threads = [];
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const q = JSON.parse(raw), emit = obj => socket.send(JSON.stringify(obj));
+    if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: threads } });
+  }));
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    for (const [timezoneId, now] of [["America/New_York", "2026-03-09T00:15:00-04:00"],
+      ["America/New_York", "2026-11-02T00:15:00-05:00"], ["UTC", "2026-03-09T00:15:00Z"]]) {
+      await cdp.send("Emulation.setTimezoneOverride", { timezoneId });
+      await page.clock.setFixedTime(new Date(now));
+      await page.goto(base);
+      const timestamps = await page.evaluate(offsets => offsets.map(days => {
+        const date = new Date();
+        date.setDate(date.getDate() - days);
+        date.setHours(days ? 23 : 0, days ? 58 : 5, 0, 0);
+        return date.getTime() / 1000;
+      }), ages);
+      threads = ages.map((age, i) => ({ id: "day-" + age, name: "Чат " + age, updatedAt: timestamps[i],
+        createdAt: timestamps[i], cwd: profile.projectPath, source: "cli", preview: "", turns: [] }));
+      await page.locator(".project-open").click();
+      await page.locator('[data-thread-id="day-7"]').waitFor();
+      const groups = await page.locator(".thread-date-group [data-thread-id]").evaluateAll(rows =>
+        rows.map(row => [row.dataset.threadId, row.closest("section").querySelector(".thread-group-label").textContent]));
+      assert.deepEqual(groups, ages.map((d, i) => ["day-" + d, expected[i]]), timezoneId + " " + now);
+    }
+  } finally { await cdp.detach(); }
+}

@@ -479,12 +479,13 @@ function readSidebarCollapsed() {
   return uiStorage().getItem(sidebarCollapsedStorageKey) === "1";
 }
 
-function threadDateGroup(updatedAt: number) {
-  const value = new Date(updatedAt * 1000);
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfValue = new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
-  const days = Math.floor((startOfToday - startOfValue) / 86_400_000);
+function localCalendarDay(date: Date) {
+  // Encode the local date, not the instant: two local midnights can be 23 or 25 hours apart.
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+}
+
+function threadDateGroup(updatedAt: number, today: number) {
+  const days = today - localCalendarDay(new Date(updatedAt * 1000));
   if (days <= 0) return "Сегодня";
   if (days === 1) return "Вчера";
   if (days < 7) return "На этой неделе";
@@ -1708,9 +1709,12 @@ export default function App() {
   const recentThreadGroups = useMemo(() => {
     if (manualOrder?.recent?.length) return recentThreads.length ? [{ label: "Мой порядок", items: recentThreads }] : [];
     const groups = new Map<string, CodexThread[]>();
+    const today = localCalendarDay(new Date());
     recentThreads.forEach((thread) => {
-      const key = threadDateGroup(thread.updatedAt);
-      groups.set(key, [...(groups.get(key) ?? []), thread]);
+      const key = threadDateGroup(thread.updatedAt, today);
+      const items = groups.get(key);
+      if (items) items.push(thread);
+      else groups.set(key, [thread]);
     });
     return Array.from(groups.entries()).map(([label, items]) => ({ label, items }));
   }, [recentThreads, manualOrder]);
@@ -4699,7 +4703,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.91";
+  const appVersion = "1.11.92";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
