@@ -4749,7 +4749,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.46";
+  const appVersion = "1.11.47";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7240,7 +7240,7 @@ export default function App() {
               <div><span>действия</span><strong>{timelineStepCount}</strong></div>
               <div><span>команды</span><strong>{timelineCommandCount}</strong></div>
               <div><span>файлы</span><strong>{timelineFileCount}</strong></div>
-              <div><span>время</span><strong>{taskTime}</strong></div>
+              {preferences.showTaskTimer && <div><span>время</span><strong>{taskTime}</strong></div>}
               <div><span>токены</span><strong>{taskTokenLabel.replace("токены: ", "")}</strong></div>
             </div>
             {(isBusy || finishedRun) && (

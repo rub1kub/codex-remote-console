@@ -7,7 +7,11 @@ export async function testChatRunMetrics(page, base) {
   const requests = [];
   let emit;
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles } }));
-  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
+  let preferences = { autoCheckUpdates: false, autoCheckAppUpdates: false, showTaskTimer: true };
+  await page.route("**/api/preferences", r => {
+    if (r.request().method() !== "GET") preferences = { ...preferences, ...r.request().postDataJSON() };
+    return r.fulfill({ json: { preferences } });
+  });
   await page.route("**/api/project/checkpoint", r => r.fulfill({ json: {} }));
   await page.routeWebSocket("**/ws", socket => {
     emit = value => socket.send(JSON.stringify(value));
@@ -45,6 +49,13 @@ export async function testChatRunMetrics(page, base) {
     await panel.waitFor();
   };
   const close = () => panel.getByRole("button", { name: "Закрыть ход работы" }).click();
+  async function setTimer(enabled) {
+    await page.getByRole("button", { name: "Настройки", exact: true }).click();
+    const settings = page.getByRole("dialog", { name: "Настройки" });
+    await settings.getByRole("button", { name: "Поведение", exact: true }).click();
+    await settings.getByRole("checkbox", { name: "Показывать время задачи" }).setChecked(enabled);
+    await settings.getByRole("button", { name: "Закрыть настройки" }).click();
+  }
   async function metrics(time, tokens, status) {
     const metric = label => panel.locator(".timeline-metrics > div").filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
     assert.equal(await metric("время").textContent(), time);
@@ -56,7 +67,12 @@ export async function testChatRunMetrics(page, base) {
   await page.locator(".project-open").filter({ hasText: "Alpha" }).click(); await select("First");
   await run("Первая задача"); usage("First", 168); await open();
   await panel.getByText("Codex работает", { exact: true }).waitFor();
+  const timeLabel = panel.getByText("время", { exact: true });
+  await timeLabel.waitFor(); await close(); await setTimer(false); await open();
+  assert.equal(await timeLabel.count(), 0, "disabled timer must not mount in the live timeline");
   complete("First", 7000); await panel.getByText("Codex закончил", { exact: true }).waitFor();
+  assert.equal(await timeLabel.count(), 0, "completing a task must not reveal a hidden timer");
+  await close(); await setTimer(true); await open();
   await metrics("0:07", "168", "Codex закончил"); await close();
   await select("Second"); await open(); await metrics("--", "--"); await close();
   await select("First"); await open(); await metrics("0:07", "168", "Codex закончил"); await close();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.47 - 2026-12-03
+
+- Turning off the task timer now hides the elapsed time in the work timeline as well as in the chat. Opening the timeline no longer starts a clock when the timer is disabled.
+
 ## 1.11.46 - 2026-12-03
 
 - Completing a turn releases the composer even if a clarification has not been acknowledged. A late acceptance or refusal is shown in its original chat; acceptance clears only the unchanged submitted draft.
