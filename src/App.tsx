@@ -51,6 +51,7 @@ import { createPortal } from "react-dom";
 import { TaskCenter } from "./TaskCenter";
 import { ProjectWorkbench } from "./ProjectWorkbench";
 import { dedupeThreadItems } from "./messageHistory";
+import { matchesCommandKey } from "./keyboardShortcut";
 import { uiStorage, type DesktopUiState } from "./uiStorage";
 import { MessageContent } from "./messageMarkdown";
 import { ElapsedTime } from "./ElapsedTime";
@@ -1962,21 +1963,21 @@ export default function App() {
       setOpenComposerSubmenu(null);
     };
     const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       if (event.key !== "Escape" && document.querySelector('[aria-modal="true"], .command-modal')) return;
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      if (matchesCommandKey(event, "k")) {
         event.preventDefault();
         closeTransientMenus();
         openCommand(true);
         return;
       }
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "j") {
+      if (matchesCommandKey(event, "j")) {
         event.preventDefault();
         closeTransientMenus();
         setTaskCenterOpen(true);
         return;
       }
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "g") {
+      if (matchesCommandKey(event, "g", true)) {
         event.preventDefault();
         closeTransientMenus();
         if (selectedProfileIdRef.current) setProjectWorkbenchOpen(true);
@@ -4671,7 +4672,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.67";
+  const appVersion = "1.11.68";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

@@ -12,6 +12,7 @@ import { testThreadPins } from "./test-thread-pins.mjs";
 import { testThreadDeletion } from "./test-thread-deletion.mjs";
 import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
 import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
+import { testLocalizedShortcuts } from "./test-localized-shortcuts.mjs";
 import { testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
 import { testModelSelection } from "./test-model-selection.mjs";
 import { testQuickCommands } from "./test-quick-commands.mjs";
@@ -55,7 +56,8 @@ const focusedChecks = {
   "git-rename": (page, base) => testGitRename(page, base, dataDir),
   "file-copy": (page, base) => testFileCopy(page, base, dataDir), "app-updates": testAppUpdates,
   "project-destinations": testProjectDestinations, "chat-fork": testChatFork, "turn-steering": testTurnSteering,
-  "review-lifecycle": testReviewLifecycle, "history-limit": testHistoryLimit, "palette-ime": testPaletteComposition
+  "review-lifecycle": testReviewLifecycle, "history-limit": testHistoryLimit, "palette-ime": testPaletteComposition,
+  "localized-shortcuts": testLocalizedShortcuts
 };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
 const selectedChecks = only?.split(",");

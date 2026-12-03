@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.68 - 2026-12-03
+
+- The command palette, task center, project panel and instruction-save shortcuts work with a Cyrillic keyboard layout. Latin shortcuts retain their printed letters on alternate layouts; IME composition and AltGr input do not open panels.
+
 ## 1.11.67 - 2026-12-03
 
 - Editing a different chat in a second window no longer reverts earlier edits or brings back a cleared draft. Opening a chat reads its latest saved text without replacing uncommitted typing.

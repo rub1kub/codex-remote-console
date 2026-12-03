@@ -54,7 +54,9 @@ export async function testInstructionSave(page, base, dataDir) {
     data: { profileId: profile.id, content: "Другая ревизия", expectedRevision: revision }
   });
   assert(external.ok());
-  const stale = await holdSave(() => editor.press("Control+s"));
+  const stale = await holdSave(() => editor.dispatchEvent("keydown", {
+    key: "ы", code: "KeyS", ctrlKey: true, bubbles: true, cancelable: true
+  }));
   const git = page.getByRole("tab", { name: "Git", exact: true }); await git.click();
   const conflict = await stale.fetch(); assert.equal(conflict.status(), 409);
   await stale.fulfill({ response: conflict });

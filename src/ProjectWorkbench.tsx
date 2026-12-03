@@ -1,3 +1,4 @@
+import { matchesCommandKey } from "./keyboardShortcut";
 import {
   AlertCircle,
   AlertTriangle,
@@ -1254,7 +1255,7 @@ export function ProjectWorkbench({
                       setInstructionConflict(null);
                     }}
                     onKeyDown={(event) => {
-                      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+                      if (matchesCommandKey(event.nativeEvent, "s")) {
                         event.preventDefault();
                         void saveInstructions();
                       }
