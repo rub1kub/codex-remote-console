@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
+import { EventEmitter, once } from "node:events";
 
 export async function testModelSelection(page, url) {
+  page.setDefaultTimeout(5000);
   const profile = { id: "fixture-model", name: "Каталог", mode: "local", projectPath: "/fixture/model", model: "fixture-full" };
   const row = (model, displayName, efforts, isDefault) => ({ id: model, model, displayName, isDefault,
     defaultReasoningEffort: efforts[0], supportedReasoningEfforts: efforts.map(reasoningEffort => ({ reasoningEffort, description: "" })) });
   const catalog = [row("fixture-full", "Полная", ["low", "high"], true), row("fixture-medium", "Один уровень", ["medium"], false)];
+  catalog[0].serviceTiers = [{ id: "priority", name: "Fast" }];
+  const thread = { id: "queue-model", name: "Очередь QA", preview: "Очередь QA", cwd: profile.projectPath,
+    updatedAt: 12, createdAt: 10, source: "cli", status: "idle", turns: [] };
+  const events = new EventEmitter(), sends = [];
+  let queueMode = false, finish;
   const writes = [], models = [];
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/profiles/fixture-model", r => {
@@ -18,7 +25,7 @@ export async function testModelSelection(page, url) {
       writes.push(r.request().postDataJSON());
       return r.fulfill({ status: 403, json: { error: "Запись уровня запрещена" } });
     }
-    return r.fulfill({ json: { preferences: { reasoningLevel: "low", autoCheckUpdates: false, autoCheckAppUpdates: false } } });
+    return r.fulfill({ json: { preferences: { reasoningLevel: "low", responseSpeed: "fast", autoCheckUpdates: false, autoCheckAppUpdates: false } } });
   });
   let releaseCheckpoint, submitted;
   const checkpoint = new Promise(resolve => { releaseCheckpoint = resolve; });
@@ -27,8 +34,18 @@ export async function testModelSelection(page, url) {
     const q = JSON.parse(raw), emit = value => socket.send(JSON.stringify(value));
     if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
     if (q.type === "connect" || q.type === "listModels") emit({ type: "models", result: { data: catalog } });
-    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: [] } });
+    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: [thread] } });
+    if (q.type === "readThread") emit({ type: "thread", viewId: q.viewId, result: { thread } });
     if (q.type === "sendMessage") {
+      if (queueMode) {
+        sends.push(q);
+        const id = "turn-" + sends.length, report = (method, status) =>
+          emit({ type: "notification", message: { method, params: { threadId: thread.id, turn: { id, status } } } });
+        emit({ type: "turn", clientTaskId: q.clientTaskId, result: { threadId: thread.id, turn: { id } } });
+        report("turn/started", "inProgress");
+        finish = () => report("turn/completed", "completed");
+        events.emit("sent"); return;
+      }
       submitted = q;
       emit({ type: "error", operation: "sendMessage", clientTaskId: q.clientTaskId, notSent: true, message: "Тестовый транспорт получил запрос" });
     }
@@ -65,4 +82,22 @@ export async function testModelSelection(page, url) {
   assert.equal(submitted.model, "fixture-medium"); assert.equal(submitted.effort, "medium");
   assert.deepEqual(models, ["fixture-medium", ""]);
   assert.deepEqual(writes, [{ reasoningLevel: "high" }], "model switches rewrote the user's saved reasoning preference");
+
+  queueMode = true;
+  await page.locator(".thread-main").filter({ hasText: thread.name }).click();
+  async function expectSent(label, trigger) {
+    try { await Promise.all([once(events, "sent", { signal: AbortSignal.timeout(5000) }), trigger()]); }
+    catch (error) { throw new Error("Missing send: " + label + "; sent " + sends.length, { cause: error }); }
+  }
+  const queue = page.locator(".send-button.queue");
+  await composer.fill("initial");
+  await expectSent("initial", () => page.locator(".send-button:not(.queue):not(.stop)").click());
+  await selectModel("Один уровень"); await composer.fill("A"); await queue.click();
+  await selectModel("Полная"); await composer.fill("B"); await queue.click();
+  await expectSent("A", finish);
+  await selectModel("Один уровень");
+  await expectSent("B", finish); finish();
+  assert.deepEqual(sends.slice(1).map(q => [q.text, q.model, q.effort, q.serviceTier]), [
+    ["A", "fixture-medium", "medium", null], ["B", "fixture-full", "low", "priority"]
+  ]);
 }

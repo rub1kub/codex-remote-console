@@ -40,6 +40,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "model-selection": testModelSelection,
   "profile-transfer": testProfileTransfer,
   "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
   "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput, "terminal-input": testTerminalInput,
@@ -374,9 +375,6 @@ async function runFull() {
   const preferences = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testPreferenceSaves(preferences, baseUrl);
   await preferences.close();
-  const modelPicker = await browser.newPage({ viewport: { width: 860, height: 620 } });
-  await testModelSelection(modelPicker, baseUrl);
-  await modelPicker.close();
   const removal = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testProfileRemoval(removal, baseUrl);
   await removal.close();

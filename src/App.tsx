@@ -207,6 +207,7 @@ type QueuedTask = {
   id: string;
   chatKey: string;
   workspaceTaskId: string;
+  settings: TurnModelOptions;
   text: string;
   createdAt: number;
   input?: UserInput[];
@@ -2906,14 +2907,14 @@ export default function App() {
     text: string,
     inputItems: UserInput[] = [],
     taskAttachments: ComposerAttachment[] = [],
-    workspaceTaskId = `task-${Date.now()}-${Math.random().toString(16).slice(2)}`
+    workspaceTaskId = `task-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    settings: TurnModelOptions = turnSettingsRef.current
   ) {
     const clean = text.trim();
     if ((!clean && inputItems.length === 0) || connectionRef.current !== "connected") return;
 
     const profileId = selectedProfileIdRef.current;
     const threadId = activeThreadRef.current?.id;
-    const settings = turnSettingsRef.current;
     const outgoing = { chatKey: workspaceChatKey(profileId, threadId ?? "new"), text: clean, attachments: taskAttachments, phase: "checkpoint" as const };
     pendingSends.current.set(workspaceTaskId, outgoing);
     const title = previewText(clean || attachmentSummary(taskAttachments) || "Вложения");
@@ -2992,6 +2993,7 @@ export default function App() {
         id: workspaceTaskId,
         chatKey: workspaceChatKey(selectedProfileIdRef.current, activeThreadRef.current?.id ?? "new"),
         workspaceTaskId,
+        settings: turnSettingsRef.current,
         text: clean,
         input: inputItems,
         attachments: taskAttachments,
@@ -3021,7 +3023,7 @@ export default function App() {
       return;
     }
     replaceQueue(taskQueueRef.current.slice(1));
-    startTask(next.text, next.input ?? [], next.attachments ?? [], next.workspaceTaskId);
+    startTask(next.text, next.input ?? [], next.attachments ?? [], next.workspaceTaskId, next.settings);
   }
 
   function restoreOutgoing(chatKey: string, text: string, files: ComposerAttachment[] = []) {
@@ -4678,7 +4680,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.60";
+  const appVersion = "1.11.61";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

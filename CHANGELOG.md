@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.61 - 2026-12-03
+
+- Each queued message now keeps the model, reasoning level and speed selected when you queued it. Changing those controls affects later submissions, not tasks already waiting.
+
 ## 1.11.60 - 2026-12-03
 
 - Staging or unstaging a file in the Git panel now treats its name literally. Selecting a route such as `pages/[id].tsx` no longer changes the index for neighboring files.
