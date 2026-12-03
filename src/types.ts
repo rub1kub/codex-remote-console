@@ -335,12 +335,15 @@ export type McpServerStatusResult = {
   data: McpServerStatusEntry[];
 };
 
+export type FileSummary = { key: string; label: string; path: string; operation?: string };
+
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant" | "tool" | "system";
   text: string;
   title?: string;
   muted?: boolean;
+  changedFiles?: FileSummary[];
   // Set only on messages restored from history whose Turn carried both
   // startedAt and completedAt; live messages get timing from lastTaskSummary.
   turnDurationMs?: number;

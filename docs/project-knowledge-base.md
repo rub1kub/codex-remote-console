@@ -249,7 +249,7 @@ presentation layer. При переименовании список и заго
 |---|---|---|---|
 | POST | `/api/project/health` | — | cwd, diagnostics, Git/package/checks |
 | POST | `/api/project/runtime` | — | processes, logs, systemctl/pm2/docker |
-| POST | `/api/project/diff` | `files?: string[]` | status + staged/unstaged diff; значимые пробелы и переводы строк сохраняются для копирования patch. Отказ буфера допускает повтор в панели. |
+| POST | `/api/project/diff` | `files?: string[]` | status и staged/unstaged diff по одним и тем же буквальным путям; без выбора — весь проект. Значимые пробелы и переводы строк сохраняются для копирования patch. |
 | POST | `/api/project/tree` | `path?: string` | directory listing |
 | POST | `/api/project/file` | `path: string` | text preview до 120 KB. Копирование пути и текста использует загруженный ответ без дополнительного чтения; для усечённого файла действие явно копирует только начало. |
 | POST | `/api/project/files` | `query: string` | до 30 найденных файлов по имени |
@@ -1014,6 +1014,12 @@ line-numbered рендером (`<pre className="file-preview-content lined">`,
 ## 14. Git, checkpoints и `AGENTS.md`
 
 ### Git workflow
+
+Кнопки файлов в ответе и «Деталях задачи» открывают diff выбранного пути.
+При совпадении имён подписи включают различающиеся папки. При наведении,
+фокусе с клавиатуры и в доступном имени есть полный путь. В сообщениях
+fileChange renderer использует структурированные пути, а не разбирает подпись
+на слова. Общее действие «Изменения» по-прежнему показывает весь проект.
 
 `ProjectWorkbench` поддерживает:
 

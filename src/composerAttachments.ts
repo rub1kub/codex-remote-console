@@ -1,4 +1,5 @@
 import type { UserInput } from "./types";
+import { distinctFileLabel } from "./fileLabels";
 
 // Only represent attachments that have a corresponding Codex input.
 export type ComposerAttachment = { id: string; name: string } & (
@@ -11,18 +12,8 @@ export type ComposerAttachment = { id: string; name: string } & (
 // directories to distinguish the references; never rewrite the path sent to Codex.
 export function attachmentLabel(item: ComposerAttachment, siblings: ComposerAttachment[]) {
   if (item.kind !== "mention") return item.name;
-  const peers = siblings.filter(other => other !== item && other.name === item.name);
-  if (!peers.length) return item.name;
-  const parts = item.path.split(/[/\\]/);
-  let length = 2;
-  for (const peer of peers) {
-    if (peer.kind !== "mention" || peer.path === item.path) continue;
-    const other = peer.path.split(/[/\\]/);
-    let shared = 0;
-    while (shared < Math.min(parts.length, other.length) && parts.at(-shared - 1) === other.at(-shared - 1)) shared++;
-    length = Math.max(length, shared + 1);
-  }
-  return length >= parts.length ? item.path : parts.slice(-length).join("/");
+  return distinctFileLabel(item.name, item.path, siblings.filter(other => other !== item && other.name === item.name)
+    .map(peer => peer.kind === "mention" ? peer.path : undefined));
 }
 
 type ImportResult = { attachment: ComposerAttachment } | { reason: string };

@@ -1922,6 +1922,15 @@ html.theme-snap *::after {
   color: var(--text-1);
 }
 
+.command-studio .changed-file > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.changed-file .changed-file-full-path,
+.changed-file:focus-visible .changed-file-label { display: none; }
+.changed-file:focus-visible .changed-file-full-path { display: inline; }
+
 /* Modal and drawer surfaces */
 
 .command-studio + .app-portal,

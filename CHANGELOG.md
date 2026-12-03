@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.76 - 2026-12-03
+
+- Changed-file buttons in task details and chat replies distinguish same-named files by folder. Selecting one shows and copies only that file’s Git patch; the status and panel heading use the same path.
+
 ## 1.11.75 - 2026-12-03
 
 - Returning to a running chat immediately shows its latest plan, including updates received in another chat. An expanded plan stays expanded, and a new task starts without the preceding plan.

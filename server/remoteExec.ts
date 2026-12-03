@@ -719,7 +719,7 @@ export async function readProjectDiff(
     ...validateFileArgs,
     'if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then printf "__CODEX_REMOTE_SECTION__ status\\nnot a git repository\\n__CODEX_REMOTE_SECTION__ diff\\n"; exit 0; fi',
     'printf "__CODEX_REMOTE_SECTION__ status\\n"',
-    "git status --short -- .",
+    `git --literal-pathspecs status --short${fileArgs}`,
     'printf "__CODEX_REMOTE_SECTION__ diff\\n"',
     `git --literal-pathspecs diff --no-ext-diff --minimal${fileArgs}`,
     `git --literal-pathspecs diff --cached --no-ext-diff --minimal${fileArgs}`

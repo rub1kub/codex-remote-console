@@ -72,6 +72,7 @@ import { useSkillCatalog } from "./useSkillCatalog";
 import { useChatCompaction } from "./useChatCompaction";
 import { attachmentLabel, attachmentsToInput, buildAttachmentFromFile, type ComposerAttachment } from "./composerAttachments";
 import { ComposerAttachmentChip } from "./ComposerAttachmentChip";
+import { ChangedFileButton } from "./ChangedFileButton";
 import { useThreadPins } from "./useThreadPins";
 import { useThreadHiding } from "./useThreadHiding";
 import { useThreadDeletions } from "./useThreadDeletions";
@@ -111,6 +112,7 @@ import type {
   CodexThread,
   DirectoryListing,
   FileSearchResult,
+  FileSummary,
   McpServerStatusEntry,
   McpServerStatusResult,
   McpStatus,
@@ -164,12 +166,6 @@ type StoredActiveTask = {
   threadId?: string;
   title: string;
   startedAt: number;
-};
-type FileSummary = {
-  key: string;
-  label: string;
-  path: string;
-  operation?: string;
 };
 type CommandAction = {
   id: string;
@@ -814,12 +810,9 @@ function itemToMessage(item: ThreadItem): ChatMessage | null {
   }
 
   if (item.type === "fileChange") {
-    const changes = Array.isArray(item.changes)
-      ? item.changes
-          .map((change) => [change.operation, change.path].filter(Boolean).join(" "))
-          .join("\n")
-      : "";
-    return { id: item.id, role: "tool", title: "Изменения файлов", text: changes || "Файлы изменены" };
+    const changedFiles = fileSummariesFromItem(item);
+    const text = changedFiles.map(file => [file.operation, file.path].filter(Boolean).join(" ")).join("\n");
+    return { id: item.id, role: "tool", title: "Изменения файлов", text: text || "Файлы изменены", changedFiles };
   }
 
   return null;
@@ -1077,11 +1070,10 @@ function extractFileReferences(messages: ChatMessage[]): FileSummary[] {
   messages
     .filter((message) => message.role !== "user")
     .forEach((message) => {
-      if (message.title === "Изменения файлов") {
-        message.text.split("\n").forEach((line) => {
-          const [operation, ...pathParts] = line.trim().split(/\s+/);
-          addFile(pathParts.join(" "), undefined, operation);
-        });
+      if (message.changedFiles) {
+        // A printable summary is not a path format (spaces and optional operations).
+        for (const file of message.changedFiles) files.set(file.path, file);
+        return;
       }
 
       for (const match of message.text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
@@ -2700,7 +2692,11 @@ export default function App() {
         throw new Error(data.error || fallback);
       }
       return data.diff;
-    }, fallback, cleanFiles.length ? `${cleanFiles.length} файлов` : "");
+    }, fallback, cleanFiles.length === 1 ? cleanFiles[0].path : cleanFiles.length ? `${cleanFiles.length} файлов` : "");
+  }
+
+  function openChangedFile(file: FileSummary) {
+    void openProjectDiff([file]);
   }
 
   async function openProjectHealth() {
@@ -4664,7 +4660,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.75";
+  const appVersion = "1.11.76";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5737,16 +5733,7 @@ export default function App() {
                         </div>
                         <div className="file-summary-list">
                           {turn.files.map((file) => (
-                            <button
-                              key={file.key}
-                              type="button"
-                              className="file-summary-chip"
-                              title={file.path}
-                              onClick={() => void openProjectDiff(turn.files)}
-                            >
-                              {file.operation && <small>{file.operation}</small>}
-                              {file.label}
-                            </button>
+                            <ChangedFileButton key={file.key} file={file} siblings={turn.files} open={openChangedFile} />
                           ))}
                         </div>
                       </div>
@@ -6118,11 +6105,7 @@ export default function App() {
               <section className="inspector-section inspector-files">
                 <h3>Изменения</h3>
                 {lastTaskSummary.files.slice(0, 8).map((file) => (
-                  <button key={file.key} type="button" onClick={() => void openProjectDiff([file])}>
-                    <FileText size={13} />
-                    <span>{file.label}</span>
-                    {file.operation && <small>{file.operation}</small>}
-                  </button>
+                  <ChangedFileButton key={file.key} inspector file={file} siblings={lastTaskSummary.files} open={openChangedFile} />
                 ))}
               </section>
             ) : null}
@@ -6583,7 +6566,7 @@ export default function App() {
             <div className="modal-head">
               <div>
                 <h2>Изменения</h2>
-                <p>{diffPanel.caption || selectedProfile?.projectPath}</p>
+                <p title={diffPanel.caption || selectedProfile?.projectPath}>{diffPanel.caption || selectedProfile?.projectPath}</p>
               </div>
               <button type="button" className="icon-button" aria-label="Закрыть изменения" onClick={diffPanel.close}>
                 <X size={16} />
