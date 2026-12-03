@@ -10,6 +10,7 @@ import { testControlStates } from "./test-control-states.mjs";
 import { testThreadOrder } from "./test-thread-order.mjs";
 import { testThreadPins } from "./test-thread-pins.mjs";
 import { testThreadDeletion } from "./test-thread-deletion.mjs";
+import { testThreadHiding } from "./test-thread-hiding.mjs";
 import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
 import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
 import { testLocalizedShortcuts } from "./test-localized-shortcuts.mjs";
@@ -42,6 +43,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "thread-hiding": testThreadHiding,
   "quick-commands": testQuickCommands,
   "model-selection": testModelSelection,
   "profile-transfer": testProfileTransfer,

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.70 - 2026-12-03
+
+- Hiding a missing chat now waits for local persistence. A delayed refusal no longer puts the wrong title over the open conversation or undoes another chat’s pin. A confirmed hide leaves other chats and drafts alone.
+
 ## 1.11.69 - 2026-12-03
 
 - Cancelling a discard or reload prompt in the project instructions editor restores keyboard focus and the existing caret. Typing can continue immediately without clicking or tabbing through the main window.

@@ -72,6 +72,7 @@ import { useSkillCatalog } from "./useSkillCatalog";
 import { useChatCompaction } from "./useChatCompaction";
 import { attachmentsToInput, buildAttachmentFromFile, type ComposerAttachment } from "./composerAttachments";
 import { useThreadPins } from "./useThreadPins";
+import { useThreadHiding } from "./useThreadHiding";
 import { useThreadDeletions } from "./useThreadDeletions";
 import { useTurnSteering } from "./useTurnSteering";
 import { fileMatchPreview } from "./fileMatchPreview";
@@ -1287,6 +1288,7 @@ export default function App() {
   }, [renamingThread]);
   const [deletingThread, setDeletingThread] = useState<CodexThread | null>(null);
   const deletions = useThreadDeletions();
+  const hiding = useThreadHiding();
   const [isCommandOpen, setCommandOpen] = useState(false);
   const [commandQuery, setCommandQuery] = useState("");
   const [isSettingsClosing, setSettingsClosing] = useState(false);
@@ -1334,6 +1336,7 @@ export default function App() {
   const [fileImportQueues] = useState(() => new DraftFileReads());
   const [fileFeedback, setFileFeedback] = useState<Record<string, { reading: boolean; notice: string }>>({});
   const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
+  const activeHide = activeThread ? hiding.notices[composerKey] : undefined;
   const steerNotice = turnSteering.notices[composerKey];
   const steering = steerNotice?.phase === "sending";
   const attachments = attachmentDrafts[composerKey] ?? [];
@@ -2085,14 +2088,14 @@ export default function App() {
     }
 
     const storedThreadId = readStoredUiState().activeThreadId;
-    const thread = storedThreadId
+    const thread = storedThreadId && !threadMetadata[storedThreadId]?.hidden
       ? threads.find((item) => item.id === storedThreadId)
       : undefined;
     if (!thread) return;
 
     didRestoreThreadRef.current = true;
     selectThread(thread);
-  }, [activeThread, connection, loadingThreadId, threads]);
+  }, [activeThread, connection, loadingThreadId, threads, threadMetadata]);
 
   async function loadProfiles() {
     const response = await fetch("/api/profiles");
@@ -4194,39 +4197,19 @@ export default function App() {
   }
 
   async function hideActiveThreadLocally() {
-    if (!activeThread) return;
+    if (!activeThread || !historyFailed || !isThreadNotFoundError(historyError)) return;
+    const id = activeThread.id, profileId = selectedProfileId, originView = viewId.current;
+    if (!await hiding.save(workspaceChatKey(profileId, id), id)) return;
+    setThreadMetadata(current => ({ ...current, [id]: { ...current[id], pinned: undefined, hidden: true } }));
+    const saved = readStoredUiState();
+    if (saved.selectedProfileId === profileId && saved.activeThreadId === id) writeStoredUiState({ activeThreadId: undefined });
+    if (selectedProfileIdRef.current !== profileId || activeThreadRef.current?.id !== id || viewId.current !== originView) return;
     resetHistoryView();
-
-    const thread = activeThread;
-    const previousThreads = threads;
-    const previousMetadata = threadMetadata;
-    setThreads((current) => current.filter((item) => item.id !== thread.id));
-    setThreadMetadata((current) => ({
-      ...current,
-      [thread.id]: { ...current[thread.id], pinned: undefined, hidden: true }
-    }));
+    clearQueuedContext();
     setActiveThread(null);
     setMessages([]);
-    setLoadingThreadId("");
+    setInput(workspaceDraft(profileId));
     setOpenStepGroups({});
-    setError("");
-
-    try {
-      const response = await fetch(`/api/thread-metadata/${encodeURIComponent(thread.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hidden: true, pinned: false })
-      });
-      const data = (await response.json()) as { metadata?: ThreadMetadata; error?: string };
-      if (!response.ok) {
-        throw new Error(data.error || "Не удалось скрыть чат.");
-      }
-    } catch (hideError) {
-      setThreads(previousThreads);
-      setThreadMetadata(previousMetadata);
-      setActiveThread(thread);
-      setError(hideError instanceof Error ? hideError.message : "Не удалось скрыть чат.");
-    }
   }
 
   function submitTaskOrQueue(text: string, inputItems: UserInput[] = [], taskAttachments: ComposerAttachment[] = []) {
@@ -4672,7 +4655,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.69";
+  const appVersion = "1.11.70";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -4995,6 +4978,7 @@ export default function App() {
     const pinned = Boolean(threadMetadata[thread.id]?.pinned);
     const isThreadLoading = loadingThreadId === thread.id;
     const deletion = deletions.rows[thread.id];
+    const hideNotice = hiding.notices[workspaceChatKey(selectedProfileId, thread.id)];
     const isDeleting = deletion?.phase === "pending";
     const deleteHint = deletion?.phase === "failed" ? `Не удалось удалить чат: ${deletion.message}` : "Удаляю чат…";
     const threadTitle = displayTitleOf(thread, threadMetadata[thread.id]);
@@ -5027,6 +5011,10 @@ export default function App() {
           {compactRow && <small role="status" title={compactRow.label} className={`compact-feedback ${compactRow.phase}`}>{compactRow.label}</small>}
           {pinNotice && <small role={pinNotice.phase === "failed" ? "alert" : "status"} title={pinHint}
             className={`compact-feedback ${pinNotice.phase}`}>{pinHint}</small>}
+          {hideNotice && (activeThread?.id !== thread.id || !historyError) && <small
+            role={hideNotice.phase === "failed" ? "alert" : "status"} className={`compact-feedback ${hideNotice.phase}`}>
+            {hideNotice.phase === "failed" ? hideNotice.message : "Скрываю чат…"}
+          </small>}
         </button>
         <div className="thread-actions">
           {isThreadLoading && <Loader2 size={14} className="thread-loading spin" aria-hidden="true" />}
@@ -5508,7 +5496,8 @@ export default function App() {
             if (!reason) return null;
             const text = scope === "history" ? friendlyErrorMessage(reason) : reason;
             return <div className="error-banner" key={scope}>
-                <span role="alert">{text}</span>
+                <span role="alert">{text}{scope === "history" && activeHide?.phase === "failed" && isThreadNotFoundError(reason)
+                  ? " " + activeHide.message : ""}</span>
                 <div className="error-banner-actions">
                   {isCodexBroken && (
                     <button type="button" onClick={updateCodexCli} disabled={isCliWorking}>
@@ -5520,9 +5509,9 @@ export default function App() {
                       <button type="button" onClick={() => refreshThreads()}>
                         Обновить
                       </button>
-                      {activeThread && (
-                        <button type="button" onClick={() => void hideActiveThreadLocally()}>
-                          Скрыть
+                      {scope === "history" && historyFailed && activeThread && (
+                        <button type="button" aria-label="Скрыть" disabled={activeHide?.phase === "saving"} onClick={() => void hideActiveThreadLocally()}>
+                          {activeHide?.phase === "saving" ? "Скрываю…" : "Скрыть"}
                         </button>
                       )}
                     </>
