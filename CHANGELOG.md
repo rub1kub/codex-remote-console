@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.99 - 2026-12-03
+
+- Double-clicking a chat starts just one history read. Selecting the open chat again keeps your place; use Refresh history in its context menu when you want a fresh copy.
+
 ## 1.11.98 - 2026-12-03
 
 - Refresh in Project Files reloads the directory on screen. If a folder was moved or renamed before you opened it, one refresh shows its new name in the parent directory.

@@ -4148,17 +4148,21 @@ export default function App() {
     }
   }
 
-  function selectThread(thread: CodexThread) {
+  function selectThread(thread: CodexThread, intent: "select" | "refresh" = "select") {
     if (forkNotice?.phase === "created" && forkNotice.copy.id === thread.id) setForkNotice(null);
+    const sameChat = thread.id === activeThread?.id;
+    if (sameChat && (loadingThreadId === thread.id || (intent === "select" && !historyFailed))) return;
     resetHistoryView();
     didRestoreThreadRef.current = true;
-    if (activeThreadRef.current?.id !== thread.id) clearQueuedContext();
+    if (!sameChat) {
+      clearQueuedContext();
+      setInput(workspaceDraft(selectedProfileId, thread.id));
+    }
     setActiveThread(thread);
     setMessages([]);
     setLoadingThreadId(thread.id);
     setOpenStepGroups({});
     setTaskCompletedAt(null);
-    setInput(workspaceDraft(selectedProfileId, thread.id));
     send({ type: "readThread", threadId: thread.id });
   }
 
@@ -4700,7 +4704,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.98";
+  const appVersion = "1.11.99";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5642,7 +5646,7 @@ export default function App() {
             </div>
           ) : historyFailed && activeThread ? (
             <div className="welcome"><History size={26} /><h2>Не удалось открыть переписку</h2>
-              <button className="secondary-button" onClick={() => selectThread(activeThread)}>Повторить загрузку</button>
+              <button className="secondary-button" onClick={() => selectThread(activeThread, "refresh")}>Повторить загрузку</button>
             </div>
           ) : messages.length === 0 && !olderCursor ? (
             <div className="welcome">
@@ -7444,6 +7448,12 @@ export default function App() {
             <Pin size={15} fill={threadMetadata[threadMenu.thread.id]?.pinned ? "currentColor" : "none"} />
             {threadMetadata[threadMenu.thread.id]?.pinned ? "Открепить" : "Закрепить"}
           </button>
+          {threadMenu.thread.id === activeThread?.id && (
+            <button type="button" role="menuitem" disabled={connection !== "connected" || !!loadingThreadId || olderPending || isBusy}
+              onClick={() => { setThreadMenu(null); selectThread(threadMenu.thread, "refresh"); }}>
+              <RefreshCw size={15} />Обновить историю
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
