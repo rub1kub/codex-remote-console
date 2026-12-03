@@ -19,6 +19,10 @@ export function dedupeThreadItems(turns: Turn[]): ThreadItem[] {
       ) {
         return true;
       }
+      // Old servers can echo the next prompt at the end of a completed turn.
+      // A retry after an interrupted or failed turn can have identical text
+      // but is a separate submission unless both records identify one event.
+      if (turn.status !== "completed" && (!item.id || item.id !== nextFirstItem.id)) return true;
       const currentContent = normalizedUserContent(item);
       return !currentContent || currentContent !== normalizedUserContent(nextFirstItem);
     });

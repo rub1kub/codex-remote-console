@@ -1096,7 +1096,9 @@ stateDiagram-v2
 2. Клик ставит loading indicator и отправляет `readThread`.
 3. Turns преобразуются в messages.
 4. `dedupeThreadItems()` удаляет app-server ghost duplicate user message на
-   границе соседних turns.
+   границе соседних turns. Совпадение содержимого при разных ID считается
+   таким дублем только на конце успешно завершённого хода. После прерывания
+   или ошибки повторный вопрос с новым ID — отдельная отправка.
 5. Следующее сообщение в old thread вызывает bridge `resumeThread`.
 
 «Новый диалог» допускает один ожидающий `newThread` на подключение. Ответ

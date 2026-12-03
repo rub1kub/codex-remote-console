@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.65 - 2026-12-03
+
+- Restored chats now show both submissions when the same question was retried after an interrupted or failed turn. Legacy duplicate boundary records are still removed for completed turns.
+
 ## 1.11.64 - 2026-12-03
 
 - The project editor explains its 20-command limit and preserves the whole draft if it is exceeded. Profile writes and imports reject oversized lists instead of silently dropping commands.
