@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.57 - 2026-12-03
+
+- Unstaging a rename in the Git panel clears both sides of the rename. Its original path is no longer left staged for deletion. Batch operations keep the pair in one request and count it as one selected change.
+
 ## 1.11.56 - 2026-12-03
 
 - Confirming a word with an input method no longer runs a command. The palette leaves candidate selection and cancellation to the input method and acts on a separate Enter.

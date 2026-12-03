@@ -31,6 +31,7 @@ import { testChatRunMetrics } from "./test-chat-run-metrics.mjs";
 import { testChatCompaction } from "./test-chat-compaction.mjs";
 import { testChatSearch } from "./test-chat-search.mjs";
 import { testDiffCopy } from "./test-diff-copy.mjs";
+import { testGitRename } from "./test-git-rename.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
 import { testAppUpdates } from "./test-app-updates.mjs";
 import { testProjectDestinations } from "./test-project-destinations.mjs";
@@ -47,6 +48,7 @@ const focusedChecks = {
   "match-preview": (page, base) => testMatchPreview(page, base, dataDir),
   "chat-run-metrics": testChatRunMetrics, "chat-compaction": testChatCompaction, "profile-save": testProfileSave, "chat-search": testChatSearch,
   "diff-copy": (page, base) => testDiffCopy(page, base, dataDir),
+  "git-rename": (page, base) => testGitRename(page, base, dataDir),
   "file-copy": (page, base) => testFileCopy(page, base, dataDir), "app-updates": testAppUpdates,
   "project-destinations": testProjectDestinations, "chat-fork": testChatFork, "turn-steering": testTurnSteering,
   "review-lifecycle": testReviewLifecycle, "history-limit": testHistoryLimit, "palette-ime": testPaletteComposition
@@ -368,15 +370,9 @@ async function runFull() {
   const journey = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testUserJourney(journey, baseUrl);
   await journey.close();
-  const paletteIme = await browser.newPage();
-  await testPaletteComposition(paletteIme, baseUrl);
-  await paletteIme.close();
   const preferences = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testPreferenceSaves(preferences, baseUrl);
   await preferences.close();
-  const historySettings = await browser.newPage();
-  await testHistoryLimit(historySettings, baseUrl);
-  await historySettings.close();
   const modelPicker = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testModelSelection(modelPicker, baseUrl);
   await modelPicker.close();

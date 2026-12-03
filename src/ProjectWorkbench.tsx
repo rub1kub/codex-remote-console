@@ -512,12 +512,8 @@ export function ProjectWorkbench({
     [gitStatus]
   );
   const allFilesSelected = selectablePaths.length > 0 && selectablePaths.every((path) => selectedPaths.includes(path));
-  const stagedSelectedPaths = gitStatus?.files
-    .filter((file) => file.staged && selectedPaths.includes(file.path))
-    .map((file) => file.path) ?? [];
-  const unstagedSelectedPaths = gitStatus?.files
-    .filter((file) => file.unstaged && selectedPaths.includes(file.path))
-    .map((file) => file.path) ?? [];
+  const stagedSelection = gitStatus?.files.filter(file => file.staged && selectedPaths.includes(file.path)) ?? [];
+  const unstagedSelection = gitStatus?.files.filter(file => file.unstaged && selectedPaths.includes(file.path)) ?? [];
   const stagedCount = gitStatus?.files.filter((file) => file.staged).length ?? 0;
   const agentsDirty = Boolean(agentsFile && agentsContent !== agentsFile.content);
   const agentsBytes = utf8Size(agentsContent);
@@ -596,38 +592,47 @@ export function ProjectWorkbench({
       : current.filter((item) => item !== path));
   }
 
-  async function updateIndex(action: "stage" | "unstage", paths: string[]) {
-    if (!paths.length || gitAction) return;
+  async function updateIndex(action: "stage" | "unstage", files: GitStatusEntry[]) {
+    if (!files.length || gitAction) return;
     const identity = requestIdentity;
     setGitAction(action);
     setTabFeedback("git", null);
     let applied = 0;
     try {
-      // The project API accepts at most 100 paths per operation. Wait for each
-      // confirmation so an error does not lose the remaining selection.
-      while (applied < paths.length && requestIdentityRef.current === identity) {
-        const batch = paths.slice(applied, applied + 100);
+      // The limit counts paths; selection and progress count status rows.
+      // Never split the two sides of a rename, or include the source of a copy.
+      while (applied < files.length && requestIdentityRef.current === identity) {
+        const batch: string[] = [];
+        const rowKeys = new Set<string>();
+        for (let i = applied; i < files.length; i++) {
+          const file = files[i];
+          const status = action === "stage" ? file.worktreeStatus : file.indexStatus;
+          const paths = status === "R" && file.originalPath ? [file.originalPath, file.path] : [file.path];
+          if (batch.length + paths.length > 100) break;
+          batch.push(...paths);
+          rowKeys.add(file.path);
+        }
         const response = await requestJson<{ status?: ProjectGitStatus }>(
           `/api/project/git/${action}`, "POST", apiBody({ paths: batch })
         );
         const status = requiredPayload(response.status, "В ответе отсутствует статус Git.");
         if (requestIdentityRef.current !== identity) return;
         setGitStatus(status);
-        setSelectedPaths(current => current.filter(path => !batch.includes(path)));
-        applied += batch.length;
+        setSelectedPaths(current => current.filter(path => !rowKeys.has(path)));
+        applied += rowKeys.size;
       }
       if (requestIdentityRef.current !== identity) return;
       setTabFeedback("git", {
         tone: "success",
         message: action === "stage"
-          ? `Добавлено в индекс: ${paths.length}.`
-          : `Убрано из индекса: ${paths.length}.`
+          ? `Добавлено в индекс: ${files.length}.`
+          : `Убрано из индекса: ${files.length}.`
       });
     } catch (error) {
       if (requestIdentityRef.current !== identity) return;
       setTabFeedback("git", {
         tone: "error",
-        message: (applied ? `Обработано ${applied} из ${paths.length}. ` : "") +
+        message: (applied ? `Обработано ${applied} из ${files.length}. ` : "") +
           errorMessage(error, action === "stage" ? "Не удалось добавить файлы в индекс." : "Не удалось убрать файлы из индекса.")
       });
     } finally {
@@ -894,20 +899,20 @@ export function ProjectWorkbench({
                       <button
                         type="button"
                         className="secondary-button"
-                        onClick={() => void updateIndex("stage", unstagedSelectedPaths)}
-                        disabled={!unstagedSelectedPaths.length || Boolean(gitAction)}
+                        onClick={() => void updateIndex("stage", unstagedSelection)}
+                        disabled={!unstagedSelection.length || Boolean(gitAction)}
                       >
                         {gitAction === "stage" ? <Loader2 className="spin" size={14} /> : <GitCommitHorizontal size={14} />}
-                        В индекс {unstagedSelectedPaths.length || ""}
+                        В индекс {unstagedSelection.length || ""}
                       </button>
                       <button
                         type="button"
                         className="secondary-button"
-                        onClick={() => void updateIndex("unstage", stagedSelectedPaths)}
-                        disabled={!stagedSelectedPaths.length || Boolean(gitAction)}
+                        onClick={() => void updateIndex("unstage", stagedSelection)}
+                        disabled={!stagedSelection.length || Boolean(gitAction)}
                       >
                         {gitAction === "unstage" ? <Loader2 className="spin" size={14} /> : <RotateCcw size={14} />}
-                        Убрать {stagedSelectedPaths.length || ""}
+                        Убрать {stagedSelection.length || ""}
                       </button>
                     </div>
                   </div>
