@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.79 - 2026-12-03
+
+- Task notifications distinguish successful, failed and interrupted runs without exposing error details on the desktop. The task center also labels a failure correctly when no diagnostic message is available.
+
 ## 1.11.78 - 2026-12-03
 
 - Reading an archived chat from a completed task no longer makes it reappear in the active sidebar. Its history stays available without restoring it.

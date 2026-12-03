@@ -906,7 +906,9 @@ security/product decision.
 - auto-check CLI/app updates;
 - auto-refresh history;
 - Enter-to-send;
-- completion notifications;
+- completion notifications: заголовок различает успех, ошибку и прерывание
+  совпавшего хода; в тексте только название исходной задачи. Техническая
+  причина ошибки, если она есть, остаётся в приложении;
 - diagnostics, timer, token usage;
 - app release channel;
 - `showTokenUsage` default с 1.5.6 — `false` (в `App.tsx` и продублированный

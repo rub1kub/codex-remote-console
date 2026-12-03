@@ -10,10 +10,12 @@ export type ParsedTurnEvent = ActiveTurnIdentity & {
   errorMessage?: string;
 };
 
+export type TerminalTurnStatus = "completed" | "interrupted" | "failed";
+
 export type TurnCompletionDecision =
   | {
       shouldComplete: true;
-      status: string;
+      status: TerminalTurnStatus;
       durationMs?: number | null;
       completedAtSeconds?: number | null;
       errorMessage?: string;
@@ -22,8 +24,6 @@ export type TurnCompletionDecision =
       shouldComplete: false;
       reason: "different-thread" | "different-turn" | "turn-not-started" | "non-terminal-status";
     };
-
-const terminalStatuses = new Set(["completed", "interrupted", "failed"]);
 
 export function codexReasoningEffortValue(
   level: "low" | "medium" | "high" | "very-high" | "max" | "ultra"
@@ -104,7 +104,7 @@ export function completionDecisionForActiveTask(
   }
 
   const status = next.status || "completed";
-  if (!terminalStatuses.has(status)) {
+  if (status !== "completed" && status !== "interrupted" && status !== "failed") {
     return { shouldComplete: false, reason: "non-terminal-status" };
   }
 

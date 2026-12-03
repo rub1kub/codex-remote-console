@@ -5,9 +5,17 @@ export async function testChatRunMetrics(page, base) {
   const profiles = ["Alpha", "Beta"].map(id => ({ id, name: id, projectPath: "/fixture/" + id, mode: "local" }));
   const thread = id => ({ id, name: id, preview: id, cwd: "/fixture", updatedAt: 10, createdAt: 10, source: "cli", turns: [] });
   const requests = [];
+  const turns = new Map();
+  await page.addInitScript(() => {
+    window.taskNotices = [];
+    window.Notification = class {
+      static permission = "granted";
+      constructor(title, { body }) { window.taskNotices.push({ title, body }); }
+    };
+  });
   let emit;
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles } }));
-  let preferences = { autoCheckUpdates: false, autoCheckAppUpdates: false, showTaskTimer: true };
+  let preferences = { autoCheckUpdates: false, autoCheckAppUpdates: false, showTaskTimer: true, notifyOnCompletion: true };
   await page.route("**/api/preferences", r => {
     if (r.request().method() !== "GET") preferences = { ...preferences, ...r.request().postDataJSON() };
     return r.fulfill({ json: { preferences } });
@@ -21,16 +29,17 @@ export async function testChatRunMetrics(page, base) {
       if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: ["First", "Second"].map(thread) } });
       if (q.type === "readThread") emit({ type: "thread", viewId: q.viewId, result: { thread: thread(q.threadId) } });
       if (q.type === "sendMessage") {
-        requests.push(q); const turn = { id: "run-" + q.threadId };
+        requests.push(q); const turn = { id: "run-" + requests.length };
+        turns.set(q.threadId, turn.id);
         emit({ type: "turn", clientTaskId: q.clientTaskId, result: { turn } });
         emit({ type: "notification", message: { method: "turn/started", params: { threadId: q.threadId, turn } } });
       }
     });
   });
   const event = (method, threadId, extra) => emit({ type: "notification", message: { method,
-    params: { threadId, turnId: "run-" + threadId, ...extra } } });
+    params: { threadId, turnId: turns.get(threadId), ...extra } } });
   const usage = (id, total) => event("thread/tokenUsage/updated", id, { tokenUsage: { last: { totalTokens: total } } });
-  const complete = (id, durationMs) => event("turn/completed", id, { turn: { id: "run-" + id, status: "completed", durationMs } });
+  const complete = (id, durationMs) => event("turn/completed", id, { turn: { id: turns.get(id), status: "completed", durationMs } });
   const select = async id => {
     await page.locator(".thread-main").filter({ hasText: id }).click();
     await page.locator(".chat-title h1", { hasText: id }).waitFor();
@@ -49,13 +58,14 @@ export async function testChatRunMetrics(page, base) {
     await panel.waitFor();
   };
   const close = () => panel.getByRole("button", { name: "Закрыть ход работы" }).click();
-  async function setTimer(enabled) {
+  async function setOption(name, enabled) {
     await page.getByRole("button", { name: "Настройки", exact: true }).click();
     const settings = page.getByRole("dialog", { name: "Настройки" });
     await settings.getByRole("button", { name: "Поведение", exact: true }).click();
-    await settings.getByRole("checkbox", { name: "Показывать время задачи" }).setChecked(enabled);
+    await settings.getByRole("checkbox", { name }).setChecked(enabled);
     await settings.getByRole("button", { name: "Закрыть настройки" }).click();
   }
+  const setTimer = enabled => setOption("Показывать время задачи", enabled);
   async function metrics(time, tokens, status) {
     const metric = label => panel.locator(".timeline-metrics > div").filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
     assert.equal(await metric("время").textContent(), time);
@@ -107,8 +117,30 @@ export async function testChatRunMetrics(page, base) {
   complete("Second", 3000); await metrics("0:07", "168", "Codex закончил");
   await close(); assert.equal(await page.getByText("Только для второго", { exact: true }).count(), 0);
   await select("Second"); await open(); await metrics("0:03", "91", "Codex закончил"); await close();
+  const expectedNotices = [
+    { title: "Задача завершена", body: "Первая задача" },
+    { title: "Задача завершена", body: "Вторая задача" }
+  ];
+  assert.deepEqual(await page.evaluate(() => window.taskNotices), expectedNotices);
+  const background = page.getByText("Задача выполняется в другом чате.", { exact: false });
+  for (const [status, enabled, title] of [
+    ["failed", true, "Задача завершилась с ошибкой"], ["interrupted", true, "Задача остановлена"],
+    ["failed", false, "Задача завершилась с ошибкой"]
+  ]) {
+    if (!enabled) await setOption("Уведомлять о завершении", false);
+    const body = "Контроль " + (requests.length + 1);
+    await run(body); await select("First"); await background.waitFor();
+    event("turn/completed", "First", { turn: { status } });
+    event("turn/completed", "Second", { turnId: "obsolete", turn: { status } });
+    const end = () => event("turn/completed", "Second", { turn: { status, error: status === "failed" ? { message: "Технические детали" } : undefined } });
+    end(); end();
+    await background.waitFor({ state: "hidden" });
+    await select("Second");
+    if (enabled) expectedNotices.push({ title, body });
+    assert.deepEqual(await page.evaluate(() => window.taskNotices), expectedNotices);
+  }
   // Same thread id on another endpoint is not the same conversation.
   await page.locator(".project-open").filter({ hasText: "Beta" }).click(); await select("First");
   await open(); await metrics("--", "--"); await close();
-  assert.deepEqual(requests.map(q => q.threadId), ["First", "Second"]);
+  assert.deepEqual(requests.map(q => q.threadId), ["First", "Second", "Second", "Second", "Second"]);
 }

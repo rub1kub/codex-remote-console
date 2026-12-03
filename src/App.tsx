@@ -140,7 +140,8 @@ import {
   isTurnEventForActiveTask,
   mergeTurnIdentity,
   parseTurnEvent,
-  type ActiveTurnIdentity
+  type ActiveTurnIdentity,
+  type TerminalTurnStatus
 } from "./taskProtocol";
 
 declare global {
@@ -192,12 +193,17 @@ type TaskCommandSummary = {
   exitCode?: number | null;
   preview?: string;
 };
+const turnOutcomeLabels: Record<TerminalTurnStatus, string> = {
+  completed: "Задача завершена",
+  failed: "Задача завершилась с ошибкой",
+  interrupted: "Задача остановлена"
+};
 type TaskSummary = {
   id: string;
   profileId: string;
   threadId?: string;
   title: string;
-  status: "completed" | "interrupted" | "failed";
+  status: TerminalTurnStatus;
   errorMessage?: string;
   elapsedMs: number;
   tokens: TaskTokenStats | null;
@@ -3793,7 +3799,7 @@ export default function App() {
         threadId: owner,
         title: compacted ? "Сжатие контекста" : workspaceStateRef.current.tasks.find(task => task.id === activeWorkspaceTaskIdRef.current)?.title ||
           (visible ? activeThreadTitle : "Задача"),
-        status: decision.status as "completed" | "interrupted" | "failed",
+        status: decision.status,
         errorMessage: decision.errorMessage,
         elapsedMs: decision.durationMs ?? completedAt - startedAt,
         tokens,
@@ -3804,12 +3810,10 @@ export default function App() {
       };
       setLastTaskSummary(taskSummary);
       updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
-        status: decision.status as WorkspaceTaskRecord["status"],
+        status: decision.status,
         completedAt,
         unread: true,
-        summary: decision.errorMessage || (
-          decision.status === "completed" ? "Задача завершена" : "Задача остановлена"
-        ),
+        summary: decision.errorMessage || turnOutcomeLabels[decision.status],
         metrics: {
           durationMs: taskSummary.elapsedMs,
           inputTokens: tokens?.input,
@@ -3831,7 +3835,7 @@ export default function App() {
           ? `Задача завершена: ${decision.status} · ${parsedTurn.turnId}`
           : `Задача завершена: ${decision.status}`
       );
-      notifyUser("Codex закончил задачу", taskSummary.title);
+      notifyUser(turnOutcomeLabels[decision.status], taskSummary.title);
       if (preferencesRef.current.autoRefreshHistory) {
         send({ type: "listThreads", searchTerm: searchRef.current });
       }
@@ -4664,7 +4668,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.78";
+  const appVersion = "1.11.79";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
