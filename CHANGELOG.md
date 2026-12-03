@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.84 - 2026-12-03
+
+- File and skill suggestions follow the caret anywhere in a draft. Choosing a suggestion removes only the typed mention and returns the caret to that spot, without changing the rest of the message.
+
 ## 1.11.83 - 2026-12-03
 
 - Inline code in chat replies can contain literal backticks without breaking neighboring text or formatting. Copying a reply still returns its original Markdown.

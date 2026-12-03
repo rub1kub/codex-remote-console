@@ -60,6 +60,21 @@ export async function testFileMentions(page, base) {
   await picker.getByRole("button", { name: "b/final.txt" }).click();
   assert.equal(await composer.inputValue(), "Проверь ");
   await page.getByRole("button", { name: "Убрать вложение: b/final.txt" }).waitFor();
+  const before = "🙂 Смотри ", after = " и сравни с @other позже";
+  await composer.fill(before + after);
+  await composer.evaluate((el, pos) => el.setSelectionRange(pos, pos), before.length);
+  await page.keyboard.insertText("@middle");
+  await page.waitForFunction(() => !!window.heldFiles["Beta:middle"], null, { timeout: 2500 });
+  await reply("Beta:middle", ["b/middle.txt"]);
+  await picker.getByRole("button", { name: "b/middle.txt" }).click();
+  assert.equal(await composer.inputValue(), before + after);
+  assert(await composer.evaluate((el, pos) => el === document.activeElement && el.selectionStart === pos && el.selectionEnd === pos, before.length));
+  await page.keyboard.insertText("тут"); assert.equal(await composer.inputValue(), before + "тут" + after);
+  await page.getByRole("button", { name: "Убрать вложение: b/middle.txt" }).click();
+  await composer.fill("До @pending"); await pending("Beta:pending");
+  await composer.press("Home"); await picker.waitFor({ state: "detached" });
+  assert(await aborted("Beta:pending")); await reply("Beta:pending", ["b/stale.txt"]);
+  assert.equal(await picker.count(), 0);
   const paths = ["Первый вариант", "Второй [пример]"].map(dir => "общая/" + dir + "/сводки/отчёт.md");
   for (const path of paths) {
     await composer.fill("Проверь @отчёт"); await pending("Beta:отчёт");

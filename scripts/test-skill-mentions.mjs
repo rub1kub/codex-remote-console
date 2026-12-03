@@ -53,9 +53,15 @@ export async function testSkillMentions(page, base) {
   await editor.fill("Проверь"); await picker.waitFor({ state: "detached" });
   await editor.fill("Проверь @skill:no-match"); const reopened = await request(3, "Beta");
   reply(reopened, [skill("Beta")]); await picker.getByText("Навыки не найдены").waitFor();
-  await editor.fill("Проверь @skill:check"); await picker.getByRole("button", { name: "check Beta" }).click();
+  await editor.fill("Проверь  дальше");
+  await editor.evaluate(el => el.setSelectionRange(8, 8)); await page.keyboard.insertText("@skill:check");
+  await picker.getByRole("button", { name: "check Beta" }).waitFor();
+  await editor.press("Shift+Tab");
+  assert(await picker.getByRole("button", { name: "check Beta" }).evaluate(el => el === document.activeElement));
+  await page.keyboard.press("Enter");
   assert(await editor.evaluate(el => el === document.activeElement));
-  assert.equal(await editor.inputValue(), "Проверь ");
+  assert.equal(await editor.inputValue(), "Проверь  дальше");
+  assert.equal(await editor.evaluate(el => el.selectionStart), 8);
   await editor.press("Enter"); await page.getByRole("alert").filter({ hasText: "Тест получил навык" }).waitFor();
   assert.equal(sent.length, 1); assert.equal(requests.length, 4);
   assert.deepEqual(sent[0].input.filter(i => i.type === "skill"), [{ type: "skill", name: "check", path: skill("Beta").path }]);

@@ -69,6 +69,7 @@ import { useTerminalInput } from "./useTerminalInput";
 import { useThreadOrders } from "./useThreadOrders";
 import { DraftFileReads } from "./draftFileReads";
 import { useSkillCatalog } from "./useSkillCatalog";
+import { useComposerMention } from "./useComposerMention";
 import { useChatCompaction } from "./useChatCompaction";
 import { attachmentLabel, attachmentsToInput, buildAttachmentFromFile, type ComposerAttachment } from "./composerAttachments";
 import { ComposerAttachmentChip } from "./ComposerAttachmentChip";
@@ -1353,8 +1354,11 @@ export default function App() {
   const pendingUpdateChecks = useRef(new Set<AppPreferences["appUpdateChannel"]>());
   const appUpdate = appUpdates[preferences.appUpdateChannel] || { loading: false };
   const [isJournalOpen, setJournalOpen] = useState(false);
-  const skillMentionQuery = input.match(/(?:^|\s)@skill:([^\s@]{0,80})$/i)?.[1] ?? null;
-  const fileMentionQuery = skillMentionQuery === null ? input.match(/(?:^|\s)@([^\s@]{1,80})$/)?.[1] : undefined;
+  const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
+  const mentions = useComposerMention(composerInputRef, composerKey, input, setInput);
+  const skillMentionQuery = mentions.mention?.kind === "skill" ? mentions.mention.query : null;
+  const fileMentionQuery = mentions.mention?.kind === "file" ? mentions.mention.query : undefined;
   const skillCatalog = useSkillCatalog();
   const skillPickerOpen = skillMentionQuery !== null && connection === "connected" && Boolean(selectedProfileId);
   const catalog = skillCatalog.state;
@@ -1364,7 +1368,6 @@ export default function App() {
   const attachmentDraftsRef = useRef(attachmentDrafts);
   const [fileImportQueues] = useState(() => new DraftFileReads());
   const [fileFeedback, setFileFeedback] = useState<Record<string, { reading: boolean; notice: string }>>({});
-  const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
   const activeHide = activeThread ? hiding.notices[composerKey] : undefined;
   const steerNotice = turnSteering.notices[composerKey];
   const steering = steerNotice?.phase === "sending";
@@ -1493,7 +1496,6 @@ export default function App() {
   const compaction = useChatCompaction();
   const filePreviewRef = useRef<HTMLPreElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const focusAfterTemplate = useRef(false);
   useLayoutEffect(() => {
     if (templatesPanel.open || !focusAfterTemplate.current) return;
@@ -2672,15 +2674,11 @@ export default function App() {
   }
 
   function applyFileMention(file: FileSearchResult) {
-    if (!addMentionAttachment(file)) return;
-    setInput((current) => current.replace(/@([^\s@]{1,80})$/, ""));
-    composerInputRef.current?.focus({ preventScroll: true });
+    mentions.choose("file", () => addMentionAttachment(file));
   }
 
   function applySkillMention(skill: SkillMetadata) {
-    if (!addSkillAttachment(skill)) return;
-    setInput((current) => current.replace(/@skill:([^\s@]{0,80})$/i, ""));
-    composerInputRef.current?.focus({ preventScroll: true });
+    mentions.choose("skill", () => addSkillAttachment(skill));
   }
 
   async function openProjectDiff(files: FileSummary[] = []) {
@@ -4672,7 +4670,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.83";
+  const appVersion = "1.11.84";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5893,7 +5891,8 @@ export default function App() {
             <textarea
               ref={composerInputRef}
               value={input}
-              onChange={(event) => { turnSteering.edit(composerKey); setInput(event.target.value); }}
+              onChange={(event) => { turnSteering.edit(composerKey); setInput(event.target.value); mentions.refresh(); }}
+              onSelect={mentions.refresh}
               placeholder={connection === "connected" ? "Напишите задачу Codex..." : "Сначала подключитесь к проекту"}
               disabled={connection !== "connected"}
               rows={1}
