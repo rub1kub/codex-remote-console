@@ -10,6 +10,7 @@ const maxChars = 5 * 1024 * 1024;
 
 async function openUiState(directory) {
   const values = new Map(), writes = new Map(), failed = new Set();
+  const revisions = new Map();
   const queued = new Set();
   let timer;
   const file = key => path.join(directory, key + ".json");
@@ -55,19 +56,27 @@ async function openUiState(directory) {
   }
 
   return {
-    read(key) {
+    read(key, since) {
       if (!keys.has(key)) return { ok: false };
-      return { ok: true, known: values.has(key), value: values.get(key) ?? null };
+      const revision = revisions.get(key) ?? 0;
+      if (since === revision) return { ok: true, revision, unchanged: true };
+      return { ok: true, revision, known: values.has(key), value: values.get(key) ?? null };
     },
     write(key, value) {
       if (!keys.has(key) || !(value === null || (typeof value === "string" && value.length <= maxChars))) return false;
       if (values.get(key) !== value || failed.has(key)) {
+        revisions.set(key, (revisions.get(key) ?? 0) + 1);
         values.set(key, value); // null remembers a removal even across legacy-origin migration.
         queued.add(key);
         timer ??= setTimeout(drain, 200);
       }
       return true;
     },
+    compareAndSet(key, expected, value) {
+      if (!keys.has(key) || expected !== (revisions.get(key) ?? 0) || !this.write(key, value)) return null;
+      return revisions.get(key) ?? 0;
+    },
+    hasPendingWrites() { return Boolean(queued.size || writes.size || failed.size); },
     async flush() {
       drain();
       await Promise.all(writes.values());

@@ -14,12 +14,7 @@ const threads = ["A", "B"].map(id => ({
 }));
 const key = "codex-remote-workspace-state";
 let app;
-async function open() {
-  app = await electron.launch({
-    args: [root, "--use-mock-keychain", "--user-data-dir=" + path.join(scratch, "browser")],
-    env: { ...process.env, CODEX_REMOTE_CONSOLE_HOME: data }, timeout: 25_000
-  });
-  const page = await app.firstWindow();
+async function setupWindow(page) {
   page.setDefaultTimeout(5000);
   await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
     const q = JSON.parse(raw);
@@ -37,7 +32,21 @@ async function open() {
   };
   return { page, select, editor: page.locator(".composer textarea"), origin: new URL(page.url()).origin };
 }
-async function close() { await app?.close(); app = undefined; }
+async function open() {
+  app = await electron.launch({
+    args: [root, "--use-mock-keychain", "--user-data-dir=" + path.join(scratch, "browser")],
+    env: { ...process.env, CODEX_REMOTE_CONSOLE_HOME: data }, timeout: 25_000
+  });
+  return setupWindow(await app.firstWindow());
+}
+async function close() {
+  if (!app) return;
+  const instance = app;
+  let timedOut = false;
+  const guard = setTimeout(() => { timedOut = true; instance.process().kill("SIGTERM"); }, 12_000);
+  try { await instance.close(); } finally { clearTimeout(guard); app = undefined; }
+  assert(!timedOut, "isolated Electron did not quit after its last window closed");
+}
 try {
   await mkdir(data);
   await writeFile(path.join(data, "profiles.json"), JSON.stringify({
@@ -50,8 +59,14 @@ try {
     const stored = window.codexRemote.uiState.read(k).value ?? "";
     return stored.includes("Старая строка") && stored.includes("Черновик Б");
   }, key);
+  const opened = app.waitForEvent("window");
+  await first.page.evaluate(id => window.codexRemote.openWorkspace(id), profile.id);
+  const other = await setupWindow(await opened);
+  await other.select("B");
   await first.select("A"); await first.editor.fill("");
-  await first.select("B"); await first.editor.fill("Черновик Б\nПоследняя строка");
+  await first.page.waitForFunction(k => JSON.parse(window.codexRemote.uiState.read(k).value).data.drafts["fixture:A"]?.text === "", key);
+  await other.editor.fill("Черновик Б\nПоследняя строка");
+  await other.page.close({ runBeforeUnload: true });
   // Quit without waiting for either the renderer debounce or the native write.
   await close();
   const second = await open();
@@ -59,7 +74,8 @@ try {
   await second.select("B"); assert.equal(await second.editor.inputValue(), "Черновик Б\nПоследняя строка");
   await second.select("A"); assert.equal(await second.editor.inputValue(), "", "deleted draft reappeared");
   assert.equal(await second.page.evaluate(k => localStorage.getItem(k), key), null, "native drafts copied into each web origin");
-  console.log("native drafts: latest edit and clear survived cold restart");
+  await close();
+  console.log("native drafts: latest edit and clear from different windows survived cold restart");
 } finally {
   try { await close(); } finally { await rm(scratch, { recursive: true, force: true, maxRetries: 5 }); }
 }

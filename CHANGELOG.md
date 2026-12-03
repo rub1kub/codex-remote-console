@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.67 - 2026-12-03
+
+- Editing a different chat in a second window no longer reverts earlier edits or brings back a cleared draft. Opening a chat reads its latest saved text without replacing uncommitted typing.
+- Quitting with no pending UI changes no longer intercepts the desktop shutdown; pending changes still finish saving before exit.
+
 ## 1.11.66 - 2026-12-03
 
 - Desktop drafts, the selected chat and other workspace state now survive a full quit and restart even when the local backend port changes. Browser mode still uses origin storage; the desktop app does not search unrelated or old browser origins for missing drafts.

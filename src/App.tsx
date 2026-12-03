@@ -89,8 +89,7 @@ import {
 import ambientDark from "./assets/ambient-dark.webp";
 import ambientLight from "./assets/ambient-light.webp";
 import {
-  loadWorkspaceState,
-  saveWorkspaceState,
+  openWorkspaceView,
   workspaceChatKey,
   type WorkspaceChatTab,
   type WorkspaceState,
@@ -1420,7 +1419,8 @@ export default function App() {
   const [isResponseInspectorOpen, setResponseInspectorOpen] = useState(false);
   const [isSocketReady, setSocketReady] = useState(false);
   const [recoveringTransport, setRecoveringTransport] = useState(false);
-  const [workspaceState, setWorkspaceState] = useState<WorkspaceState>(loadWorkspaceState);
+  const [workspaceView] = useState(openWorkspaceView);
+  const [workspaceState, setWorkspaceState] = useState<WorkspaceState>(workspaceView.initial);
 
   const wsRef = useRef<WebSocket | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
@@ -1568,8 +1568,8 @@ export default function App() {
     if (workspaceSaveTimerRef.current === null) return;
     window.clearTimeout(workspaceSaveTimerRef.current);
     workspaceSaveTimerRef.current = null;
-    saveWorkspaceState(workspaceStateRef.current);
-  }, []);
+    workspaceView.save(workspaceStateRef.current);
+  }, [workspaceView]);
 
   useLayoutEffect(() => {
     workspaceStateRef.current = workspaceState;
@@ -3979,7 +3979,7 @@ export default function App() {
   }
 
   function workspaceDraft(profileId: string, threadId = "new") {
-    return workspaceStateRef.current.drafts[workspaceChatKey(profileId, threadId)]?.text || "";
+    return workspaceView.draft(workspaceStateRef.current, workspaceChatKey(profileId, threadId));
   }
 
   function clearQueuedContext() {
@@ -4671,7 +4671,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.66";
+  const appVersion = "1.11.67";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

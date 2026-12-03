@@ -226,11 +226,15 @@ async function initialize() {
   const trustedStateSender = event => isTrustedRenderer(event) &&
     event.senderFrame === event.sender.mainFrame && appWindows.has(BrowserWindow.fromWebContents(event.sender));
   // Synchronous acknowledgement covers the final pagehide; disk I/O is asynchronous.
-  ipcMain.on("codex-remote:read-ui-state", (event, key) => {
-    event.returnValue = trustedStateSender(event) ? uiState.read(key) : { ok: false };
+  ipcMain.on("codex-remote:read-ui-state", (event, key, since) => {
+    event.returnValue = trustedStateSender(event) ? uiState.read(key, since) : { ok: false };
   });
   ipcMain.on("codex-remote:write-ui-state", (event, key, value) => {
     event.returnValue = trustedStateSender(event) && uiState.write(key, value);
+  });
+  ipcMain.on("codex-remote:commit-workspace", (event, revision, value) => {
+    event.returnValue = trustedStateSender(event) ?
+      uiState.compareAndSet("codex-remote-workspace-state", revision, value) : null;
   });
   ipcMain.handle("codex-remote:open-workspace", async (event, profileId) => {
     if (!isTrustedRenderer(event)) throw new Error("Untrusted renderer.");
@@ -271,15 +275,16 @@ app.on("window-all-closed", () => {
 let closing, readyToQuit = false;
 app.on("will-quit", event => {
   if (readyToQuit) return;
-  event.preventDefault();
   // All windows have closed; their final saves have been accepted. Do not
   // invalidate the trusted origin before pagehide or leave a pending write.
-  closing ??= (async () => {
-    // A lingering HTTP client must not keep the desktop application open.
+  if (!closing) {
     void serverHandle?.close().catch(() => {});
-    try { await uiState?.flush(); } finally {
-      readyToQuit = true;
-      app.quit();
-    }
-  })();
+    if (!uiState?.hasPendingWrites()) return; // let the original quit finish
+  }
+  event.preventDefault();
+  closing ??= uiState.flush().finally(() => {
+    readyToQuit = true;
+    // A nested quit in the same event/microtask can be ignored on macOS.
+    setImmediate(() => app.quit());
+  });
 });

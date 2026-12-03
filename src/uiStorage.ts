@@ -1,7 +1,8 @@
 export type UiStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 export type DesktopUiState = {
-  read(key: string): { ok: boolean; known?: boolean; value?: string | null };
+  read(key: string, since?: number): { ok: boolean; revision: number; unchanged?: boolean; known?: boolean; value?: string | null };
   write(key: string, value: string | null): boolean;
+  commitWorkspace(revision: number, value: string): number | null;
 };
 
 // Browser mode keeps normal origin storage. Electron uses only private app

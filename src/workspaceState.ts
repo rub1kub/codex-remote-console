@@ -261,9 +261,12 @@ export function workspaceChatKey(profileId: string, threadId: string) {
 }
 
 export function loadWorkspaceState(storage: UiStorage | null = browserStorage()): WorkspaceState {
-  if (!storage) return createEmptyWorkspaceState();
+  try { return decodeWorkspaceState(storage?.getItem(WORKSPACE_STATE_STORAGE_KEY) ?? null); }
+  catch { return createEmptyWorkspaceState(); }
+}
+
+function decodeWorkspaceState(raw: string | null): WorkspaceState {
   try {
-    const raw = storage.getItem(WORKSPACE_STATE_STORAGE_KEY);
     if (!raw) return createEmptyWorkspaceState();
     const stored: unknown = JSON.parse(raw);
     if (!isRecord(stored) || stored.version !== WORKSPACE_STATE_VERSION) {
@@ -275,21 +278,124 @@ export function loadWorkspaceState(storage: UiStorage | null = browserStorage())
   }
 }
 
+function encodeWorkspaceState(state: WorkspaceState) {
+  const stored: StoredWorkspaceState = { version: WORKSPACE_STATE_VERSION, data: sanitizeWorkspaceState(state) };
+  return JSON.stringify(stored);
+}
+
 export function saveWorkspaceState(
   state: WorkspaceState,
   storage: UiStorage | null = browserStorage()
 ) {
   if (!storage) return false;
   try {
-    const stored: StoredWorkspaceState = {
-      version: WORKSPACE_STATE_VERSION,
-      data: sanitizeWorkspaceState(state)
-    };
-    storage.setItem(WORKSPACE_STATE_STORAGE_KEY, JSON.stringify(stored));
+    storage.setItem(WORKSPACE_STATE_STORAGE_KEY, encodeWorkspaceState(state));
     return true;
   } catch {
     return false;
   }
+}
+
+// Only this window's edits should be applied to the latest shared snapshot.
+// In particular, reading a task in A must not roll back its completion in B.
+function mergeList<T extends object>(before: T[], next: T[], shared: T[], key: (entry: T) => string, prepend: boolean) {
+  if (before === next) return shared;
+  const old = new Map(before.map(entry => [key(entry), entry]));
+  const local = new Map(next.map(entry => [key(entry), entry]));
+  const result = shared.flatMap(entry => {
+    const id = key(entry), previous = old.get(id), edited = local.get(id);
+    if (!previous) return [entry];
+    if (!edited) return [];
+    if (previous === edited) return [entry];
+    const merged = { ...entry };
+    for (const field of new Set([...Object.keys(previous), ...Object.keys(edited)]) as Set<keyof T>) {
+      if (previous[field] === edited[field]) continue;
+      if (Object.hasOwn(edited, field)) merged[field] = edited[field];
+      else delete merged[field];
+    }
+    return [merged];
+  });
+  const existing = new Set(shared.map(key));
+  const added = next.filter(entry => !old.has(key(entry)) && !existing.has(key(entry)));
+  return prepend ? [...added, ...result] : [...result, ...added];
+}
+
+function mergeWorkspaceEdits(before: WorkspaceState, next: WorkspaceState, shared: WorkspaceState): WorkspaceState {
+  if (before === shared) return next;
+  const drafts = { ...shared.drafts };
+  if (before.drafts !== next.drafts) {
+    for (const key of new Set([...Object.keys(before.drafts), ...Object.keys(next.drafts)])) {
+      if (before.drafts[key] === next.drafts[key]) continue;
+      if (Object.hasOwn(next.drafts, key)) drafts[key] = next.drafts[key];
+      else delete drafts[key];
+    }
+  }
+  return {
+    drafts, activeChatKey: before.activeChatKey === next.activeChatKey ? shared.activeChatKey : next.activeChatKey,
+    openTabs: mergeList(before.openTabs, next.openTabs, shared.openTabs, tab => workspaceChatKey(tab.profileId, tab.threadId), false),
+    tasks: mergeList(before.tasks, next.tasks, shared.tasks, task => task.id, true)
+  };
+}
+
+// One writer per renderer, not one copy of the workspace per window. On the
+// uncontended desktop path a save takes one IPC with no reread or merge.
+export function openWorkspaceView() {
+  const key = WORKSPACE_STATE_STORAGE_KEY, storage = browserStorage();
+  const native = typeof window !== "undefined" ? window.codexRemote?.uiState : undefined;
+  let raw: string | null = null, revision = -1;
+  try {
+    let first = native?.read(key);
+    if (!first?.known) {
+      raw = storage?.getItem(key) ?? null;
+      if (native && raw !== null) first = native.read(key); // after legacy migration
+    }
+    if (first?.ok) { revision = first.revision; raw = first.value ?? null; }
+  } catch { /* start empty if storage is unavailable */ }
+  const initial = decodeWorkspaceState(raw);
+  if (native) raw = null; // desktop compares revisions, not whole strings
+  let baseline = initial, shared = initial;
+  function refresh() {
+    if (native) {
+      const current = native.read(key, revision);
+      if (!current.ok || current.unchanged) return false;
+      revision = current.revision;
+      raw = current.value ?? null;
+    } else {
+      const value = storage?.getItem(key) ?? null;
+      if (value === raw) return false;
+      raw = value;
+    }
+    shared = decodeWorkspaceState(raw);
+    return true;
+  }
+  return {
+    initial,
+    draft(current: WorkspaceState, chatKey: string) {
+      if (current.drafts[chatKey] !== baseline.drafts[chatKey]) return current.drafts[chatKey]?.text ?? "";
+      try { refresh(); } catch { /* use the last known shared state */ }
+      return shared.drafts[chatKey]?.text ?? "";
+    },
+    save(next: WorkspaceState) {
+      if (next === baseline) return true;
+      if (!storage) return false;
+      try {
+        if (!native) refresh();
+        do {
+          const merged = mergeWorkspaceEdits(baseline, next, shared), encoded = encodeWorkspaceState(merged);
+          if (native) {
+            const committed = native.commitWorkspace(revision, encoded);
+            if (committed === null) continue;
+            revision = committed;
+          } else storage.setItem(key, encoded);
+          raw = native ? null : encoded;
+          shared = merged;
+          baseline = next;
+          return true;
+        } while (refresh()); // retry only if another window actually committed
+      } catch { /* best effort, as for browser storage */ }
+      return false;
+    }
+  };
 }
 
 export function updateWorkspaceState(
