@@ -11,14 +11,18 @@ export async function testModelSelection(page, url) {
   const thread = { id: "queue-model", name: "Очередь QA", preview: "Очередь QA", cwd: profile.projectPath,
     updatedAt: 12, createdAt: 10, source: "cli", status: "idle", turns: [] };
   const events = new EventEmitter(), sends = [];
-  let queueMode = false, finish;
+  let queueMode = false, finish, holdModel;
   const writes = [], models = [];
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
-  await page.route("**/api/profiles/fixture-model", r => {
+  await page.route("**/api/profiles/fixture-model", async r => {
     const body = r.request().postDataJSON();
     assert.equal(typeof body.model, "string", "clearing the model must send an explicit empty value");
-    profile.model = body.model; models.push(body.model);
-    return r.fulfill({ json: { profile } });
+    const hold = holdModel; holdModel = undefined;
+    models.push(body.model);
+    if (!hold?.fail) profile.model = body.model;
+    const snapshot = { ...profile };
+    if (hold) { hold.entered(); await hold.gate; }
+    return hold?.fail ? r.fulfill({ status: 403, json: { error: "Отказ выбора модели" } }) : r.fulfill({ json: { profile: snapshot } });
   });
   await page.route("**/api/preferences", r => {
     if (r.request().method() === "PATCH") {
@@ -52,11 +56,15 @@ export async function testModelSelection(page, url) {
   }));
   const picker = page.getByTitle("Модель и режим ответа");
   const option = name => page.locator(".settings-popover").getByRole("button", { name, exact: true });
-  async function selectModel(name) {
+  async function choose(name) {
     await picker.click();
     await page.locator(".popover-disclosure").filter({ hasText: "Модель" }).click();
-    const saved = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith("/fixture-model"));
-    await option(name).click(); await saved;
+    await option(name).click();
+  }
+  const savedModel = (model) => page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith("/fixture-model") &&
+    (model === undefined || r.request().postDataJSON().model === model));
+  async function selectModel(name) {
+    await Promise.all([savedModel(), choose(name)]);
   }
   await page.goto(url);
   await page.getByRole("button", { name: "Подключить «Каталог»" }).click();
@@ -100,4 +108,32 @@ export async function testModelSelection(page, url) {
   assert.deepEqual(sends.slice(1).map(q => [q.text, q.model, q.effort, q.serviceTier]), [
     ["A", "fixture-medium", "medium", null], ["B", "fixture-full", "low", "priority"]
   ]);
+  for (const fail of [false, true]) {
+    await selectModel("по умолчанию");
+    let release, entered;
+    const begun = new Promise(resolve => { entered = resolve; });
+    holdModel = { fail, entered, gate: new Promise(resolve => { release = resolve; }) };
+    const first = savedModel("fixture-medium"), last = savedModel("fixture-full");
+    await choose("Один уровень"); await begun;
+    await choose("Полная");
+    try {
+      await composer.fill("while pending");
+      await expectSent("optimistic model", () => page.locator(".send-button:not(.queue):not(.stop)").click());
+      assert.equal(sends.at(-1).model, "fixture-full"); finish();
+    } finally { release(); }
+    await Promise.all([first, last]);
+    await composer.fill("after replies");
+    await expectSent("confirmed model", () => page.locator(".send-button:not(.queue):not(.stop)").click());
+    assert.equal(sends.at(-1).model, "fixture-full", "late response replaced the last model choice"); finish();
+    assert.equal(profile.model, "fixture-full");
+    assert.equal(await page.getByRole("alert").filter({ hasText: "Отказ выбора модели" }).count(), 0);
+  }
+  // A genuinely rejected latest choice still rolls back and can be retried.
+  holdModel = { fail: true, entered() {}, gate: Promise.resolve() };
+  await selectModel("Один уровень");
+  const failure = page.getByRole("alert").filter({ hasText: "Отказ выбора модели" });
+  await failure.waitFor(); await picker.getByText("Низкий").waitFor();
+  assert.equal(profile.model, "fixture-full");
+  await selectModel("Один уровень"); await failure.waitFor({ state: "detached" });
+  await picker.getByText("Средний").waitFor(); assert.equal(profile.model, "fixture-medium");
 }

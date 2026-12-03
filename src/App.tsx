@@ -57,6 +57,7 @@ import { useDialogFocus } from "./useDialogFocus";
 import { useProjectCommands } from "./useProjectCommands";
 import { useProjectInspection } from "./useProjectInspection";
 import { usePreferences } from "./usePreferences";
+import { useProfileModels } from "./useProfileModels";
 import { HistoryLimitField } from "./HistoryLimitField";
 import { useProfileTransfer } from "./useProfileTransfer";
 import { FileMentionPicker } from "./FileMentionPicker";
@@ -1163,8 +1164,9 @@ function friendlyErrorMessage(value: string) {
 export default function App() {
   const [initialUiState] = useState(readStoredUiState);
   const requestedProfileIdRef = useRef(new URLSearchParams(window.location.search).get("profile") || "");
-  const [profiles, setProfiles] = useState<CodexProfile[]>([]);
+  const { profiles, setProfiles, choose: chooseProfileModel, errors: modelErrors, dismiss: dismissModelError } = useProfileModels();
   const [selectedProfileId, setSelectedProfileId] = useState("");
+  const modelError = modelErrors[selectedProfileId];
   const [connection, setConnection] = useState<ConnectionState>("idle");
   const [codexStatus, setCodexStatus] = useState("");
   const [availableModels, setAvailableModels] = useState<CodexModel[]>(fallbackCodexModels);
@@ -3904,41 +3906,15 @@ export default function App() {
     });
   }
 
-  async function updateSelectedModel(model: string) {
+  function updateSelectedModel(model: string) {
     if (!selectedProfile) {
       setProfileOpen(true);
       return;
     }
 
-    const previousProfiles = profiles;
-    const nextModel = model || undefined;
     setComposerMenuOpen(false);
     setOpenComposerSubmenu(null);
-    setProfiles((current) =>
-      current.map((profile) =>
-        profile.id === selectedProfile.id
-          ? { ...profile, model: nextModel, updatedAt: new Date().toISOString() }
-          : profile
-      )
-    );
-
-    try {
-      const response = await fetch(`/api/profiles/${selectedProfile.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model })
-      });
-      const data = (await response.json()) as { profile?: CodexProfile; error?: string };
-      if (!response.ok || !data.profile) {
-        throw new Error(data.error || "Не удалось переключить модель.");
-      }
-      setProfiles((current) =>
-        current.map((profile) => (profile.id === data.profile!.id ? data.profile! : profile))
-      );
-    } catch (modelError) {
-      setProfiles(previousProfiles);
-      setError(modelError instanceof Error ? modelError.message : "Не удалось переключить модель.");
-    }
+    void chooseProfileModel(selectedProfile.id, model);
   }
 
   function checkCodexCli() {
@@ -4680,7 +4656,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.62";
+  const appVersion = "1.11.63";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5509,10 +5485,10 @@ export default function App() {
           </div>
         </header>
 
-        {(error || historyError || (preferenceAlert && !isSettingsOpen) || (isSidebarCollapsed && forkFeedback)) && <div className="chat-errors">
+        {(error || historyError || modelError || (preferenceAlert && !isSettingsOpen) || (isSidebarCollapsed && forkFeedback)) && <div className="chat-errors">
           {isSidebarCollapsed && forkFeedback}
           {!isSettingsOpen && preferenceAlert}
-          {([["general", error], ["history", historyError]] as const).map(([scope, reason]) => {
+          {([["general", error], ["history", historyError], ["model", modelError]] as const).map(([scope, reason]) => {
             if (!reason) return null;
             const text = scope === "history" ? friendlyErrorMessage(reason) : reason;
             return <div className="error-banner" key={scope}>
@@ -5536,7 +5512,7 @@ export default function App() {
                     </>
                   )}
                   <ReportCopyButton key={reason} copy={() => copyErrorReport(text)} />
-                  <button type="button" className="icon-only" onClick={() => scope === "history" ? setHistoryError("") : setError("")} aria-label="Закрыть">
+                  <button type="button" className="icon-only" onClick={() => scope === "model" ? dismissModelError(selectedProfileId) : scope === "history" ? setHistoryError("") : setError("")} aria-label="Закрыть">
                     <X size={14} />
                   </button>
                 </div>

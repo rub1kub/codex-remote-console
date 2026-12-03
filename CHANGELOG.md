@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.63 - 2026-12-03
+
+- When you change models twice on a slow connection, the latest choice stays in the picker and is used for sending. Saves run in order per project; an earlier error no longer rolls back later choices or other projects.
+
 ## 1.11.62 - 2026-12-03
 
 - Files containing only blank lines now open and copy as text. Large UTF-8 previews stop before an incomplete character, so copying the beginning of a file no longer inserts a replacement symbol.
