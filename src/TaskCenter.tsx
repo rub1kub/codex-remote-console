@@ -20,6 +20,7 @@ export type TaskCenterFilter = "all" | "running" | "attention" | "completed";
 export type TaskCenterProps = {
   open: boolean;
   tasks: readonly WorkspaceTaskRecord[];
+  availableProfileIds: ReadonlySet<string>;
   variant?: "drawer" | "panel";
   filter?: TaskCenterFilter;
   initialFilter?: TaskCenterFilter;
@@ -151,6 +152,7 @@ function StatusIcon({ status }: { status: WorkspaceTaskStatus }) {
 export function TaskCenter({
   open,
   tasks,
+  availableProfileIds,
   variant = "drawer",
   filter,
   initialFilter = "all",
@@ -290,22 +292,24 @@ export function TaskCenter({
           </div>
         ) : visibleTasks.map((task) => {
           const metrics = metricLabels(task);
+          const missingProfile = !availableProfileIds.has(task.profileId);
+          const opensChat = !missingProfile && Boolean(task.threadId);
           const summary = task.status === "unconfirmed"
-            ? task.threadId ? "Приложение было закрыто до получения результата. Проверьте историю чата." : "Приложение было закрыто до получения результата."
+            ? opensChat ? "Приложение было закрыто до получения результата. Проверьте историю чата." : "Приложение было закрыто до получения результата."
             : task.summary;
-          const expanded = !task.threadId && detailId === task.id;
-          const draft = expanded ? getDraftContext?.(task) : undefined;
+          const expanded = !opensChat && detailId === task.id;
+          const draft = expanded && !missingProfile ? getDraftContext?.(task) : undefined;
           const timestamp = task.completedAt ?? task.updatedAt ?? task.startedAt ?? task.createdAt;
           return (
             <button
               key={task.id}
               type="button"
-              aria-expanded={!task.threadId ? expanded : undefined}
+              aria-expanded={!opensChat ? expanded : undefined}
               className={`task-center-item ${task.status}${task.unread ? " unread" : ""}`}
               style={{ display: "grid", gridTemplateColumns: "22px minmax(0, 1fr) auto", alignItems: "start", gap: 8, width: "100%", minWidth: 0, padding: "10px 9px", border: "1px solid var(--sidebar-border, #dfe3df)", borderRadius: 8, background: task.unread ? "color-mix(in srgb, #168a75 8%, var(--chat-bg, #ffffff))" : "var(--chat-bg, #ffffff)", color: "inherit", cursor: onSelectTask || onMarkRead ? "pointer" : "default", textAlign: "left" }}
               onClick={() => {
                 if (task.unread) onMarkRead?.(task.id);
-                if (task.threadId) onSelectTask?.(task);
+                if (opensChat) onSelectTask?.(task);
                 else setDetailId(expanded ? null : task.id);
               }}
             >
@@ -315,8 +319,10 @@ export function TaskCenter({
                 {summary && (
                   <span style={{ display: "-webkit-box", overflow: "hidden", fontSize: 11, lineHeight: 1.35, WebkitBoxOrient: "vertical", WebkitLineClamp: expanded ? undefined : 2, ...mutedStyle }}>{summary}</span>
                 )}
-                {!task.threadId && <span style={{ fontSize: 12, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
-                  {expanded
+                {!opensChat && <span style={{ fontSize: 12, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
+                  {missingProfile
+                    ? expanded ? `Проекта нет в списке. Доступна только сохранённая запись задачи.${task.path ? "\n" + task.path : ""}` : "Проекта нет в списке · Подробнее"
+                    : expanded
                     ? draft?.text
                       ? `Чат не привязан. Текущий черновик нового диалога проекта «${draft.project}»:\n${draft.text}`
                       : "К этой задаче не привязан чат. Сохранённого текста в черновике нового диалога нет."

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.95 - 2026-12-03
+
+- Tasks from a removed project are marked in Task Center. Opening their details no longer disconnects the current project or takes you to the wrong chat.
+
 ## 1.11.94 - 2026-12-03
 
 - Identify similar chats before opening them: hover a sidebar row for its full name, or tab to the row to read the name on multiple lines.

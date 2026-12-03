@@ -7,15 +7,19 @@ export async function testArchivedTaskChat(page, base) {
     turns: [{ id: "turn-" + id, status: "completed", items: [{ id: "msg-" + id, type: "agentMessage", text: "История " + id }] }] });
   await page.addInitScript(p => localStorage.setItem("codex-remote-workspace-state", JSON.stringify({
     version: 1, data: { tasks: [{ id: "done", profileId: p, threadId: "A", title: "Задача А", status: "completed",
-      createdAt: 1, updatedAt: 2, completedAt: 2 }], drafts: {}, openTabs: [], activeChatKey: null }
+      createdAt: 1, updatedAt: 2, completedAt: 2 },
+      { id: "orphan", profileId: "removed", threadId: "B", title: "Задача удалённого проекта",
+        path: "/fixture/removed", status: "completed", createdAt: 1, updatedAt: 3, unread: true }],
+      drafts: {}, openTabs: [], activeChatKey: null }
   })), profile.id);
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
-  const actions = [];
+  const actions = [], destinations = [];
   let archived = false;
   await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
     const q = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
-    if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (q.type === "connect" || q.type === "readThread") destinations.push(q.profileId || q.threadId);
+    if (q.type === "connect" && q.profileId === profile.id) emit({ type: "connection", status: "connected", profile });
     if (q.type === "listThreads") {
       const ids = q.archived ? (archived ? ["A"] : []) : archived ? ["B"] : ["A", "B"];
       emit({ type: "threads", viewId: q.viewId, result: { data: ids.map(thread) } });
@@ -40,6 +44,14 @@ export async function testArchivedTaskChat(page, base) {
   await page.keyboard.press("Control+j");
   const center = page.getByRole("dialog", { name: "Центр задач" });
   await center.getByRole("tab", { name: /Готово/ }).click();
+  const orphan = center.getByRole("button", { name: /Задача удалённого проекта/ });
+  const before = [...destinations];
+  assert.match(await orphan.innerText(), /Проекта нет в списке/, "a missing profile should be identified before activation");
+  await orphan.press("Enter");
+  await orphan.getByText(/\/fixture\/removed/).waitFor();
+  assert.equal(await orphan.getAttribute("aria-expanded"), "true");
+  assert.deepEqual(destinations, before, "inspecting a missing profile must not switch project or open a same-ID chat");
+  assert.equal(await editor.inputValue(), "Продолжить Б");
   await center.getByRole("button", { name: /Задача А/ }).click();
   await page.getByText("История A", { exact: true }).waitFor();
   assert.equal(await row("A").count(), 0, "reading an archived chat inserted it into the active list");

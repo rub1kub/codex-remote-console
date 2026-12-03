@@ -1521,6 +1521,7 @@ export default function App() {
   const workspaceSaveTimerRef = useRef<number | null>(null);
   const didAutoConnectWindowRef = useRef(false);
 
+  const availableProfileIds = useMemo(() => new Set(profiles.map(profile => profile.id)), [profiles]);
   const selectedProfile = useMemo(
     () => profiles.find((profile) => profile.id === selectedProfileId),
     [profiles, selectedProfileId]
@@ -4087,24 +4088,25 @@ export default function App() {
 
   function selectWorkspaceTask(task: WorkspaceTaskRecord) {
     if (!task.threadId) return;
-    setTaskCenterOpen(false);
-    activateWorkspaceTab({
+    if (activateWorkspaceTab({
       profileId: task.profileId,
       threadId: task.threadId,
       title: task.title,
       path: task.path || ""
-    });
+    })) setTaskCenterOpen(false);
   }
 
   function activateWorkspaceTab(tab: WorkspaceChatTab) {
+    if (!availableProfileIds.has(tab.profileId)) return false;
     const key = workspaceChatKey(tab.profileId, tab.threadId);
     setWorkspaceState((current) => ({ ...current, activeChatKey: key }));
     if (tab.profileId !== selectedProfileId || connection !== "connected") {
       pendingWorkspaceTabRef.current = tab;
       connectProject(tab.profileId);
-      return;
+    } else {
+      openWorkspaceChat(tab);
     }
-    openWorkspaceChat(tab);
+    return true;
   }
 
   function openWorkspaceChat(tab: WorkspaceChatTab) {
@@ -4694,7 +4696,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.94";
+  const appVersion = "1.11.95";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7557,6 +7559,7 @@ export default function App() {
         <TaskCenter
           open={isTaskCenterOpen}
           tasks={workspaceState.tasks}
+          availableProfileIds={availableProfileIds}
           onClose={() => setTaskCenterOpen(false)}
           onSelectTask={selectWorkspaceTask}
           onMarkRead={markWorkspaceTaskRead}
