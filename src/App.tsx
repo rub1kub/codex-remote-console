@@ -228,7 +228,7 @@ type ApprovalRequest = {
   requestId: number | string;
   method: string;
   params: any;
-  source: { projectPath?: string; threadId?: string; chat?: string; task?: string; turnId?: string };
+  source: { projectPath?: string; threadId?: string; chat?: string; task?: string; taskId?: string; turnId?: string };
 };
 type TerminalSessionState = {
   id: string;
@@ -1758,7 +1758,9 @@ export default function App() {
   const taskTime = isBusy && taskStartedAt !== null ? <ElapsedTime start={taskStartedAt} end={null} format={formatDuration} /> :
     !isBusy && elapsedMs !== null ? formatDuration(elapsedMs) : "--";
   const showTaskStatus = isBusy || (taskCompletedAt !== null && lastTaskSummary?.completedAt === taskCompletedAt);
-  const taskStatusLabel = isBusy ? taskActivity : finishedRun?.status === "interrupted" ? "Остановлено" :
+  const waitingForApproval = isBusy && approvalRequests.some(({ source }) => source.turnId &&
+    source.turnId === activeTaskIdentityRef.current.turnId && source.threadId === activeTaskIdentityRef.current.threadId);
+  const taskStatusLabel = isBusy ? (waitingForApproval ? "Жду подтверждения" : taskActivity) : finishedRun?.status === "interrupted" ? "Остановлено" :
     finishedRun?.status === "failed" ? "Ошибка" : "Готово";
   const taskTokenLabel = formatTokens(visibleTokens);
   const hasStoredSecret = Boolean(
@@ -3532,9 +3534,8 @@ export default function App() {
             ? current
             : [...current, request];
         });
-        setTaskActivity("Жду подтверждения");
         notifyUser("Codex ждет решения", approvalTitle(notificationMethod));
-        updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
+        if (request.source.taskId) updateWorkspaceTask(request.source.taskId, {
           status: "waiting",
           summary: approvalTitle(notificationMethod),
           unread: true
@@ -3559,9 +3560,9 @@ export default function App() {
     const tab = threadId && workspace.openTabs.find(t => t.profileId === profileId && t.threadId === threadId);
     const chat = threadId && (((thread || tab) && threadMetadata[threadId]?.title) ||
       (thread && (thread.name || thread.preview)) || (tab && tab.title) || threadId);
-    const task = matchesTurn && threadId ? workspace.tasks.find(t => t.id === activeWorkspaceTaskIdRef.current &&
-      t.profileId === profileId && t.threadId === threadId) : undefined;
-    return { projectPath: selectedProfile?.projectPath, threadId, chat, task: task?.title, turnId: request.turnId };
+    const task = matchesTurn ? workspace.tasks.find(t => t.id === activeWorkspaceTaskIdRef.current &&
+      t.profileId === profileId && (!t.threadId || t.threadId === threadId)) : undefined;
+    return { projectPath: selectedProfile?.projectPath, threadId, chat, task: task?.title, taskId: task?.id, turnId: request.turnId };
   }
 
   function approvalTitle(method: string) {
@@ -3610,11 +3611,15 @@ export default function App() {
       result
     });
     addLog(`${approvalTitle(approvalRequest.method)}: ${decision}`);
-    updateWorkspaceTask(activeWorkspaceTaskIdRef.current, {
-      status: decision === "decline" || decision === "cancel" ? "interrupted" : "running",
-      summary: decision === "decline" || decision === "cancel" ? "Запрос отклонен" : "Работа продолжена",
-      unread: false
-    });
+    const taskId = approvalRequest.source.taskId;
+    if (taskId && taskId === activeWorkspaceTaskIdRef.current) {
+      // This decision resolves a single action. Only a terminal turn event supplies its outcome.
+      const next = approvalRequests.find(item => item !== approvalRequest && item.source.taskId === taskId);
+      const summary = next ? approvalTitle(next.method) : decision === "cancel" ? "Ожидаю результата остановки" :
+        decision === "decline" ? "Действие отклонено, задача продолжается" : "Работа продолжена";
+      updateWorkspaceTask(taskId, { status: next ? "waiting" : "running", summary, unread: !!next });
+      if (!next) setTaskActivity(summary);
+    }
     setApprovalRequests((current) => current.filter((item) => item.requestId !== approvalRequest.requestId));
   }
 
@@ -4689,7 +4694,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.86";
+  const appVersion = "1.11.87";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6109,7 +6114,7 @@ export default function App() {
               <span className={`inspector-status-dot ${isBusy ? "running" : ""}`} aria-hidden="true" />
               <div>
                 <strong>{isBusy ? "Выполняется" : finishedRun?.status === "completed" ? "Завершено" : taskStatusLabel}</strong>
-                <small>{isBusy ? taskActivity : finishedRun?.title || "Задача не запущена"}</small>
+                <small>{isBusy ? taskStatusLabel : finishedRun?.title || "Задача не запущена"}</small>
               </div>
               {preferences.showTaskTimer && (isBusy || finishedRun) && <time>{taskTime}</time>}
             </section>

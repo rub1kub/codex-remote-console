@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.87 - 2026-12-03
+
+- Declining one action no longer marks the task as interrupted. Task Center keeps waiting if the same task has another request, and shows its final outcome only when the turn ends.
+
 ## 1.11.86 - 2026-12-03
 
 - Approval dialogs identify the chat that requested an action, even while you are writing in another chat. They show the task name for a matching turn and do not guess the source of an unidentified request.

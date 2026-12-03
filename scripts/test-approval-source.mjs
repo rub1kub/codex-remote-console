@@ -57,9 +57,28 @@ export async function testApprovalSource(page, base) {
   assert.equal(await editor.inputValue(), "Черновик Б");
   emit({ type: "notification", message: { method: "turn/completed", params: { threadId: "A", turn: { id: "run-A", status: "completed" } } } });
   await page.getByText("Задача выполняется в другом чате.", { exact: false }).waitFor({ state: "hidden" });
-  await start("Вторая задача"); ask(16, { threadId: "B", turnId: "run-B" });
+  await start("Вторая задача");
+  await page.keyboard.press("Control+j");
+  const row = page.locator(".task-center-item", { hasText: "Вторая задача" });
+  const status = text => row.getByText(text, { exact: true }).first().waitFor();
+  await status("В работе");
+  ask(16, { threadId: "B", turnId: "run-B" }); ask(17, { threadId: "B", turnId: "run-B" });
+  await dialog.getByText(/ещё 1/).waitFor();
   assert.equal(await label("Чат").textContent(), "Чат B"); assert.equal(await label("Задача").textContent(), "Вторая задача");
+  await status("Ожидает"); await decline();
+  await dialog.getByText(/ещё 1/).waitFor({ state: "detached" });
+  await status("Ожидает");
   await decline(); await dialog.waitFor({ state: "detached" });
-  assert.deepEqual(replies, [[14, "decline"], ["14", "decline"], [15, "decline"], [16, "decline"]]);
+  await status("В работе");
+  emit({ type: "notification", message: { method: "item/agentMessage/delta", params: {
+    threadId: "B", turnId: "run-B", itemId: "reply", delta: "Продолжаю без команды" } } });
+  await page.locator(".task-status-main").getByText("Пишу ответ").waitFor();
+  ask(18, { threadId: "A", turnId: "run-A" });
+  await dialog.getByText("Заметки", { exact: true }).waitFor();
+  await status("В работе"); await decline(); await dialog.waitFor({ state: "detached" });
+  await status("В работе");
+  emit({ type: "notification", message: { method: "turn/completed", params: { threadId: "B", turn: { id: "run-B", status: "completed" } } } });
+  await status("Готово");
+  assert.deepEqual(replies, [[14, "decline"], ["14", "decline"], [15, "decline"], [16, "decline"], [17, "decline"], [18, "decline"]]);
   assert.deepEqual(sends, ["A", "B"]);
 }
