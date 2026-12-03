@@ -74,5 +74,17 @@ export async function testNewChatDraft(page, url) {
   await page.locator(".thread-main").filter({ hasText: "Фоновый чат" }).waitFor();
   assert.equal(await editor.inputValue(), "Не трогать"); assert.equal(await page.locator(".attachment-chip").count(), 0);
   await select("Фоновый чат"); assert.equal(await editor.inputValue(), "Фоновый черновик"); await chip("background.txt").waitFor();
+  // Reload the actual document before the debounced workspace write can fire.
+  await select("Другой"); await editor.fill("Независимый черновик");
+  await select("Исходный"); await editor.fill("Сохранённое начало");
+  await page.waitForFunction(() => localStorage.getItem("codex-remote-workspace-state")?.includes("Сохранённое начало"));
+  async function reloadWithEdit(value) {
+    await editor.fill(value); await page.reload();
+    await page.locator(".project-open").click(); await select("Исходный");
+    assert.equal(await editor.inputValue(), value, "reload must retain the latest edit, including an explicit clear");
+    await select("Другой"); assert.equal(await editor.inputValue(), "Независимый черновик");
+  }
+  await reloadWithEdit("Сохранённое начало и свежий хвост");
+  await select("Исходный"); await reloadWithEdit("");
   assert.equal(sends.length, 1);
 }

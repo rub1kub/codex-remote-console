@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.48 - 2026-12-03
+
+- Reloading immediately after typing or clearing a chat draft now preserves the last edit. Ordinary typing still batches local storage writes.
+
 ## 1.11.47 - 2026-12-03
 
 - Turning off the task timer now hides the elapsed time in the work timeline as well as in the chat. Opening the timeline no longer starts a clock when the timer is disabled.

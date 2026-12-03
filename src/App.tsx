@@ -45,7 +45,7 @@ import {
   X,
   Zap
 } from "lucide-react";
-import { CSSProperties, FormEvent, MouseEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, FormEvent, MouseEvent, PointerEvent as ReactPointerEvent, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { TaskCenter } from "./TaskCenter";
@@ -1589,16 +1589,33 @@ export default function App() {
     connectionRef.current = connection;
   }, [connection]);
 
-  useEffect(() => {
+  const flushWorkspaceSave = useCallback(() => {
+    if (workspaceSaveTimerRef.current === null) return;
+    window.clearTimeout(workspaceSaveTimerRef.current);
+    workspaceSaveTimerRef.current = null;
+    saveWorkspaceState(workspaceStateRef.current);
+  }, []);
+
+  useLayoutEffect(() => {
     workspaceStateRef.current = workspaceState;
-    if (workspaceSaveTimerRef.current) {
+    if (workspaceSaveTimerRef.current !== null) {
       window.clearTimeout(workspaceSaveTimerRef.current);
     }
-    workspaceSaveTimerRef.current = window.setTimeout(() => {
-      saveWorkspaceState(workspaceStateRef.current);
-      workspaceSaveTimerRef.current = null;
-    }, 160);
-  }, [workspaceState]);
+    workspaceSaveTimerRef.current = window.setTimeout(flushWorkspaceSave, 160);
+  }, [workspaceState, flushWorkspaceSave]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flushWorkspaceSave();
+    };
+    window.addEventListener("pagehide", flushWorkspaceSave);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", flushWorkspaceSave);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      flushWorkspaceSave();
+    };
+  }, [flushWorkspaceSave]);
 
   useEffect(() => {
     window.localStorage.setItem(sidebarCollapsedStorageKey, isSidebarCollapsed ? "1" : "0");
@@ -1844,10 +1861,6 @@ export default function App() {
       if (reconnectTimerRef.current) {
         window.clearTimeout(reconnectTimerRef.current);
       }
-      if (workspaceSaveTimerRef.current) {
-        window.clearTimeout(workspaceSaveTimerRef.current);
-        saveWorkspaceState(workspaceStateRef.current);
-      }
     };
   }, []);
 
@@ -1885,7 +1898,7 @@ export default function App() {
     }
   }, [activeThread?.id]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!activeWorkspaceChatKey || connection !== "connected") return;
     setWorkspaceState((current) => {
       if (current.drafts[activeWorkspaceChatKey]?.text === input) return current;
@@ -4749,7 +4762,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.47";
+  const appVersion = "1.11.48";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
