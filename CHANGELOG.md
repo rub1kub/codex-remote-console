@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.66 - 2026-12-03
+
+- Desktop drafts, the selected chat and other workspace state now survive a full quit and restart even when the local backend port changes. Browser mode still uses origin storage; the desktop app does not search unrelated or old browser origins for missing drafts.
+
 ## 1.11.65 - 2026-12-03
 
 - Restored chats now show both submissions when the same question was retried after an interrupted or failed turn. Legacy duplicate boundary records are still removed for completed turns.

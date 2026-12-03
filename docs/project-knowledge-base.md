@@ -94,7 +94,7 @@ flowchart LR
 | Путь | Ответственность |
 |---|---|
 | `electron/main.cjs` | Electron lifecycle, окна, native menu, about, IPC, backend |
-| `electron/preload.cjs` | Узкий IPC API `window.codexRemote.openWorkspace()` |
+| `electron/preload.cjs` | Узкий IPC: окно проекта, оформление и закрытое хранилище состояния UI |
 | `server/index.ts` | Express routes, loopback security, WebSocket protocol |
 | `server/codexBridge.ts` | JSON-RPC transport и методы Codex app-server |
 | `server/remoteExec.ts` | SSH/local shell, CLI status/install, project read APIs |
@@ -141,7 +141,7 @@ flowchart LR
 4. Запускает backend на `127.0.0.1` и порту `0`.
 5. Создает `BrowserWindow`, загружая backend URL.
 6. При открытии отдельного проекта добавляет query `?profile=<profileId>`.
-7. На `before-quit` закрывает backend.
+7. На `will-quit`, после закрытия окон, закрывает backend и ждёт завершения записи состояния UI перед выходом.
 
 Electron security:
 
@@ -152,11 +152,10 @@ Electron security:
 - IPC проверяет origin sender frame против текущего backend origin;
 - `profileId` в IPC ограничен whitelist-регулярным выражением.
 
-Preload экспортирует единственную функцию:
-
-```ts
-window.codexRemote.openWorkspace(profileId)
-```
+Preload предоставляет `window.codexRemote.openWorkspace(profileId)`, `setTheme`
+и `uiState.read/write`. Последние обслуживаются только для главного фрейма
+одного из окон приложения на его текущем backend origin. Они принимают только
+шесть перечисленных в §11 ключей, не пути или произвольные имена файлов.
 
 Новые privileged Electron-функции должны добавляться через preload с узким
 контрактом и обязательной проверкой renderer origin.
@@ -786,7 +785,7 @@ Plaintext password не должен попадать в JSON, log, export ил�
 После сборки `npm run test:profile-password` проверяет
 сохранение и вход после перезапуска с изолированным Electron и локальным тестовым SSH.
 
-### Renderer localStorage
+### Состояние renderer
 
 Ключи:
 
@@ -809,7 +808,7 @@ Plaintext password не должен попадать в JSON, log, export ил�
 
 Данные проходят sanitize при чтении и записи. Во время ввода изменения
 workspace сохраняются с задержкой 160 мс. При скрытии страницы или
-`pagehide` ожидающая запись немедленно сохраняет последний снимок, включая
+`pagehide` или `beforeunload` ожидающая запись передаёт последний снимок, включая
 очистку текста; повторное событие без новых правок не пишет его ещё раз.
 Это не гарантирует сохранение при аварийном завершении процесса.
 
@@ -820,13 +819,20 @@ workspace сохраняются с задержкой 160 мс. При скры
 - Codex Remote не копирует ее в `profiles.json`.
 - Локально сохраняются только UI metadata, drafts, tabs и summaries.
 
-### Известное ограничение origin storage
+### Сохранение между запусками
 
-Electron backend использует случайный порт. Browser localStorage привязан к
-origin, включая порт. Поэтому cross-launch восстановление renderer state может
-быть ненадежным, если следующий запуск получил другой порт. Это архитектурный
-долг; durable workspace state лучше перенести в backend store или использовать
-стабильный custom protocol.
+В браузере эти ключи остаются в localStorage текущего origin. В Electron с
+1.11.66 ими владеет main process: в каталоге `userData/renderer-state` по
+одному приватному файлу на ключ (на POSIX каталог 0700, файлы 0600).
+Порт backend по-прежнему случайный. Renderer получает подтверждение изменения
+в памяти; main объединяет частые изменения за 200 мс, пишет вне UI-потока с
+атомарной заменой и завершает ожидающие записи при штатном выходе. Значение
+ограничено 5 Ми символов на ключ. Состояние не выдаётся по HTTP и не входит
+в экспорт профилей. Для нового ключа можно перенести значение из localStorage
+только текущего origin. Удалённое значение не восстанавливается из старой
+копии; данные прошлых случайных портов не сканируются. Проверка двух запусков
+на разных портах с последней правкой и очисткой: `npm run test:native-drafts`
+на готовой сборке.
 
 ## 12. Profiles и preferences
 
@@ -1920,8 +1926,9 @@ Assistant text сам по себе не означает завершение.
 5. `/api/project/command` выполняет arbitrary shell с правами пользователя.
 6. Profile create/update не делает исчерпывающую runtime enum validation всех
    полей так же строго, как import.
-7. Random backend port делает renderer localStorage recovery нестабильным между
-   запусками.
+7. Старые черновики, оставшиеся в localStorage недоступного origin до версии
+   1.11.66, не переносятся автоматически. Аварийное завершение во время
+   несохранённого ввода по-прежнему может потерять последние изменения.
 8. При закрытии WebSocket renderer создаёт новый сокет с увеличивающейся
    задержкой и показывает, что отправка недоступна. Когда локальная связь
    восстановлена, отдельная подпись видна до ответа на повторное подключение

@@ -51,6 +51,7 @@ import { createPortal } from "react-dom";
 import { TaskCenter } from "./TaskCenter";
 import { ProjectWorkbench } from "./ProjectWorkbench";
 import { dedupeThreadItems } from "./messageHistory";
+import { uiStorage, type DesktopUiState } from "./uiStorage";
 import { MessageContent } from "./messageMarkdown";
 import { ElapsedTime } from "./ElapsedTime";
 import { useDialogFocus } from "./useDialogFocus";
@@ -140,6 +141,7 @@ import {
 declare global {
   interface Window {
     codexRemote?: {
+      uiState?: DesktopUiState;
       openWorkspace(profileId: string): Promise<boolean>;
       setTheme?(theme: "light" | "dark" | "system"): Promise<boolean>;
     };
@@ -373,7 +375,7 @@ const compactNumber = new Intl.NumberFormat("ru", {
 function readStoredUiState(): StoredUiState {
   if (typeof window === "undefined") return {};
   try {
-    const raw = window.localStorage.getItem(uiStateStorageKey);
+    const raw = uiStorage().getItem(uiStateStorageKey);
     return raw ? JSON.parse(raw) as StoredUiState : {};
   } catch {
     return {};
@@ -383,7 +385,7 @@ function readStoredUiState(): StoredUiState {
 function writeStoredUiState(patch: StoredUiState) {
   if (typeof window === "undefined") return;
   const current = readStoredUiState();
-  window.localStorage.setItem(
+  uiStorage().setItem(
     uiStateStorageKey,
     JSON.stringify({ ...current, ...patch })
   );
@@ -392,7 +394,7 @@ function writeStoredUiState(patch: StoredUiState) {
 function readStoredActiveTask(): StoredActiveTask | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(activeTaskStorageKey);
+    const raw = uiStorage().getItem(activeTaskStorageKey);
     return raw ? JSON.parse(raw) as StoredActiveTask : null;
   } catch {
     return null;
@@ -402,16 +404,16 @@ function readStoredActiveTask(): StoredActiveTask | null {
 function writeStoredActiveTask(task: StoredActiveTask | null) {
   if (typeof window === "undefined") return;
   if (!task) {
-    window.localStorage.removeItem(activeTaskStorageKey);
+    uiStorage().removeItem(activeTaskStorageKey);
     return;
   }
-  window.localStorage.setItem(activeTaskStorageKey, JSON.stringify(task));
+  uiStorage().setItem(activeTaskStorageKey, JSON.stringify(task));
 }
 
 function readRecentProjectPaths(): string[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(recentProjectPathsStorageKey);
+    const raw = uiStorage().getItem(recentProjectPathsStorageKey);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed)
       ? parsed.filter((item): item is string => typeof item === "string").slice(0, 8)
@@ -426,7 +428,7 @@ function writeRecentProjectPath(pathValue: string) {
   const clean = pathValue.trim();
   if (!clean) return;
   const next = [clean, ...readRecentProjectPaths().filter((item) => item !== clean)].slice(0, 8);
-  window.localStorage.setItem(recentProjectPathsStorageKey, JSON.stringify(next));
+  uiStorage().setItem(recentProjectPathsStorageKey, JSON.stringify(next));
 }
 
 const settingsTabs = [
@@ -449,7 +451,7 @@ const sidebarCollapseThreshold = 150;
 
 function readStoredSidebarWidth() {
   if (typeof window === "undefined") return null;
-  const raw = Number(window.localStorage.getItem(sidebarWidthStorageKey));
+  const raw = Number(uiStorage().getItem(sidebarWidthStorageKey));
   return Number.isFinite(raw) && raw >= sidebarMinWidth && raw <= sidebarMaxWidth
     ? raw
     : null;
@@ -467,7 +469,7 @@ function projectMomentum(velocityPxPerSecond: number, decelerationRate = 0.998) 
 
 function readSidebarCollapsed() {
   if (typeof window === "undefined") return false;
-  return window.localStorage.getItem(sidebarCollapsedStorageKey) === "1";
+  return uiStorage().getItem(sidebarCollapsedStorageKey) === "1";
 }
 
 function threadDateGroup(updatedAt: number) {
@@ -1582,16 +1584,18 @@ export default function App() {
       if (document.visibilityState === "hidden") flushWorkspaceSave();
     };
     window.addEventListener("pagehide", flushWorkspaceSave);
+    window.addEventListener("beforeunload", flushWorkspaceSave);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener("pagehide", flushWorkspaceSave);
+      window.removeEventListener("beforeunload", flushWorkspaceSave);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       flushWorkspaceSave();
     };
   }, [flushWorkspaceSave]);
 
   useEffect(() => {
-    window.localStorage.setItem(sidebarCollapsedStorageKey, isSidebarCollapsed ? "1" : "0");
+    uiStorage().setItem(sidebarCollapsedStorageKey, isSidebarCollapsed ? "1" : "0");
   }, [isSidebarCollapsed]);
 
   function replaceQueue(next: QueuedTask[]) {
@@ -4667,7 +4671,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.65";
+  const appVersion = "1.11.66";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5085,7 +5089,7 @@ export default function App() {
     } else {
       setSidebarWidthVar(target);
       setSidebarCollapsed(false);
-      window.localStorage.setItem(sidebarWidthStorageKey, String(Math.round(target)));
+      uiStorage().setItem(sidebarWidthStorageKey, String(Math.round(target)));
     }
   }
   finishSidebarMotionRef.current = finishSidebarMotion;
@@ -5162,7 +5166,7 @@ export default function App() {
 
   function rememberExpandedWidth(width: number) {
     if (width >= sidebarMinWidth && width <= sidebarMaxWidth) {
-      window.localStorage.setItem(sidebarWidthStorageKey, String(Math.round(width)));
+      uiStorage().setItem(sidebarWidthStorageKey, String(Math.round(width)));
     }
   }
 

@@ -1,3 +1,5 @@
+import { uiStorage, type UiStorage } from "./uiStorage";
+
 export const WORKSPACE_STATE_VERSION = 1 as const;
 export const WORKSPACE_STATE_STORAGE_KEY = "codex-remote-workspace-state";
 
@@ -105,10 +107,10 @@ function cleanNumber(value: unknown) {
     : undefined;
 }
 
-function browserStorage(): Storage | null {
+function browserStorage(): UiStorage | null {
   if (typeof window === "undefined") return null;
   try {
-    return window.localStorage;
+    return uiStorage();
   } catch {
     return null;
   }
@@ -258,7 +260,7 @@ export function workspaceChatKey(profileId: string, threadId: string) {
   return `${encodeURIComponent(profileId)}:${encodeURIComponent(threadId)}`;
 }
 
-export function loadWorkspaceState(storage: Storage | null = browserStorage()): WorkspaceState {
+export function loadWorkspaceState(storage: UiStorage | null = browserStorage()): WorkspaceState {
   if (!storage) return createEmptyWorkspaceState();
   try {
     const raw = storage.getItem(WORKSPACE_STATE_STORAGE_KEY);
@@ -275,7 +277,7 @@ export function loadWorkspaceState(storage: Storage | null = browserStorage()): 
 
 export function saveWorkspaceState(
   state: WorkspaceState,
-  storage: Storage | null = browserStorage()
+  storage: UiStorage | null = browserStorage()
 ) {
   if (!storage) return false;
   try {
@@ -292,13 +294,13 @@ export function saveWorkspaceState(
 
 export function updateWorkspaceState(
   updater: (current: WorkspaceState) => WorkspaceState,
-  storage: Storage | null = browserStorage()
+  storage: UiStorage | null = browserStorage()
 ): WorkspaceStateUpdateResult {
   const state = sanitizeWorkspaceState(updater(loadWorkspaceState(storage)));
   return { state, persisted: saveWorkspaceState(state, storage) };
 }
 
-export function clearWorkspaceState(storage: Storage | null = browserStorage()) {
+export function clearWorkspaceState(storage: UiStorage | null = browserStorage()) {
   if (!storage) return false;
   try {
     storage.removeItem(WORKSPACE_STATE_STORAGE_KEY);

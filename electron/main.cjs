@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, ipcMain, nativeTheme, shell } = require("electron");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { openUiState } = require("./ui-state.cjs");
 
 process.env.NODE_ENV = "production";
 process.env.CODEX_REMOTE_NO_AUTOSTART = "1";
@@ -8,6 +9,7 @@ process.env.CODEX_REMOTE_NO_AUTOSTART = "1";
 let serverHandle;
 let mainWindow;
 let openingMain;
+let uiState;
 const appWindows = new Set();
 
 const appDescription =
@@ -220,6 +222,16 @@ async function initialize() {
     credits: `${appDescription}\n\nGitHub: ${repoUrl}`
   });
   createMenu();
+  uiState = await openUiState(path.join(app.getPath("userData"), "renderer-state"));
+  const trustedStateSender = event => isTrustedRenderer(event) &&
+    event.senderFrame === event.sender.mainFrame && appWindows.has(BrowserWindow.fromWebContents(event.sender));
+  // Synchronous acknowledgement covers the final pagehide; disk I/O is asynchronous.
+  ipcMain.on("codex-remote:read-ui-state", (event, key) => {
+    event.returnValue = trustedStateSender(event) ? uiState.read(key) : { ok: false };
+  });
+  ipcMain.on("codex-remote:write-ui-state", (event, key, value) => {
+    event.returnValue = trustedStateSender(event) && uiState.write(key, value);
+  });
   ipcMain.handle("codex-remote:open-workspace", async (event, profileId) => {
     if (!isTrustedRenderer(event)) throw new Error("Untrusted renderer.");
     if (typeof profileId !== "string" || !/^[A-Za-z0-9._:-]{1,160}$/.test(profileId)) {
@@ -256,9 +268,18 @@ app.on("window-all-closed", () => {
   }
 });
 
-app.on("before-quit", async () => {
-  if (serverHandle) {
-    await serverHandle.close().catch(() => undefined);
-    serverHandle = undefined;
-  }
+let closing, readyToQuit = false;
+app.on("will-quit", event => {
+  if (readyToQuit) return;
+  event.preventDefault();
+  // All windows have closed; their final saves have been accepted. Do not
+  // invalidate the trusted origin before pagehide or leave a pending write.
+  closing ??= (async () => {
+    // A lingering HTTP client must not keep the desktop application open.
+    void serverHandle?.close().catch(() => {});
+    try { await uiState?.flush(); } finally {
+      readyToQuit = true;
+      app.quit();
+    }
+  })();
 });
