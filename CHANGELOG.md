@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.49 - 2026-12-03
+
+- Pinning chats now honors the last toggle even on a slow connection. A failed save rolls back only its own pin; a successful retry clears that chat's error without hiding unrelated errors.
+
 ## 1.11.48 - 2026-12-03
 
 - Reloading immediately after typing or clearing a chat draft now preserves the last edit. Ordinary typing still batches local storage writes.

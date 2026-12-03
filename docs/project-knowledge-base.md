@@ -1102,6 +1102,10 @@ Thread presentation:
 - local title/pin/hidden берутся из thread metadata;
 - список группируется по времени;
 - pinned сортируются отдельно;
+- Закрепление меняется сразу; PATCH одного чата идут последовательно до
+  последнего выбранного значения. Разные чаты сохраняются независимо.
+  Отказ возвращает только флаг этого чата к подтверждённому значению.
+  Ожидание и ошибка показаны в его строке, повтор не сбрасывает чужих ошибок.
 - Ручная сортировка хранится в `profiles.json → threadOrders[profileId]` (отдельные
   списки идентификаторов `recent` и `pinned`). GET `/api/thread-metadata` также
   возвращает `threadOrders`. Перемещение работает на основном списке вне поиска
@@ -1591,7 +1595,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 Для готовой сборки можно запустить только затронутый сценарий:
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
-`--only=terminal-input`, `--only=thread-order`, `--only=new-chat-draft`, `--only=skill-mentions`
+`--only=terminal-input`, `--only=thread-order`, `--only=thread-pins`, `--only=new-chat-draft`, `--only=skill-mentions`
 а также `--only=turn-steering`, `--only=chat-fork`, `--only=project-destinations`, `--only=app-updates`, `--only=file-copy`, `--only=diff-copy`, `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. Проверка `node scripts/test-app-update-api.mjs` использует реальный loopback endpoint и подменяет только GitHub. В одноразовых локальных
 проектах эти проверки используют настоящее сохранение инструкций и поиск по содержимому,
 соответственно, без запуска Codex CLI.

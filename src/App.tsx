@@ -66,6 +66,7 @@ import { useThreadOrders } from "./useThreadOrders";
 import { DraftFileReads } from "./draftFileReads";
 import { useSkillCatalog } from "./useSkillCatalog";
 import { useChatCompaction } from "./useChatCompaction";
+import { useThreadPins } from "./useThreadPins";
 import { useTurnSteering } from "./useTurnSteering";
 import { fileMatchPreview } from "./fileMatchPreview";
 import { ContextMenu, focusByArrow, menuAnchor } from "./ContextMenu";
@@ -1243,6 +1244,15 @@ export default function App() {
     return result;
   }, [temporarySecrets, profiles]);
   const [threadMetadata, setThreadMetadata] = useState<Record<string, ThreadMetadata>>({});
+  const pins = useThreadPins((id, pinned) => {
+    setThreadMetadata(current => {
+      const next = { ...current };
+      const metadata = { ...current[id], pinned: pinned || undefined };
+      if (hasThreadMetadata(metadata)) next[id] = metadata;
+      else delete next[id];
+      return next;
+    });
+  });
   const threadOrderStore = useThreadOrders();
   const threadOrders = threadOrderStore.orders;
   const orderPhase = threadOrderStore.phases[selectedProfileId];
@@ -4195,45 +4205,8 @@ export default function App() {
     send({ type: "newThread" });
   }
 
-  async function togglePin(thread: CodexThread) {
-    const pinned = !threadMetadata[thread.id]?.pinned;
-    const previous = threadMetadata;
-    setThreadMetadata((current) => {
-      const next = { ...current };
-      const metadata = { ...current[thread.id], pinned: pinned || undefined };
-      if (pinned) {
-        next[thread.id] = metadata;
-      } else if (hasThreadMetadata(metadata)) {
-        next[thread.id] = metadata;
-      } else {
-        delete next[thread.id];
-      }
-      return next;
-    });
-
-    try {
-      const response = await fetch(`/api/thread-metadata/${encodeURIComponent(thread.id)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pinned })
-      });
-      const data = (await response.json()) as { metadata?: ThreadMetadata; error?: string };
-      if (!response.ok) {
-        throw new Error(data.error || "Не удалось закрепить чат.");
-      }
-      setThreadMetadata((current) => {
-        const next = { ...current };
-        if (hasThreadMetadata(data.metadata)) {
-          next[thread.id] = data.metadata;
-        } else {
-          delete next[thread.id];
-        }
-        return next;
-      });
-    } catch (pinError) {
-      setThreadMetadata(previous);
-      setError(pinError instanceof Error ? pinError.message : "Не удалось закрепить чат.");
-    }
+  function togglePin(thread: CodexThread) {
+    return pins.toggle(thread.id, Boolean(threadMetadata[thread.id]?.pinned));
   }
 
   function openRenameThread(thread: CodexThread, opener: HTMLElement) {
@@ -4762,7 +4735,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.48";
+  const appVersion = "1.11.49";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5087,6 +5060,8 @@ export default function App() {
     const isDeleting = pendingDeleteThreadId === thread.id;
     const threadTitle = displayTitleOf(thread, threadMetadata[thread.id]);
     const compactRow = compaction.rows[thread.id];
+    const pinNotice = pins.notices[thread.id];
+    const pinHint = pinNotice?.phase === "saving" ? "Сохраняю закрепление…" : pinNotice?.message;
     return (
       <div
         key={thread.id}
@@ -5109,6 +5084,8 @@ export default function App() {
           <span>{threadTitle}</span>
           <small>{formatDate(thread.updatedAt)} · {thread.source}</small>
           {compactRow && <small role="status" title={compactRow.label} className={`compact-feedback ${compactRow.phase}`}>{compactRow.label}</small>}
+          {pinNotice && <small role={pinNotice.phase === "failed" ? "alert" : "status"} title={pinHint}
+            className={`compact-feedback ${pinNotice.phase}`}>{pinHint}</small>}
         </button>
         <div className="thread-actions">
           {isThreadLoading && <Loader2 size={14} className="thread-loading spin" aria-hidden="true" />}
