@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.54 - 2026-12-03
+
+- The terminal and one-shot commands now preserve Cyrillic text and emoji even when the OS delivers a character in two separate reads.
+
 ## 1.11.53 - 2026-12-03
 
 - Opening a panel with a slash command and Enter now keeps unsent attachments, just like choosing the command from suggestions. The files are included in the next message you send.

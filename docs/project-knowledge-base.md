@@ -642,6 +642,8 @@ resources/версию, для остальных — старый тексто�
 сессия не имеет timeout, живёт до явного `close`/disconnect, вывод стримится
 инкрементально через callbacks (`onData`/`onExit`/`onError`), а не
 буферизуется целиком до `close` события процесса.
+С 1.11.54 и в терминале, и в разовых командах stdout и stderr независимо
+декодируются как потоки UTF-8: граница порции вывода может проходить внутри символа.
 
 Три independent-реализации в зависимости от `profile.mode`/auth, у каждой
 свой `TerminalSessionHandle` (`write`/`interrupt`/`close`) в module-level
@@ -1602,7 +1604,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 
 | Команда | Что проверяет |
 |---|---|
-| `npm run test:shell` | Tree/file/search-by-name/search-content (с 1.8.0)/diff/health, traversal, symlinks |
+| `npm run test:shell` | Tree/file/search-by-name/search-content (с 1.8.0)/diff/health, traversal, symlinks, потоковый UTF-8 терминала и разовых команд |
 | `npm run test:project-tools` | Git, checkpoint, branches, AGENTS locking |
 | `npm run test:ui` | Production server + Playwright layout/overlay/theme |
 

@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { access, readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import type { Readable } from "node:stream";
 import { Client } from "ssh2";
 
 import type {
@@ -389,6 +390,11 @@ function runLocalCommand(profile: CodexProfile, command: string) {
   return collectChild(child, command);
 }
 
+// Each pipe keeps its own incomplete UTF-8 character between data events.
+function readUtf8(stream: Readable | null, onText: (text: string) => void) {
+  stream?.setEncoding("utf8").on("data", onText);
+}
+
 function collectChild(
   child: ReturnType<typeof spawn>,
   command: string,
@@ -402,11 +408,11 @@ function collectChild(
       reject(new Error(`Command timed out after ${timeoutMs}ms.`));
     }, timeoutMs);
 
-    child.stdout?.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString("utf8");
+    readUtf8(child.stdout, (text) => {
+      stdout += text;
     });
-    child.stderr?.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString("utf8");
+    readUtf8(child.stderr, (text) => {
+      stderr += text;
     });
     child.on("error", (error) => {
       clearTimeout(timer);
@@ -475,11 +481,11 @@ function runSsh2Command(
             reject(error);
             return;
           }
-          stream.on("data", (chunk: Buffer) => {
-            stdout += chunk.toString("utf8");
+          readUtf8(stream, (text) => {
+            stdout += text;
           });
-          stream.stderr.on("data", (chunk: Buffer) => {
-            stderr += chunk.toString("utf8");
+          readUtf8(stream.stderr, (text) => {
+            stderr += text;
           });
           stream.on("close", (exitCode: number | null) => {
             cleanup();
@@ -1081,8 +1087,8 @@ function openLocalTerminalSession(
     env: { ...process.env, TERM: "xterm-256color" }
   });
 
-  child.stdout?.on("data", (chunk: Buffer) => callbacks.onData(chunk.toString("utf8")));
-  child.stderr?.on("data", (chunk: Buffer) => callbacks.onData(chunk.toString("utf8")));
+  readUtf8(child.stdout, callbacks.onData);
+  readUtf8(child.stderr, callbacks.onData);
   child.on("error", (error) => callbacks.onError(error.message));
   child.on("close", (code) => {
     activeTerminalSessions.delete(sessionId);
@@ -1137,8 +1143,8 @@ function openSsh2TerminalSession(
           return;
         }
         stream.write(cdCommand);
-        stream.on("data", (chunk: Buffer) => callbacks.onData(chunk.toString("utf8")));
-        stream.stderr.on("data", (chunk: Buffer) => callbacks.onData(chunk.toString("utf8")));
+        readUtf8(stream, callbacks.onData);
+        readUtf8(stream.stderr, callbacks.onData);
         stream.on("close", (code: number | null) => {
           activeTerminalSessions.delete(sessionId);
           client.end();
@@ -1183,8 +1189,8 @@ function openSystemSshTerminalSession(
   const cdCommand = `cd ${shellQuotePath(profile.projectPath)}\n`;
   child.stdin?.write(cdCommand);
 
-  child.stdout?.on("data", (chunk: Buffer) => callbacks.onData(chunk.toString("utf8")));
-  child.stderr?.on("data", (chunk: Buffer) => callbacks.onData(chunk.toString("utf8")));
+  readUtf8(child.stdout, callbacks.onData);
+  readUtf8(child.stderr, callbacks.onData);
   child.on("error", (error) => callbacks.onError(error.message));
   child.on("close", (code) => {
     activeTerminalSessions.delete(sessionId);

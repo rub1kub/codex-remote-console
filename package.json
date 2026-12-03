@@ -1,6 +1,6 @@
 {
   "name": "codex-remote-console",
-  "version": "1.11.53",
+  "version": "1.11.54",
   "description": "Desktop app for remote Codex CLI sessions over SSH with project history, folder picker, chat UI, and packaged builds for macOS, Windows, and Linux.",
   "desktopName": "Codex Remote",
   "author": "rub1kub",
@@ -22,7 +22,7 @@
     "test:pack-policy": "node scripts/test-local-pack-policy.cjs",
     "test:visible-clock": "tsx scripts/test-visible-clock.ts",
     "test:project-tools": "npm run build:server && node scripts/test-project-tools.mjs",
-    "test:shell": "npm run build:server && node scripts/test-shell-commands.mjs",
+    "test:shell": "npm run build:server && node scripts/test-shell-commands.mjs && node scripts/test-terminal-utf8.mjs",
     "smoke:ssh": "npm run build && node scripts/smoke-ssh.mjs",
     "qa:release": "node scripts/release-qa.mjs --assets",
     "build:server": "tsc -p tsconfig.server.json && node scripts/mark-server-commonjs.cjs",
