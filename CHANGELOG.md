@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.86 - 2026-12-03
+
+- Approval dialogs identify the chat that requested an action, even while you are writing in another chat. They show the task name for a matching turn and do not guess the source of an unidentified request.
+
 ## 1.11.85 - 2026-12-03
 
 - Selecting a phrase in a streaming assistant reply no longer loses the selection when more text arrives. Ordinary copy keeps the selected passage, independently of the copy-whole-reply button.

@@ -228,6 +228,7 @@ type ApprovalRequest = {
   requestId: number | string;
   method: string;
   params: any;
+  source: { projectPath?: string; threadId?: string; chat?: string; task?: string; turnId?: string };
 };
 type TerminalSessionState = {
   id: string;
@@ -3520,12 +3521,13 @@ export default function App() {
         ].includes(notificationMethod)
       ) {
         if (connectionRef.current === "idle") return;
+        const request: ApprovalRequest = {
+          requestId: message.message.id,
+          method: notificationMethod,
+          params: message.message.params,
+          source: approvalSource(message.message.params)
+        };
         setApprovalRequests((current) => {
-          const request = {
-            requestId: message.message.id!,
-            method: notificationMethod,
-            params: message.message.params
-          };
           return current.some((item) => item.requestId === request.requestId)
             ? current
             : [...current, request];
@@ -3543,6 +3545,23 @@ export default function App() {
         handleNotification(notificationMethod, message.message.params);
       }
     }
+  }
+
+  function approvalSource(params: unknown): ApprovalRequest["source"] {
+    const request = parseTurnEvent(params), active = activeTaskIdentityRef.current;
+    const profileId = selectedProfileIdRef.current;
+    const matchesTurn = !!request.turnId && request.turnId === active.turnId &&
+      (!request.threadId || request.threadId === active.threadId);
+    const threadId = request.threadId ?? (matchesTurn ? active.threadId : undefined);
+    const workspace = workspaceStateRef.current;
+    const thread = threadId && (activeThread?.id === threadId ? activeThread :
+      threads.find(t => t.id === threadId) ?? searchIndex.find(t => t.id === threadId));
+    const tab = threadId && workspace.openTabs.find(t => t.profileId === profileId && t.threadId === threadId);
+    const chat = threadId && (((thread || tab) && threadMetadata[threadId]?.title) ||
+      (thread && (thread.name || thread.preview)) || (tab && tab.title) || threadId);
+    const task = matchesTurn && threadId ? workspace.tasks.find(t => t.id === activeWorkspaceTaskIdRef.current &&
+      t.profileId === profileId && t.threadId === threadId) : undefined;
+    return { projectPath: selectedProfile?.projectPath, threadId, chat, task: task?.title, turnId: request.turnId };
   }
 
   function approvalTitle(method: string) {
@@ -4670,7 +4689,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.85";
+  const appVersion = "1.11.86";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6532,7 +6551,7 @@ export default function App() {
               <div>
                 <h2>{approvalTitle(approvalRequest.method)}</h2>
                 <p>
-                  {selectedProfile?.projectPath || "Текущая задача"}
+                  {approvalRequest.source.projectPath || "Проект не указан"}
                   {approvalRequests.length > 1 ? ` · ещё ${approvalRequests.length - 1}` : ""}
                 </p>
               </div>
@@ -6540,13 +6559,19 @@ export default function App() {
                 <X size={16} />
               </button>
             </div>
+            <dl className="approval-source" aria-label="Источник запроса">
+              <dt>Чат</dt>
+              <dd title={approvalRequest.source.threadId}>{approvalRequest.source.chat || "Сервер не указал чат"}</dd>
+              {approvalRequest.source.task ? <><dt>Задача</dt><dd>{approvalRequest.source.task}</dd></> :
+                approvalRequest.source.turnId && <><dt>Ход</dt><dd>{approvalRequest.source.turnId}</dd></>}
+            </dl>
             <div className="approval-body">
               <ShieldAlert size={18} />
               <pre>{approvalBody(approvalRequest)}</pre>
             </div>
             {approvalRequest.params?.cwd && (
               <div className="approval-meta">
-                <span>cwd</span>
+                <span>Рабочая папка</span>
                 <code>{approvalRequest.params.cwd}</code>
               </div>
             )}

@@ -38,6 +38,7 @@ import { testChangedFileSelection } from "./test-changed-file-selection.mjs";
 import { testCliCommandPath } from "./test-cli-command-path.mjs";
 import { testArchivedTaskChat } from "./test-archived-task-chat.mjs";
 import { testSettingsExit } from "./test-settings-exit.mjs";
+import { testApprovalSource } from "./test-approval-source.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
 import { testAppUpdates } from "./test-app-updates.mjs";
@@ -47,6 +48,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "approval-source": testApprovalSource,
   "settings-exit": testSettingsExit,
   "archived-task-chat": testArchivedTaskChat,
   "cli-command-path": (page, base) => testCliCommandPath(page, base, dataDir),
