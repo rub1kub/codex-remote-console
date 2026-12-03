@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.50 - 2026-12-03
+
+- Empty text files and text files identified by extension when their MIME type is missing now reach the agent. Files that cannot be sent are named and rejected at selection, rather than appearing as attachments in messages that never included them.
+
 ## 1.11.49 - 2026-12-03
 
 - Pinning chats now honors the last toggle even on a slow connection. A failed save rolls back only its own pin; a successful retry clears that chat's error without hiding unrelated errors.

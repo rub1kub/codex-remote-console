@@ -1253,7 +1253,11 @@ UI:
   и не блокирует другой. Имена не поместившихся или нечитаемых файлов
   видны в соответствующем редакторе; до окончания чтения отправка
   из этого редактора недоступна;
-- text читается только для небольших text-like files;
+- text читается для текстовых файлов до 220 000 байт, в том числе пустых.
+  При отсутствующем MIME учитывается расширение (например, .txt, .md, .json).
+  Каждый принятый файл даёт элемент Codex input. Файлы без поддерживаемого
+  представления не занимают слот: в редакторе видны имя и причина отказа.
+  Путь к файлу клиента может служить ссылкой только в локальном проекте;
 - inline text обрезается до 120 000 символов.
 
 ### Approval requests
@@ -1595,7 +1599,7 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 Для готовой сборки можно запустить только затронутый сценарий:
 `node scripts/test-ui.mjs --only=journal-report`, `--only=file-mentions`,
 `--only=sidebar-width`, `--only=transport-recovery`, `--only=approval-input` или
-`--only=terminal-input`, `--only=thread-order`, `--only=thread-pins`, `--only=new-chat-draft`, `--only=skill-mentions`
+`--only=terminal-input`, `--only=thread-order`, `--only=thread-pins`, `--only=attachment-delivery`, `--only=new-chat-draft`, `--only=skill-mentions`
 а также `--only=turn-steering`, `--only=chat-fork`, `--only=project-destinations`, `--only=app-updates`, `--only=file-copy`, `--only=diff-copy`, `--only=chat-search`, `--only=profile-save`, `--only=chat-compaction`, `--only=chat-run-metrics`, `--only=instruction-save` и `--only=match-preview`. Проверка `node scripts/test-app-update-api.mjs` использует реальный loopback endpoint и подменяет только GitHub. В одноразовых локальных
 проектах эти проверки используют настоящее сохранение инструкций и поиск по содержимому,
 соответственно, без запуска Codex CLI.

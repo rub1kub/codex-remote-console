@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const { CodexBridge } = createRequire(import.meta.url)("../build/server/codexBridge.js");
+
+export async function testAttachmentDelivery(page, base) {
+  page.setDefaultTimeout(5000);
+  const profile = { id: "file-qa", name: "Вложения", mode: "local", projectPath: "/fixture/files" };
+  const thread = { id: "file-chat", name: "Проверка файлов", preview: "", cwd: profile.projectPath, updatedAt: 1, createdAt: 1, source: "cli", turns: [] };
+  const frames = [], bridge = new CodexBridge(profile);
+  bridge.rpcStream = { writable: true, destroyed: false, write(line) {
+    const rpc = JSON.parse(line);
+    if (rpc.method === "turn/start") frames.push(rpc.params.input);
+    const result = rpc.method === "thread/resume" ? { thread } : { turn: { id: "turn-" + frames.length } };
+    queueMicrotask(() => bridge.handleLine(JSON.stringify({ id: rpc.id, result })));
+    return true;
+  }, end() {} };
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
+  await page.route("**/api/project/checkpoint", r => r.fulfill({ json: {} }));
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(async raw => {
+    const q = JSON.parse(raw), emit = value => socket.send(JSON.stringify(value));
+    if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: [thread] } });
+    if (q.type === "readThread") emit({ type: "thread", viewId: q.viewId, result: { thread } });
+    if (q.type === "sendMessage") {
+      const result = await bridge.sendTurn(q.text, q.threadId, q.input);
+      emit({ type: "turn", clientTaskId: q.clientTaskId, result });
+      for (const phase of ["started", "completed"]) emit({ type: "notification", message: { method: "turn/" + phase,
+        params: { threadId: thread.id, turn: { id: result.turn.id, status: phase === "started" ? "inProgress" : "completed" } } } });
+    }
+  }));
+  const editor = page.locator(".composer textarea"), send = page.locator(".composer .send-button");
+  const picker = page.locator('.composer input[type="file"]');
+  const chip = name => page.getByRole("button", { name: "Убрать вложение: " + name, exact: true });
+  const attachmentText = (name, value) => ({ type: "text", text: `<attachment name="${name}">\n${value}\n</attachment>`, text_elements: [] });
+  async function submit() {
+    const count = frames.length;
+    await send.click();
+    await page.getByText("Codex закончил", { exact: true }).first().waitFor();
+    assert.equal(frames.length, count + 1);
+    return frames[count];
+  }
+  await page.goto(base); await page.locator(".project-open").click(); await page.locator(".thread-main").click();
+  await page.getByRole("heading", { name: "В этом чате пока нет сообщений" }).waitFor();
+  const empty = { name: "пустой.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) };
+  await picker.setInputFiles(empty); await chip(empty.name).waitFor(); await editor.fill("Описание");
+  assert.deepEqual(await submit(), [{ type: "text", text: "Описание", text_elements: [] }, attachmentText(empty.name, "")]);
+  await picker.setInputFiles(empty); await chip(empty.name).waitFor();
+  assert.deepEqual(await submit(), [attachmentText(empty.name, "")]);
+  // A native chooser may infer the MIME from the extension. Exercise an actual
+  // File with an empty type through the same file-input change event.
+  await picker.evaluate(el => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(["первая\nвторая"], "notes.TXT"));
+    transfer.items.add(new File([new Uint8Array([0, 1])], "example.bin", { type: "application/octet-stream" }));
+    el.files = transfer.files; el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await chip("notes.TXT").waitFor();
+  const notice = page.locator(".attachment-notice").filter({ hasText: "example.bin" });
+  await notice.waitFor(); assert.equal(await chip("example.bin").count(), 0);
+  assert.deepEqual(await submit(), [attachmentText("notes.TXT", "первая\nвторая")]);
+  await picker.setInputFiles({ name: "example.bin", mimeType: "application/octet-stream", buffer: Buffer.from([0, 1]) });
+  await notice.waitFor(); assert(await send.isDisabled());
+  await editor.fill("Только текст"); assert.deepEqual(await submit(), [{ type: "text", text: "Только текст", text_elements: [] }]);
+  assert.equal(await page.getByText(/Вложения:.*example\.bin/).count(), 0);
+}

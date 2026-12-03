@@ -66,6 +66,7 @@ import { useThreadOrders } from "./useThreadOrders";
 import { DraftFileReads } from "./draftFileReads";
 import { useSkillCatalog } from "./useSkillCatalog";
 import { useChatCompaction } from "./useChatCompaction";
+import { attachmentsToInput, buildAttachmentFromFile, type ComposerAttachment } from "./composerAttachments";
 import { useThreadPins } from "./useThreadPins";
 import { useTurnSteering } from "./useTurnSteering";
 import { fileMatchPreview } from "./fileMatchPreview";
@@ -210,15 +211,6 @@ type QueuedTask = {
   attachments?: ComposerAttachment[];
 };
 const maxComposerAttachments = 10;
-type ComposerAttachment = {
-  id: string;
-  name: string;
-  kind: "image" | "file" | "mention" | "skill";
-  size?: number;
-  url?: string;
-  path?: string;
-  text?: string;
-};
 type ApprovalRequest = {
   requestId: number | string;
   method: string;
@@ -877,46 +869,6 @@ function packageScriptCommand(packageManager: string, script: string) {
   if (packageManager === "pnpm") return `pnpm ${script}`;
   if (packageManager === "bun") return `bun run ${script}`;
   return `npm run ${script}`;
-}
-
-function attachmentToInput(attachment: ComposerAttachment): UserInput | null {
-  if (attachment.kind === "image" && attachment.url) {
-    return { type: "image", url: attachment.url, detail: "auto" };
-  }
-  if (attachment.kind === "mention" && attachment.path) {
-    return { type: "mention", name: attachment.name, path: attachment.path };
-  }
-  if (attachment.kind === "skill" && attachment.path) {
-    return { type: "skill", name: attachment.name, path: attachment.path };
-  }
-  if (attachment.kind === "file" && attachment.text) {
-    return {
-      type: "text",
-      text: `<attachment name="${attachment.name}">\n${attachment.text}\n</attachment>`,
-      text_elements: []
-    };
-  }
-  if (attachment.kind === "file" && attachment.path) {
-    return {
-      type: "mention",
-      name: attachment.name,
-      path: attachment.path
-    };
-  }
-  return null;
-}
-
-function attachmentsToInput(text: string, attachments: ComposerAttachment[]) {
-  const input: UserInput[] = [];
-  const cleanText = text.trim();
-  if (cleanText) {
-    input.push({ type: "text", text: cleanText, text_elements: [] });
-  }
-  attachments.forEach((attachment) => {
-    const item = attachmentToInput(attachment);
-    if (item) input.push(item);
-  });
-  return input;
 }
 
 function attachmentSummary(attachments: ComposerAttachment[]) {
@@ -2808,41 +2760,6 @@ export default function App() {
     setTerminalSession(null);
   }
 
-  async function buildAttachmentFromFile(file: File): Promise<ComposerAttachment> {
-    const id = `att-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    const fileWithPath = file as File & { path?: string };
-    if (file.type.startsWith("image/")) {
-      const url = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(reader.error ?? new Error("Не удалось прочитать изображение."));
-        reader.readAsDataURL(file);
-      });
-      return {
-        id,
-        name: file.name,
-        kind: "image",
-        size: file.size,
-        url,
-        path: fileWithPath.path
-      };
-    }
-
-    let text = "";
-    if (file.size <= 220_000 && /^text\/|json|xml|yaml|javascript|typescript|markdown/i.test(file.type || file.name)) {
-      text = await file.text();
-    }
-
-    return {
-      id,
-      name: file.name,
-      kind: "file",
-      size: file.size,
-      path: fileWithPath.path,
-      text: text.slice(0, 120_000)
-    };
-  }
-
   function remainingAttachmentSlots(owner = composerKey) {
     return Math.max(0, maxComposerAttachments - (attachmentDraftsRef.current[owner]?.length ?? 0));
   }
@@ -2855,11 +2772,15 @@ export default function App() {
     const files = Array.from(fileList);
     if (!files.length || connectionRef.current !== "connected") return;
     const importBatch = async (owner: () => string) => {
-      const read: ComposerAttachment[] = [], failed: string[] = [];
+      const read: ComposerAttachment[] = [], failed: string[] = [], rejected: string[] = [];
       let index = 0;
       while (index < files.length && read.length < remainingAttachmentSlots(owner())) {
         const file = files[index++];
-        try { read.push(await buildAttachmentFromFile(file)); }
+        try {
+          const result = await buildAttachmentFromFile(file, selectedProfile?.mode === "local");
+          if ("attachment" in result) read.push(result.attachment);
+          else rejected.push(`${file.name} (${result.reason})`);
+        }
         catch { failed.push(file.name); }
       }
       const accepted = read.slice(0, remainingAttachmentSlots(owner()));
@@ -2868,7 +2789,9 @@ export default function App() {
         changeAttachments(owner(), current => [...current, ...accepted]);
         addLog(`Добавлено вложений: ${accepted.length}`);
       }
-      updateFileFeedback({ notice: [attachmentLimitNotice(skipped), failed.length ? `Не удалось прочитать: ${failed.join(", ")}.` : ""].filter(Boolean).join(" ") }, owner());
+      updateFileFeedback({ notice: [attachmentLimitNotice(skipped),
+        rejected.length ? `Не добавлены: ${rejected.join(", ")}.` : "",
+        failed.length ? `Не удалось прочитать: ${failed.join(", ")}.` : ""].filter(Boolean).join(" ") }, owner());
     };
     // Queue picks in selection order within a draft, never behind another chat.
     updateFileFeedback({ reading: true });
@@ -2907,8 +2830,7 @@ export default function App() {
       id: `skill-${Date.now()}-${skill.name}`,
       name: skill.name,
       kind: "skill",
-      path: skill.path,
-      text: skill.shortDescription || skill.description
+      path: skill.path
     });
   }
 
@@ -4735,7 +4657,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.49";
+  const appVersion = "1.11.50";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
