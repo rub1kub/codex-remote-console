@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.104 - 2026-12-03
+
+- The project-wide Changes view marks untracked files as excluded from the copied patch even when it also contains tracked changes.
+
 ## 1.11.103 - 2026-12-03
 
 - Selecting a new, untracked file shows its additions and lets you copy its patch without staging it. The project-wide patch still excludes untracked files.

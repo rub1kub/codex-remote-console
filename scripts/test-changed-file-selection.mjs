@@ -81,6 +81,7 @@ export async function testChangedFileSelection(page, base, dataDir) {
   await button.click();
   const copy = dialog.getByRole("button", { name: "Копировать patch" }); await copy.waitFor();
   assert(await copy.isEnabled(), "the selected untracked file has no patch");
+  assert.equal(await dialog.getByText(/не входят в общий patch/).count(), 0);
   await dialog.getByText("+добавлено", { exact: false }).waitFor();
   await copy.click(); await dialog.getByText("Скопировано").waitFor();
   assert.equal(await page.evaluate(() => window.copiedPatch), expected.stdout);

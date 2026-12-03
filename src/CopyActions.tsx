@@ -3,7 +3,7 @@ import type { ProjectFileContent } from "./types";
 
 type CopyAction = {
   label: string; accessibleLabel?: string; retryLabel: string; retryText?: string; success?: string;
-  copy: () => Promise<void>; disabled?: boolean;
+  copy: () => Promise<void>; disabled?: boolean; describedBy?: string;
 };
 
 export function ReportCopyButton({ copy, className }: { copy: () => Promise<void>; className?: string }) {
@@ -45,6 +45,7 @@ function CopyActions({ actions, className }: { actions: CopyAction[]; className?
       return <button key={action.label} type="button" className={className} disabled={action.disabled}
         aria-disabled={action.disabled || state?.phase === "pending"}
         aria-label={failed ? action.retryLabel : action.accessibleLabel || action.label}
+        aria-describedby={action.describedBy}
         onClick={() => void perform(action)}>{failed ? action.retryText || "Повторить" : action.label}</button>;
     })}</div>
     <small role="status">{state?.phase === "failed" ? "Буфер недоступен" : state?.phase === "copied" ? last?.success || "Скопировано" : state?.phase === "pending" ? "Копирую…" : ""}</small>

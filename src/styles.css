@@ -2422,6 +2422,14 @@ textarea:focus {
   border-bottom: 0;
 }
 
+.diff-scope-note {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .diff-lines {
   display: grid;
   max-height: min(520px, 55vh);

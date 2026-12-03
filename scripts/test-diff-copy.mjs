@@ -40,6 +40,9 @@ export async function testDiffCopy(page, base, dataDir) {
   };
   await page.goto(base); await page.locator(".project-open").waitFor(); await open();
   assert((await dialog.locator("pre").textContent()).includes(" M tracked.txt"));
+  const scopeNote = dialog.getByText(/не входят в общий patch/);
+  assert(await scopeNote.isVisible(), "mixed status must explain which files won't be copied");
+  assert.equal(await copy.getAttribute("aria-describedby"), await scopeNote.getAttribute("id"));
   await copy.press("Enter"); await dialog.getByText("Копирую…").waitFor(); await copy.press("Enter");
   assert.equal(await page.evaluate(() => window.copyAttempts), 1);
   await page.evaluate(() => window.settleCopy(false)); await dialog.getByRole("status").getByText("Буфер недоступен").waitFor();
@@ -52,6 +55,10 @@ export async function testDiffCopy(page, base, dataDir) {
   await page.keyboard.press("Escape"); await dialog.waitFor({ state: "detached" });
   await writeFile(tracked, "baseline\n"); await open();
   assert(await copy.isDisabled()); assert((await dialog.locator("pre").textContent()).includes("?? new.txt"));
-  await dialog.getByText(/не входят в общий patch/).waitFor();
+  await scopeNote.waitFor();
   assert.equal(await dialog.getByText("Скопировано").count(), 0); assert.deepEqual(errors, []);
+  await page.keyboard.press("Escape"); await dialog.waitFor({ state: "detached" });
+  git("add", "new.txt"); await open();
+  assert(await copy.isEnabled()); assert.equal(await scopeNote.count(), 0);
+  assert.equal(await copy.getAttribute("aria-describedby"), null);
 }

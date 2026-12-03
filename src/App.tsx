@@ -1532,6 +1532,8 @@ export default function App() {
   const commandRunner = useProjectCommands(projectScope, quickCommands[0]);
   const healthPanel = useProjectInspection<ProjectHealth>(projectScope);
   const diffPanel = useProjectInspection<ProjectDiff>(projectScope);
+  const diffHasUntracked = diffPanel.open && /^\?\? /m.test(diffPanel.result?.status ?? "");
+  const showPatchScope = diffHasUntracked && !diffPanel.caption;
   const mcpPanel = useProjectInspection<McpStatus>(projectScope);
   const modelOptions = useMemo(() => {
     const options = modelPickerOptions(availableModels);
@@ -4711,7 +4713,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.103";
+  const appVersion = "1.11.104";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6659,19 +6661,21 @@ export default function App() {
                     <h3>Diff</h3>
                     <FeedbackCopyButton label="Копировать patch" retryLabel="Повторить копирование patch"
                       className="secondary-button" disabled={!diffPanel.result?.diff}
+                      describedBy={showPatchScope ? "diff-scope-note" : undefined}
                       copy={() => navigator.clipboard.writeText(diffPanel.result?.diff || "")} />
                   </div>
-                  <div className="diff-lines">
-                    {(diffPanel.result?.diff || (/^\?\? /m.test(diffPanel.result?.status ?? "")
-                      ? diffPanel.caption
-                        ? "Файл вне индекса. Предпросмотр доступен для отдельного обычного файла до 120 000 байт и 2 000 строк."
-                        : "Новые файлы вне индекса не входят в общий patch. Откройте нужный файл отдельно, чтобы посмотреть его изменения."
+                  {showPatchScope && <p className="diff-scope-note" id="diff-scope-note">
+                    Файлы с пометкой ?? не входят в общий patch. Откройте новый файл отдельно, чтобы посмотреть его изменения.
+                  </p>}
+                  {(diffPanel.result?.diff || !showPatchScope) && <div className="diff-lines">
+                    {(diffPanel.result?.diff || (diffHasUntracked
+                      ? "Файл вне индекса. Предпросмотр доступен для отдельного обычного файла до 120 000 байт и 2 000 строк."
                       : "Diff пустой.")).split("\n").map((line, index) => (
                       <code key={`${index}-${line.slice(0, 18)}`} className={diffLineClass(line)}>
                         {line || " "}
                       </code>
                     ))}
-                  </div>
+                  </div>}
                 </section>
               </div>
             )}
