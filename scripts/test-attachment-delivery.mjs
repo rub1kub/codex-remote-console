@@ -52,6 +52,20 @@ export async function testAttachmentDelivery(page, base) {
   assert.deepEqual(await submit(), [{ type: "text", text: "Описание", text_elements: [] }, attachmentText(empty.name, "")]);
   await picker.setInputFiles(empty); await chip(empty.name).waitFor();
   assert.deepEqual(await submit(), [attachmentText(empty.name, "")]);
+  // The byte ceiling includes the whole file. At the old UTF-16 cutoff the
+  // next code point is a surrogate pair; the final marker must arrive intact.
+  const start = "A".repeat(119_999) + "🙂", end = "\nПоследняя строка\n";
+  const original = start + "b".repeat(220_000 - Buffer.byteLength(start + end)) + end;
+  const name = "граница.txt", expected = attachmentText(name, original).text;
+  await picker.setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(original) });
+  await chip(name).waitFor();
+  const received = await submit();
+  assert.equal(received.length, 1); assert.equal(received[0].type, "text");
+  assert.equal(received[0].text.length, expected.length, "accepted attachment was truncated before turn/start");
+  assert(received[0].text === expected, "text changed between selection and turn/start");
+  await picker.setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(original + "!") });
+  await page.locator(".attachment-notice").filter({ hasText: "220 000 байт" }).waitFor();
+  assert.equal(await chip(name).count(), 0); assert(await send.isDisabled());
   // A native chooser may infer the MIME from the extension. Exercise an actual
   // File with an empty type through the same file-input change event.
   await picker.evaluate(el => {

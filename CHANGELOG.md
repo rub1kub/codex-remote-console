@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.71 - 2026-12-03
+
+- Text attachments within the existing 220,000-byte limit are sent in full, including the last line. The composer no longer silently cuts accepted files at 120,000 UTF-16 code units.
+
 ## 1.11.70 - 2026-12-03
 
 - Hiding a missing chat now waits for local persistence. A delayed refusal no longer puts the wrong title over the open conversation or undoes another chat’s pin. A confirmed hide leaves other chats and drafts alone.

@@ -9,7 +9,6 @@ export type ComposerAttachment = { id: string; name: string } & (
 
 type ImportResult = { attachment: ComposerAttachment } | { reason: string };
 const inlineByteLimit = 220_000;
-const inlineCharacterLimit = 120_000;
 const textExtension = /\.(?:txt|md|markdown|csv|tsv|log|jsonl?|ya?ml|xml|toml|ini|[cm]?[jt]sx?|css|html?|py|rs|sh)$/i;
 
 export async function buildAttachmentFromFile(file: File, localProject: boolean): Promise<ImportResult> {
@@ -27,7 +26,7 @@ export async function buildAttachmentFromFile(file: File, localProject: boolean)
   const isText = file.type ? /^text\/|json|xml|yaml|javascript|typescript|markdown/i.test(file.type) : textExtension.test(file.name);
   if (isText && file.size <= inlineByteLimit) {
     // The empty string is valid file content, not a missing attachment.
-    const text = (await file.text()).slice(0, inlineCharacterLimit);
+    const text = await file.text();
     return { attachment: { ...identity, kind: "file", text } };
   }
   const path = (file as File & { path?: string }).path;
