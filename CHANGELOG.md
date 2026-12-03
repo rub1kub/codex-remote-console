@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.102 - 2026-12-03
+
+- Project Health reports a failed Codex version check even when the executable exists. The connection banner and repair card agree on the affected machine and no longer blame a missing platform package without evidence.
+
 ## 1.11.101 - 2026-12-03
 
 - Project Health identifies commands run on this computer as local. Only an SSH profile reports a successful SSH check.

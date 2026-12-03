@@ -40,6 +40,7 @@ import { testChatSearch } from "./test-chat-search.mjs";
 import { testDiffCopy } from "./test-diff-copy.mjs";
 import { testChangedFileSelection } from "./test-changed-file-selection.mjs";
 import { testCliCommandPath } from "./test-cli-command-path.mjs";
+import { testCliDiagnostics } from "./test-cli-diagnostics.mjs";
 import { testArchivedTaskChat } from "./test-archived-task-chat.mjs";
 import { testSettingsExit } from "./test-settings-exit.mjs";
 import { testApprovalSource } from "./test-approval-source.mjs";
@@ -62,6 +63,7 @@ const focusedChecks = {
   "settings-exit": testSettingsExit,
   "archived-task-chat": testArchivedTaskChat,
   "cli-command-path": (page, base) => testCliCommandPath(page, base, dataDir),
+  "cli-diagnostics": (page, base) => testCliDiagnostics(page, base, dataDir),
   "changed-file-selection": (page, base) => testChangedFileSelection(page, base, dataDir),
   "thread-hiding": testThreadHiding,
   "quick-commands": testQuickCommands,

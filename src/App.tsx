@@ -1165,11 +1165,11 @@ function friendlyErrorMessage(value: string) {
   if (isThreadNotFoundError(value)) {
     return "Codex app-server не вернул этот чат. История могла переехать, быть архивирована или не попасть в текущую папку проекта.";
   }
-  if (/Codex CLI не найден/i.test(value)) {
+  if (/Codex CLI не найден/i.test(value) || /^Установка Codex CLI повреждена/i.test(value)) {
     return value;
   }
-  if (/Missing optional dependency @openai\/codex-|Установка Codex CLI повреждена/i.test(value)) {
-    return "Установка Codex CLI на сервере повреждена: отсутствует платформенный пакет. Нажмите «Восстановить Codex» и подключитесь снова.";
+  if (/Missing optional dependency @openai\/codex-/i.test(value)) {
+    return "Отсутствует платформенный пакет Codex CLI. Нажмите «Восстановить Codex» и подключитесь снова.";
   }
   if (/Connect to a profile first/i.test(value)) {
     return "Сначала подключитесь к проекту.";
@@ -4711,7 +4711,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.101";
+  const appVersion = "1.11.102";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

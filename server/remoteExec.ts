@@ -129,7 +129,7 @@ function codexBrokenMessage(profile: CodexProfile, diagnostic = "") {
     profile.mode === "local"
       ? "на этом компьютере"
       : `на сервере ${profile.sshTarget}`;
-  const reason = /Missing optional dependency/i.test(diagnostic)
+  const reason = /Missing optional dependency @openai\/codex-/i.test(diagnostic)
     ? "Отсутствует платформенный пакет Codex."
     : "Команда codex --version завершается с ошибкой.";
   return `Установка Codex CLI повреждена ${target}. ${reason} Нажмите "Восстановить Codex" и подключитесь снова.`;
@@ -601,8 +601,10 @@ function projectHealthCommand(profile: CodexProfile) {
     'DISK_AVAILABLE_KB="$(df -Pk "$PROJECT_ROOT" 2>/dev/null | awk \'NR==2 {print $4}\')"; DISK_USED_PERCENT="$(df -Pk "$PROJECT_ROOT" 2>/dev/null | awk \'NR==2 {print $5}\')"; if [ -z "$DISK_AVAILABLE_KB" ]; then diag disk info "Диск" "не удалось определить свободное место"; elif [ "$DISK_AVAILABLE_KB" -lt 1048576 ]; then DISK_AVAILABLE_MB=$((DISK_AVAILABLE_KB / 1024)); diag disk warn "Диск" "свободно ${DISK_AVAILABLE_MB} МБ, занято ${DISK_USED_PERCENT}"; else DISK_AVAILABLE_GB=$((DISK_AVAILABLE_KB / 1048576)); diag disk ok "Диск" "свободно ${DISK_AVAILABLE_GB} ГБ, занято ${DISK_USED_PERCENT}"; fi',
     'ROOT_COUNT="$(find . -maxdepth 1 -mindepth 1 -not -path "./.git" 2>/dev/null | wc -l | tr -d " ")"; if [ "${ROOT_COUNT:-0}" -gt 0 ]; then diag file-tree ok "Файлы" "найдено ${ROOT_COUNT} элементов в корне"; else diag file-tree warn "Файлы" "корень проекта пуст или недоступен"; fi',
     `CODEX_PATH="$(command -v ${codexBin} 2>/dev/null)"`,
-    `CODEX_VERSION="$(${codexBin} --version 2>/dev/null | head -1)"`,
-    'if [ -n "$CODEX_PATH" ] || [ -n "$CODEX_VERSION" ]; then diag codex ok "Codex CLI" "${CODEX_VERSION:-найден} ${CODEX_PATH}"; else diag codex fail "Codex CLI" "не установлен или не в PATH"; fi',
+    'if [ -z "$CODEX_PATH" ]; then diag codex fail "Codex CLI" "не установлен или не в PATH"',
+    `elif CODEX_VERSION="$(${codexBin} --version 2>/dev/null)"; then`,
+    '  CODEX_VERSION="$(printf "%s\\n" "$CODEX_VERSION" | head -n 1)"; diag codex ok "Codex CLI" "${CODEX_VERSION:-найден} ${CODEX_PATH}"',
+    'else diag codex fail "Codex CLI" "команда --version завершилась с ошибкой (код $?)"; fi',
     `if ${codexBin} app-server --help >/dev/null 2>&1; then diag app-server ok "App server" "команда app-server доступна"; else diag app-server warn "App server" "команда app-server недоступна или CLI старый"; fi`,
     'if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then diag git ok "Git" "репозиторий найден"; else diag git warn "Git" "это не git-репозиторий"; fi',
     'PACKAGE_JSON="$(project_safe_file ./package.json 2>/dev/null)"',
