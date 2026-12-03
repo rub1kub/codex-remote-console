@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.96 - 2026-12-03
+
+- File references in chat replies keep the entire path when folder or file names contain parentheses. The path no longer spills into the message after the label.
+
 ## 1.11.95 - 2026-12-03
 
 - Tasks from a removed project are marked in Task Center. Opening their details no longer disconnects the current project or takes you to the wrong chat.

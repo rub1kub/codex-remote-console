@@ -94,6 +94,22 @@ export const MessageContent = memo(function MessageContent({ message }: { messag
   </>;
 });
 
+// Index balanced destinations once, even for long replies with unfinished links.
+function fileDestinationEnds(text: string) {
+  const ends = new Map<number, number>(), opens: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "\n" || ch === "\r") opens.length = 0;
+    else if (ch === "\\" && ["(", ")", "\\"].includes(text[i + 1])) i++;
+    else if (ch === "(") opens.push(i);
+    else if (ch === ")") {
+      const open = opens.pop();
+      if (open !== undefined && text[open - 1] === "]") ends.set(open, i);
+    }
+  }
+  return ends;
+}
+
 // Deliberately not HTML: every branch returns React elements so nothing from
 // Codex's output can be interpreted as markup. Keep it that way — this is a
 // security boundary, not just a formatting choice (see docs/project-knowledge-base.md §19).
@@ -122,18 +138,26 @@ export function renderInlineText(text: string, keyPrefix: string) {
     return result;
   };
   const nodes: ReactNode[] = [];
-  const markup = /\[([^\]\n]+)\]\([^)]+\)|\*\*[^*\n]+\*\*|\*[^*\n]+\*|(?<![a-zA-Zа-яА-Я0-9])_[^_\n]+_(?![a-zA-Zа-яА-Я0-9])/g;
+  const markup = /\[([^[\]\n]+)\]\(|\*\*[^*\n]+\*\*|\*[^*\n]+\*|(?<![a-zA-Zа-яА-Я0-9])_[^_\n]+_(?![a-zA-Zа-яА-Я0-9])/g;
+  let destinations: Map<number, number> | undefined;
   let start = 0;
-  for (const match of masked.matchAll(markup)) {
-    const pos = match.index, stop = pos + match[0].length, key = keyPrefix + "-m" + pos;
-    nodes.push(content(start, pos));
+  for (let match; (match = markup.exec(masked)) !== null;) {
+    const pos = match.index, key = keyPrefix + "-m" + pos;
+    let stop = markup.lastIndex;
     if (match[1] !== undefined) {
-      const labelEnd = pos + 1 + match[1].length;
-      nodes.push(<span key={key} className="file-reference" title={text.slice(labelEnd + 2, stop - 1)}>{content(pos + 1, labelEnd)}</span>);
-    } else if (match[0].startsWith("**")) {
-      nodes.push(<strong key={key}>{content(pos + 2, stop - 2)}</strong>);
+      destinations ??= fileDestinationEnds(masked);
+      const close = destinations.get(stop - 1);
+      if (close === undefined || close === stop) {
+        markup.lastIndex = pos + 1;
+        continue;
+      }
+      const path = text.slice(stop, close).replace(/\\([()\\])/g, "$1");
+      nodes.push(content(start, pos), <span key={key} className="file-reference" title={path}>{content(pos + 1, stop - 2)}</span>);
+      stop = markup.lastIndex = close + 1;
     } else {
-      nodes.push(<em key={key}>{content(pos + 1, stop - 1)}</em>);
+      nodes.push(content(start, pos), match[0].startsWith("**")
+        ? <strong key={key}>{content(pos + 2, stop - 2)}</strong>
+        : <em key={key}>{content(pos + 1, stop - 1)}</em>);
     }
     start = stop;
   }

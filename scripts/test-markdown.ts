@@ -51,6 +51,17 @@ assert(inline.includes("<code") && inline.includes("code</code>"), "inline code 
 assert(inline.includes("file-reference") && inline.includes("f.ts"), "[label](path) file reference did not render");
 
 const span = (text: string) => '<code class="inline-code">' + text + '</code>';
+const file = (label: string, path: string) => '<span class="file-reference" title="' + path + '">' + label + '</span>';
+for (const [source, expected] of [
+  ["[Север](src/app/(north)/page.tsx) и [Юг](src/app/(south)/page.tsx).",
+    file("Север", "src/app/(north)/page.tsx") + " и " + file("Юг", "src/app/(south)/page.tsx") + "."],
+  ["([`x`](a/(b(c))/d))", "(" + file(span("x"), "a/(b(c))/d") + ")"],
+  ["[пути](a/part\\)/name) и ` [x](a/(b)) `", file("пути", "a/part)/name") + " и " + span("[x](a/(b))")],
+  ["[нет](a/(b) но [да](ok)", "[нет](a/(b) но " + file("да", "ok")]
+]) {
+  const actual = html(renderInlineText(source, "files"));
+  assert(actual === expected, "wrong file reference: " + actual);
+}
 for (const [source, expected] of [
   ["Пример: ``const s = `текст`;`` и `ok`", "Пример: " + span("const s = `текст`;") + " и " + span("ok")],
   ["``  x  y  `` **дальше**", span(" x  y ") + " <strong>дальше</strong>"],
