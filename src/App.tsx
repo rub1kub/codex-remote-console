@@ -256,6 +256,10 @@ type AppUpdatePanelState = {
   result?: AppUpdateStatus;
   error?: string;
 };
+type ForkSource = { id: string; title: string };
+type ForkNotice = { phase: "pending"; source: ForkSource }
+  | { phase: "failed"; source: ForkSource; reason: string }
+  | { phase: "created"; source: ForkSource; copy: CodexThread };
 
 const platformClassName =
   typeof navigator !== "undefined" && /Win/i.test(navigator.platform)
@@ -1448,6 +1452,9 @@ export default function App() {
   const followingRef = useRef(true);
   const prependAnchor = useRef<{ element: Element; viewportTop: number } | null>(null);
   const viewId = useRef(0);
+  const viewSequence = useRef(0);
+  const pendingFork = useRef<{ id: number; originView: number; profileId: string; source: ForkSource } | null>(null);
+  const [forkNotice, setForkNotice] = useState<ForkNotice | null>(null);
   const listId = useRef(0);
   const indexRequest = useRef(0);
   const listScope = useRef<{ term: string; archived: boolean } | null>(null);
@@ -2288,7 +2295,7 @@ export default function App() {
   function resetHistoryView() {
     pendingSteer.current = null;
     setSteering(false);
-    ++viewId.current;
+    viewId.current = ++viewSequence.current;
     setHistoryFailed(false);
     setHistoryError("");
     setOlderCursor(null);
@@ -2305,8 +2312,9 @@ export default function App() {
       if (payload.password && typeof payload.profileId === "string") {
         payload = { ...payload, passwordEndpoint: temporarySecretsRef.current[payload.profileId]?.endpoint };
       }
-      if (["readThread", "newThread", "forkThread", "resumeThread"].includes(payload.type)) {
-        payload = { ...payload, viewId: ++viewId.current };
+      if (["readThread", "newThread", "resumeThread"].includes(payload.type)) {
+        viewId.current = ++viewSequence.current;
+        payload = { ...payload, viewId: viewId.current };
         if (payload.type === "newThread") {
           pendingCreation.current = { viewId: viewId.current, profileId: selectedProfileIdRef.current };
           setCreatingChat(true);
@@ -3275,20 +3283,42 @@ export default function App() {
     }
 
     if (message.type === "thread") {
+      const request = pendingFork.current;
+      const forked = request !== null && request.id === message.viewId;
+      if (forked) {
+        pendingFork.current = null;
+        if (request.profileId !== selectedProfileIdRef.current) return;
+        if (!message.result.thread?.id) {
+          setForkNotice({ phase: "failed", source: request.source, reason: "Сервер не вернул созданный чат." });
+          return;
+        }
+        if (viewId.current !== request.originView || runtimeBusy || activeWorkspaceTaskIdRef.current) {
+          // The copy exists even after the reader navigates elsewhere. Keep a
+          // lightweight link without injecting unrelated rows into a search.
+          const { turns: _history, ...copy } = message.result.thread;
+          if (!listScope.current?.archived && !listScope.current?.term.trim()) {
+            setThreads(current => [copy, ...current.filter(t => t.id !== copy.id)]);
+          }
+          setForkNotice({ phase: "created", source: request.source, copy });
+          return;
+        }
+        setForkNotice(null);
+        resetHistoryView();
+      }
       const creation = pendingCreation.current;
       const created = creation !== null && creation.viewId === message.viewId;
       if (created) {
         finishCreation();
         adoptCreatedDraft(creation.profileId, message.result.thread.id);
       }
-      if (message.viewId !== undefined && message.viewId !== viewId.current) return;
+      if (!forked && message.viewId !== undefined && message.viewId !== viewId.current) return;
       setHistoryFailed(false);
       setHistoryError("");
       setOlderPending(false);
       setOlderCursor(message.result.nextCursor || null);
       setActiveThread(message.result.thread);
       setMessages(threadToMessages(message.result.thread));
-      if (!created && activeThreadRef.current && activeThreadRef.current.id !== message.result.thread.id) {
+      if (forked || (!created && activeThreadRef.current && activeThreadRef.current.id !== message.result.thread.id)) {
         setInput(workspaceDraft(selectedProfileIdRef.current, message.result.thread.id));
       }
       setLoadingThreadId("");
@@ -3399,6 +3429,16 @@ export default function App() {
       }
       if (message.operation === "listSkills") {
         skillCatalog.receive(selectedProfileIdRef.current, message.viewId, null);
+        return;
+      }
+      if (message.operation === "forkThread") {
+        const request = pendingFork.current;
+        if (request && request.id === message.viewId) {
+          pendingFork.current = null;
+          if (request.profileId === selectedProfileIdRef.current) {
+            setForkNotice({ phase: "failed", source: request.source, reason: friendlyErrorMessage(message.message) });
+          }
+        }
         return;
       }
       if (message.operation === "newThread" && pendingCreation.current?.viewId === message.viewId) finishCreation();
@@ -4008,6 +4048,8 @@ export default function App() {
   }
 
   function leaveTaskConnection() {
+    pendingFork.current = null;
+    setForkNotice(null);
     compaction.reset();
     clearQueuedContext();
     const id = activeWorkspaceTaskIdRef.current;
@@ -4109,6 +4151,7 @@ export default function App() {
   }
 
   function selectThread(thread: CodexThread) {
+    if (forkNotice?.phase === "created" && forkNotice.copy.id === thread.id) setForkNotice(null);
     resetHistoryView();
     didRestoreThreadRef.current = true;
     if (activeThreadRef.current?.id !== thread.id) clearQueuedContext();
@@ -4287,10 +4330,17 @@ export default function App() {
     addLog("Восстанавливаю чат из архива");
   }
 
-  function forkActiveThread() {
-    if (!activeThread) return;
-    send({ type: "forkThread", threadId: activeThread.id });
-    addLog("Создаю форк чата");
+  function forkChat(source: ForkSource) {
+    if (pendingFork.current || connectionRef.current !== "connected" || wsRef.current?.readyState !== WebSocket.OPEN) return;
+    const id = ++viewSequence.current;
+    pendingFork.current = { id, originView: viewId.current, profileId: selectedProfileIdRef.current, source };
+    setForkNotice({ phase: "pending", source });
+    send({ type: "forkThread", threadId: source.id, viewId: id, model: turnSettingsRef.current.model });
+    addLog("Создаю копию чата");
+  }
+
+  function forkThread(thread: CodexThread | null) {
+    if (thread) forkChat({ id: thread.id, title: displayTitleOf(thread, threadMetadata[thread.id]) });
   }
 
   function compactThread(threadId = activeThread?.id) {
@@ -4373,7 +4423,7 @@ export default function App() {
         newThread();
         return true;
       case "fork":
-        forkActiveThread();
+        forkThread(activeThread);
         return true;
       case "archive":
         archiveActiveThread();
@@ -4694,7 +4744,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.44";
+  const appVersion = "1.11.45";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5005,6 +5055,14 @@ export default function App() {
       ? content
       : createPortal(<div className={portalClassName} style={themeTokenStyle}>{content}</div>, document.body);
 
+  const forkFeedback = forkNotice && <div className="thread-fork-feedback">
+    <span role={forkNotice.phase === "failed" ? "alert" : "status"}>{forkNotice.phase === "pending"
+      ? `Создаю копию «${forkNotice.source.title}»…`
+      : forkNotice.phase === "failed" ? `Не удалось скопировать «${forkNotice.source.title}»: ${forkNotice.reason}`
+      : `Копия «${forkNotice.source.title}» создана.`}</span>
+    {forkNotice.phase === "failed" && <button className="secondary-button" onClick={() => forkChat(forkNotice.source)}>Повторить копирование</button>}
+    {forkNotice.phase === "created" && <button className="secondary-button" onClick={() => selectThread(forkNotice.copy)}>Открыть копию</button>}
+  </div>;
   const renderThreadRow = (thread: CodexThread) => {
     const pinned = Boolean(threadMetadata[thread.id]?.pinned);
     const isThreadLoading = loadingThreadId === thread.id;
@@ -5438,6 +5496,7 @@ export default function App() {
             {orderPhase && <div className="thread-order-notice" role={orderPhase === "failed" ? "alert" : "status"}>
               {orderPhase === "failed" ? "Не удалось сохранить порядок чатов. Повторите действие." : "Сохраняю порядок чатов…"}
             </div>}
+            {forkFeedback}
             <ThreadReorderList key={selectedProfileId} enabled={reorderEnabled} move={moveThread}>
               {pinnedThreads.length > 0 && (
                 <div className="thread-group-label">Закрепленные</div>
@@ -5506,7 +5565,8 @@ export default function App() {
           </div>
         </header>
 
-        {(error || historyError || (preferenceAlert && !isSettingsOpen)) && <div className="chat-errors">
+        {(error || historyError || (preferenceAlert && !isSettingsOpen) || (isSidebarCollapsed && forkFeedback)) && <div className="chat-errors">
+          {isSidebarCollapsed && forkFeedback}
           {!isSettingsOpen && preferenceAlert}
           {([["general", error], ["history", historyError]] as const).map(([scope, reason]) => {
             if (!reason) return null;
@@ -7414,10 +7474,11 @@ export default function App() {
           <button
             type="button"
             role="menuitem"
+            disabled={connection !== "connected" || forkNotice?.phase === "pending"}
             onClick={() => {
               const targetThread = threadMenu.thread;
               setThreadMenu(null);
-              send({ type: "forkThread", threadId: targetThread.id });
+              forkThread(targetThread);
             }}
           >
             <MessageSquare size={15} />

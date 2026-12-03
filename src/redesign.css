@@ -650,6 +650,16 @@ html.theme-snap *::after {
   font-size: 12px;
 }
 .command-studio .thread-order-notice[role="alert"] { color: var(--danger-accent); }
+.command-studio .thread-fork-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 .command-studio .thread-list-failure {
   display: grid;
   justify-items: start;

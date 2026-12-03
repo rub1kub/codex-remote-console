@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.45 - 2026-12-03
+
+- Copying a chat shows progress, prevents duplicate forks and allows retry after a refusal. If you navigate elsewhere, the completed copy remains available without replacing your open chat or draft.
+
 ## 1.11.44 - 2026-12-03
 
 - The project list separates SSH targets by their configured port. Group headings, tooltips and accessible project names distinguish identically named projects even when the sidebar is collapsed. An unspecified port is not presented as port 22.
