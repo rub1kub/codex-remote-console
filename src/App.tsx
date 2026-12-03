@@ -3307,9 +3307,11 @@ export default function App() {
               : thread
           );
         }
-        // Reading a local-alias match must not turn it into a server search
-        // result. Otherwise it remains in the list after the alias changes.
-        return listScope.current?.term.trim() || listScope.current?.archived ? current : [message.result.thread, ...current];
+        // A successful read proves a chat exists, not that it belongs in
+        // the current list (archived chats are readable from task cards).
+        if ((!created && !forked) || listScope.current?.term.trim() || listScope.current?.archived) return current;
+        const { turns: _history, ...summary } = message.result.thread;
+        return [summary, ...current];
       });
       return;
     }
@@ -4662,7 +4664,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.77";
+  const appVersion = "1.11.78";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

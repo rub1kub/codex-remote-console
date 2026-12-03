@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.78 - 2026-12-03
+
+- Reading an archived chat from a completed task no longer makes it reappear in the active sidebar. Its history stays available without restoring it.
+
 ## 1.11.77 - 2026-12-03
 
 - Codex shortcuts in the palette and composer now run the configured executable even when its path contains spaces or apostrophes. Opening a shortcut still only prepares the command for review.
