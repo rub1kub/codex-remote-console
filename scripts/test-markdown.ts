@@ -50,6 +50,23 @@ assert(inline.includes("<em>ещё курсив</em>"), "_italic_ did not render
 assert(inline.includes("<code") && inline.includes("code</code>"), "inline code did not render");
 assert(inline.includes("file-reference") && inline.includes("f.ts"), "[label](path) file reference did not render");
 
+const span = (text: string) => '<code class="inline-code">' + text + '</code>';
+for (const [source, expected] of [
+  ["Пример: ``const s = `текст`;`` и `ok`", "Пример: " + span("const s = `текст`;") + " и " + span("ok")],
+  ["``  x  y  `` **дальше**", span(" x  y ") + " <strong>дальше</strong>"],
+  ["``` `` ```", span("``")], ["`   `", span("   ")],
+  ["до ``без пары, но `код` и *конец*", "до ``без пары, но " + span("код") + " и <em>конец</em>"],
+  ["``<b>**текст**</b>``", span("&lt;b&gt;**текст**&lt;/b&gt;")],
+  ["`две\r\nстроки`", span("две строки")],
+  ["**Внутри ``*`*``**", "<strong>Внутри " + span("*`*") + "</strong>"],
+  ["[`x`](src/x) и `y`", '<span class="file-reference" title="src/x">' + span("x") + "</span> и " + span("y")]
+]) {
+  const actual = html(renderInlineText(source, "ticks"));
+  assert(actual === expected, "wrong code span: " + actual);
+}
+assert(html(renderMarkdownBlock("Текст `две\r\nстроки`.", "crlf", false)).includes(span("две строки")),
+  "a CRLF inside a paragraph added extra whitespace to inline code");
+
 // snake_case identifiers must not be misread as _italic_.
 const snakeCase = html(renderInlineText("значение task_queue_id внутри текста", "s") as unknown as ReactNode);
 assert(!snakeCase.includes("<em>"), "underscore inside an identifier was misparsed as italic");

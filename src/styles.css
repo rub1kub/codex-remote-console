@@ -1671,6 +1671,10 @@ textarea:focus {
   word-break: break-all;
 }
 
+.inline-code {
+  white-space: pre-wrap;
+}
+
 .file-reference {
   color: #126f5d;
   font-family: inherit;

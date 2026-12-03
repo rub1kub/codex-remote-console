@@ -5,6 +5,7 @@ import { common, createLowlight } from "lowlight";
 import type { ChatMessage } from "./types";
 import { tableCells, tableHeader } from "./markdownTable";
 import { markdownSections } from "./markdownFences";
+import { markdownCodeSpans } from "./markdownCodeSpans";
 
 const lowlight = createLowlight(common);
 
@@ -94,40 +95,47 @@ export const MessageContent = memo(function MessageContent({ message }: { messag
 // Codex's output can be interpreted as markup. Keep it that way — this is a
 // security boundary, not just a formatting choice (see docs/project-knowledge-base.md §19).
 export function renderInlineText(text: string, keyPrefix: string) {
-  return text
-    .split(/(`[^`\n]+`|\[[^\]\n]+\]\([^)]+\)|\*\*[^*\n]+\*\*|\*[^*\n]+\*|(?<![a-zA-Zа-яА-Я0-9])_[^_\n]+_(?![a-zA-Zа-яА-Я0-9]))/g)
-    .map((part, index) => {
-      const key = `${keyPrefix}-inline-${index}`;
-      const codeMatch = part.match(/^`([^`]+)`$/);
-      if (codeMatch) {
-        return (
-          <code key={key} className="inline-code">
-            {codeMatch[1]}
-          </code>
-        );
-      }
-
-      const linkMatch = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-      if (linkMatch) {
-        return (
-          <span key={key} className="file-reference" title={linkMatch[2]}>
-            {linkMatch[1]}
-          </span>
-        );
-      }
-
-      const boldMatch = part.match(/^\*\*([^*]+)\*\*$/);
-      if (boldMatch) {
-        return <strong key={key}>{boldMatch[1]}</strong>;
-      }
-
-      const italicMatch = part.match(/^\*([^*]+)\*$/) || part.match(/^_([^_]+)_$/);
-      if (italicMatch) {
-        return <em key={key}>{italicMatch[1]}</em>;
-      }
-
-      return part;
-    });
+  if (!/[`*_\[]/.test(text)) return [text];
+  const spans = markdownCodeSpans(text);
+  // Match emphasis and file references outside code; keep offsets into the
+  // original text so a label can itself contain code. Never render the mask.
+  let end = 0, masked = "";
+  for (const span of spans) {
+    masked += text.slice(end, span.start) + " ".repeat(span.end - span.start);
+    end = span.end;
+  }
+  masked += text.slice(end);
+  let index = 0;
+  const content = (start: number, stop: number) => {
+    const result: ReactNode[] = [];
+    while (index < spans.length && spans[index].start < stop) {
+      const span = spans[index++];
+      if (span.end <= start) continue; // e.g. a previous file-reference destination
+      if (span.start > start) result.push(text.slice(start, span.start));
+      result.push(<code key={keyPrefix + "-c" + span.start} className="inline-code">{span.value}</code>);
+      start = span.end;
+    }
+    if (start < stop) result.push(text.slice(start, stop));
+    return result;
+  };
+  const nodes: ReactNode[] = [];
+  const markup = /\[([^\]\n]+)\]\([^)]+\)|\*\*[^*\n]+\*\*|\*[^*\n]+\*|(?<![a-zA-Zа-яА-Я0-9])_[^_\n]+_(?![a-zA-Zа-яА-Я0-9])/g;
+  let start = 0;
+  for (const match of masked.matchAll(markup)) {
+    const pos = match.index, stop = pos + match[0].length, key = keyPrefix + "-m" + pos;
+    nodes.push(content(start, pos));
+    if (match[1] !== undefined) {
+      const labelEnd = pos + 1 + match[1].length;
+      nodes.push(<span key={key} className="file-reference" title={text.slice(labelEnd + 2, stop - 1)}>{content(pos + 1, labelEnd)}</span>);
+    } else if (match[0].startsWith("**")) {
+      nodes.push(<strong key={key}>{content(pos + 2, stop - 2)}</strong>);
+    } else {
+      nodes.push(<em key={key}>{content(pos + 1, stop - 1)}</em>);
+    }
+    start = stop;
+  }
+  nodes.push(content(start, text.length));
+  return nodes;
 }
 
 type MarkdownLineKind = "heading" | "unordered" | "ordered" | "quote" | "text" | "blank";
@@ -143,7 +151,7 @@ function markdownLineKind(line: string): MarkdownLineKind {
 }
 
 export function renderMarkdownBlock(text: string, keyPrefix: string, muted: boolean) {
-  const lines = text.split("\n");
+  const lines = text.split(/\r\n?|\n/);
   const blocks: ReactNode[] = [];
   const textClass = `message-text ${muted ? "muted" : ""}`;
   let index = 0;

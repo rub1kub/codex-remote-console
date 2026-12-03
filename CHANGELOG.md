@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.83 - 2026-12-03
+
+- Inline code in chat replies can contain literal backticks without breaking neighboring text or formatting. Copying a reply still returns its original Markdown.
+
 ## 1.11.82 - 2026-12-03
 
 - Closing Settings returns keyboard focus immediately, so typing can continue at the original caret during the exit animation. Reduced motion skips the exit animation altogether.
