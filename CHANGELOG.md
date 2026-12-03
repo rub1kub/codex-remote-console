@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.88 - 2026-12-03
+
+- Content search shows an excerpt around the literal match, even near the end of a long line. Opening the result still checks the current file before highlighting that line.
+
 ## 1.11.87 - 2026-12-03
 
 - Declining one action no longer marks the task as interrupted. Task Center keeps waiting if the same task has another request, and shows its final outcome only when the turn ends.

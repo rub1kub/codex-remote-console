@@ -668,7 +668,7 @@ class TerminalOutput extends PureComponent<TerminalOutputProps, object, boolean>
   }
 }
 
-// Case-insensitive literal highlight, matching the server-side -F/-i search.
+// The query is literal even when it contains regex punctuation.
 function highlightQueryIn(text: string, query: string, keyPrefix: string): ReactNode[] {
   const clean = query.trim();
   if (!clean) return [text];
@@ -4694,7 +4694,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.87";
+  const appVersion = "1.11.88";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

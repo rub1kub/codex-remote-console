@@ -134,6 +134,7 @@ export type ContentSearchMatch = {
   path: string;
   line: number;
   text: string;
+  excerpt?: boolean;
 };
 
 export type McpServerInfo = {

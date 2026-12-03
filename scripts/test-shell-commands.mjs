@@ -130,6 +130,32 @@ async function verifyProjectCommands(profile, canonicalRoot, label) {
   assert(!magicDiff.diff, `${label}: git pathspec magic was interpreted`);
 }
 
+async function verifySearchExcerpts(profile, root, fixtureRoot) {
+  const term = "Price.(v2)[+'$]{3}|^?\\path", file = "notes/fragments.txt";
+  const lines = ["x".repeat(1800) + term + "🙂".repeat(120) + term, "before " + term + " after", "PriceXv2"];
+  await writeFile(path.join(root, file), lines.join("\n") + "\n");
+  async function check(engine) {
+    const hits = await searchProjectFileContents(profile, {}, term.toLowerCase());
+    assert(hits.length === 2, engine + ": literal query or one result per matching line was lost");
+    const [long, short] = hits;
+    assert(long.path === file && long.line === 1 && long.excerpt && long.text.includes(term) &&
+      lines[0].includes(long.text) && long.text.length < 240, engine + ": wrong long-line excerpt");
+    assert(short.line === 2 && !short.excerpt && short.text === lines[1], engine + ": wrong short-line text");
+  }
+  await check("preferred engine");
+  // Exercise the real grep fallback even on hosts that have ripgrep installed.
+  const bashEnv = process.env.BASH_ENV;
+  const withoutRg = path.join(fixtureRoot, "without-rg.bash");
+  await writeFile(withoutRg, 'command() { if [[ "$1" == -v && "$2" == rg ]]; then return 1; fi; builtin command "$@"; }\n');
+  try {
+    process.env.BASH_ENV = withoutRg;
+    await check("grep");
+  } finally {
+    if (bashEnv === undefined) delete process.env.BASH_ENV;
+    else process.env.BASH_ENV = bashEnv;
+  }
+}
+
 async function main() {
   const fixtureRoot = await mkdtemp(path.join(tmpdir(), "codex-remote-shell-"));
   const originalPath = process.env.PATH;
@@ -199,6 +225,7 @@ async function main() {
     };
     await verifyProjectCommands({ ...baseProfile, mode: "local" }, canonicalRoot, "local");
     await verifyProjectCommands({ ...baseProfile, mode: "ssh", sshTarget: "fixture-host" }, canonicalRoot, "ssh");
+    await verifySearchExcerpts({ ...baseProfile, mode: "local" }, root, fixtureRoot);
 
     const preferences = { defaultUpdateCommand: "repair-codex" };
     const healthyStatus = await preflightCodexCli(

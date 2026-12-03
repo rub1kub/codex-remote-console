@@ -10,7 +10,7 @@ export function fileMatchPreview(file?: ProjectFileContent, match?: ContentSearc
     notice = file.truncated ? `Строка ${row} за пределами предпросмотра.` : `Строки ${row} больше нет в файле.`;
   } else if (file.truncated && row === lines.length && !file.content.endsWith("\n")) {
     notice = `Строка ${row} показана в предпросмотре не полностью.`;
-  } else if (live !== match.text && !(match.text.length === 401 && match.text.endsWith("…") && live.startsWith(match.text.slice(0, -1)))) {
+  } else if (match.excerpt ? !live.includes(match.text) : live !== match.text) {
     notice = `Строка ${row} изменилась после поиска.`;
   }
   return { match, lines, notice, activeLine: notice ? undefined : row };

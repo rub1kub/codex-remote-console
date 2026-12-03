@@ -10,6 +10,10 @@ export async function testMatchPreview(page, base, dataDir) {
   const lines = Array.from({ length: 900 }, (_, i) => i + ":" + "x".repeat(172));
   lines[0] = ""; lines[1] = ""; lines[3] = "__CODEX_REMOTE_SECTION__ content";
   for (const n of [9, 220, 900]) lines[n - 1] = "  MATCH #" + n;
+  const term = "Price.total(v2)";
+  for (const [n, prefix] of [[10, 394], [11, 1100], [12, 12]]) {
+    lines[n - 1] = "я".repeat(prefix) + term + "🙂".repeat(220) + term;
+  }
   await writeFile(target, lines.join("\r\n") + "\r\n");
   const res = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Совпадения QA", projectPath } });
   assert(res.ok()); const { profile } = await res.json();
@@ -51,4 +55,22 @@ export async function testMatchPreview(page, base, dataDir) {
   await row(220).click(); await fallback.getByText("Строки 220 больше нет в файле.").waitFor();
   await search.fill(""); assert.equal(await fallback.locator("code").textContent(), lines[219]);
   assert.equal(reads, 5);
+  await writeFile(target, lines.join("\n") + "\n");
+  await search.fill(term.toLowerCase()); await search.press("Enter");
+  for (const n of [10, 11, 12]) {
+    await row(n).locator("mark").first().waitFor();
+    assert.equal(await row(n).count(), 1);
+    assert.equal(await row(n).locator("mark").first().textContent(), term);
+    const withinRow = await row(n).evaluate(el => {
+      const box = el.querySelector("span").getBoundingClientRect();
+      const hit = el.querySelector("mark").getBoundingClientRect();
+      return hit.left >= box.left && hit.right <= box.right;
+    });
+    assert(withinRow, "Matched word is clipped in the results list");
+    await row(n).click(); await page.locator(`.preview-line.active[data-line="${n}"]`).waitFor();
+    assert.equal(await active.locator(".preview-line-text").textContent(), lines[n - 1]);
+  }
+  lines[9] = "другая строка";
+  await writeFile(target, lines.join("\n") + "\n");
+  await row(10).click(); await fallback.getByText("Строка 10 изменилась после поиска.").waitFor();
 }

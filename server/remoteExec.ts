@@ -753,14 +753,20 @@ export async function searchProjectFiles(
     .map((file) => ({ path: file, label: path.posix.basename(file) }));
 }
 
-function parseContentSearchLine(line: string): ContentSearchMatch | null {
-  const match = line.match(/^(.+?):(\d+):(.*)$/);
+const searchContextBefore = 8, searchContextAfter = 80;
+
+function parseContentSearchLine(line: string, literal: RegExp): ContentSearchMatch | null {
+  const match = line.match(/^(.+?):(\d+):([\s\S]*)$/);
   if (!match) return null;
   const file = match[1].replace(/^\.\//, "");
   const lineNumber = Number(match[2]);
   if (!file || !Number.isFinite(lineNumber)) return null;
-  const text = match[3].length > 400 ? `${match[3].slice(0, 400)}…` : match[3];
-  return { path: file, line: lineNumber, text };
+  const text = match[3], hit = literal.exec(text);
+  // When neither context limit was reached the search engine returned the
+  // entire line: the preview can still check it for an exact match.
+  const excerpt = !hit || [...text.slice(0, hit.index)].length >= searchContextBefore ||
+    [...text.slice(hit.index + hit[0].length)].length >= searchContextAfter;
+  return { path: file, line: lineNumber, text, ...(excerpt ? { excerpt: true } : {}) };
 }
 
 export async function searchProjectFileContents(
@@ -771,22 +777,26 @@ export async function searchProjectFileContents(
   const cleanQuery = cleanText(query);
   if (!cleanQuery) return [];
 
+  // Only the context is a pattern; punctuation in the user's term is literal.
+  const escaped = cleanQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const literal = new RegExp(escaped, "iu");
+  const pattern = shellQuote(`.{0,${searchContextBefore}}${escaped}.{0,${searchContextAfter}}`);
   const command = [
     "set +e",
     ...projectConfinementPrelude,
-    // Literal case-insensitive search: -F keeps regex metacharacters in user
-    // queries from breaking rg (or silently changing grep semantics).
     "if command -v rg >/dev/null 2>&1; then",
-    `rg --line-number --no-heading --hidden --fixed-strings --ignore-case -M 400 -g '!.git' -g '!node_modules' -g '!dist' -g '!build' -- ${shellQuote(cleanQuery)} . 2>/dev/null | head -200;`,
+    `rg --no-config -Hnoi --no-heading --hidden -g '!.git' -g '!node_modules' -g '!dist' -g '!build' -- ${pattern} . 2>/dev/null;`,
     "else",
-    `grep -rnIiF --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=build -- ${shellQuote(cleanQuery)} . 2>/dev/null | head -200;`,
-    "fi"
+    `grep -rnIHoiE --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=build -- ${pattern} . 2>/dev/null;`,
+    // Both tools emit one fragment per non-overlapping hit. Keep one per line
+    // and cap output on the project host, before it crosses the SSH transport.
+    "fi | awk 'match($0, /:[0-9]+:/) { key = substr($0, 1, RSTART + RLENGTH - 1); if (key != prev) { print; prev = key; if (++n == 200) exit } }'"
   ].join("\n");
 
   const result = await runProfileCommand(profile, secrets, command);
   return result.stdout
     .split(/\r?\n/)
-    .map((line) => parseContentSearchLine(line))
+    .map((line) => parseContentSearchLine(line, literal))
     .filter((match): match is ContentSearchMatch => Boolean(match))
     .slice(0, 200);
 }
