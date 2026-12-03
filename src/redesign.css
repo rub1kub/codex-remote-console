@@ -733,6 +733,13 @@ html.theme-snap *::after {
   font-size: 11px;
 }
 
+/* Keyboard users can read the entire name before choosing a chat. Mouse
+   hover uses the native title so potential drag targets never move. */
+.command-studio .thread-main:focus-visible > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .command-studio .thread-actions {
   opacity: 0;
 }

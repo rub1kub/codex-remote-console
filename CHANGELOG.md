@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.94 - 2026-12-03
+
+- Identify similar chats before opening them: hover a sidebar row for its full name, or tab to the row to read the name on multiple lines.
+
 ## 1.11.93 - 2026-12-03
 
 - Returning to an open window on the next day refreshes the sidebar’s date groups without reloading the chat, requesting new history, or polling a clock.

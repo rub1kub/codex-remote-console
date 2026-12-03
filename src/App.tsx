@@ -1713,6 +1713,9 @@ export default function App() {
     activeThread,
     activeThread ? threadMetadata[activeThread.id] : undefined
   );
+  const headerTitle = !activeThread && connection !== "connected"
+    ? (selectedProfile ? projectTitleOf(selectedProfile) : "Рабочая область")
+    : activeThreadTitle;
   const activeWorkspaceChatKey = selectedProfileId
     ? workspaceChatKey(selectedProfileId, activeThread?.id || "new")
     : null;
@@ -4691,7 +4694,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.93";
+  const appVersion = "1.11.94";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5030,7 +5033,7 @@ export default function App() {
         onContextMenu={(event) => openThreadContextMenu(event, thread)}
         title={reorderEnabled ? "Перетащите чат выше или ниже · ПКМ: меню чата" : "ПКМ: меню чата"}
       >
-        <button className="thread-main" draggable={reorderEnabled && !isDeleting}
+        <button className="thread-main" title={threadTitle} draggable={reorderEnabled && !isDeleting}
           aria-haspopup="menu"
           onKeyDown={e => {
             if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) return openThreadContextMenu(e, thread);
@@ -5496,8 +5499,8 @@ export default function App() {
         </div>
         <header className="chat-header">
           <div className="chat-title">
-            <h1>{!activeThread && connection !== "connected" ? (selectedProfile ? projectTitleOf(selectedProfile) : "Рабочая область") : activeThreadTitle}</h1>
-            <p>{selectedProfile?.projectPath || "Выберите сервер и папку проекта"}</p>
+            <h1 title={headerTitle}>{headerTitle}</h1>
+            <p title={selectedProfile?.projectPath}>{selectedProfile?.projectPath || "Выберите сервер и папку проекта"}</p>
           </div>
           <div className="header-actions">
             <button className="header-settings" onClick={event => openCommand(event.detail === 0)} title="Команды" aria-label="Команды">

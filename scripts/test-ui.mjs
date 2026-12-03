@@ -9,6 +9,7 @@ import { testChat } from "./test-chat.mjs";
 import { testControlStates } from "./test-control-states.mjs";
 import { testThreadOrder } from "./test-thread-order.mjs";
 import { testThreadCalendar } from "./test-thread-calendar.mjs";
+import { testThreadTitles } from "./test-thread-titles.mjs";
 import { testThreadPins } from "./test-thread-pins.mjs";
 import { testThreadDeletion } from "./test-thread-deletion.mjs";
 import { testThreadHiding } from "./test-thread-hiding.mjs";
@@ -51,6 +52,7 @@ import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
   "thread-calendar": testThreadCalendar,
+  "thread-titles": testThreadTitles,
   "draft-whitespace": testDraftWhitespace,
   "approval-source": testApprovalSource,
   "settings-exit": testSettingsExit,
