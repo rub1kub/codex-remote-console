@@ -44,6 +44,7 @@ import { testSettingsExit } from "./test-settings-exit.mjs";
 import { testApprovalSource } from "./test-approval-source.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
+import { testFileNavigation } from "./test-file-navigation.mjs";
 import { testAppUpdates } from "./test-app-updates.mjs";
 import { testProjectDestinations } from "./test-project-destinations.mjs";
 import { testChatFork } from "./test-chat-fork.mjs";
@@ -52,6 +53,7 @@ import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
   "thread-calendar": testThreadCalendar,
+  "file-navigation": (page, base) => testFileNavigation(page, base, dataDir),
   "thread-titles": testThreadTitles,
   "draft-whitespace": testDraftWhitespace,
   "approval-source": testApprovalSource,

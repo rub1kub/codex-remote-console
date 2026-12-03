@@ -241,7 +241,6 @@ type TerminalSessionState = {
 type FilePanelState = {
   open: boolean;
   loading: boolean;
-  path: string;
   mode?: "files" | "content";
   search?: string;
   searchLoading?: boolean;
@@ -1316,9 +1315,9 @@ export default function App() {
   const [recentSummary, setLastTaskSummary] = useState<TaskSummary | null>(null);
   const [filePanel, setFilePanel] = useState<FilePanelState>({
     open: false,
-    loading: false,
-    path: "."
+    loading: false
   });
+  const listedDirectory = filePanel.listing?.currentPath || ".";
   const fileRequests = useRef({ preview: 0, names: 0, contents: 0 });
   const preview = useMemo(() => fileMatchPreview(filePanel.file, filePanel.selectedMatch), [filePanel.file, filePanel.selectedMatch]);
   const mcpSequence = useRef(0);
@@ -2483,7 +2482,7 @@ export default function App() {
     fileRequests.current.preview++;
     fileRequests.current.names++;
     fileRequests.current.contents++;
-    setFilePanel({ open: false, loading: false, path: "." });
+    setFilePanel({ open: false, loading: false });
   }
 
   function editFileSearch(kind: "names" | "contents", text: string) {
@@ -2493,14 +2492,14 @@ export default function App() {
       : { ...current, contentQuery: text, contentResults: undefined, contentLoading: false, error: undefined });
   }
 
-  async function loadProjectTree(pathValue = filePanel.path || ".") {
+  async function loadProjectTree(pathValue: string) {
     if (!selectedProfileIdRef.current) {
       setProfileOpen(true);
       return;
     }
     const targetPath = pathValue || ".";
     const ticket = ++fileRequests.current.preview;
-    setFilePanel((current) => ({ ...current, open: true, loading: true, path: targetPath, file: undefined, error: undefined }));
+    setFilePanel((current) => ({ ...current, open: true, loading: true, file: undefined, error: undefined }));
     try {
       const response = await fetch("/api/project/tree", {
         method: "POST",
@@ -2515,7 +2514,6 @@ export default function App() {
       setFilePanel((current) => ({
         ...current,
         loading: false,
-        path: data.listing!.currentPath || ".",
         listing: data.listing,
         file: undefined
       }));
@@ -4702,7 +4700,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.97";
+  const appVersion = "1.11.98";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6803,7 +6801,7 @@ export default function App() {
             </div>
             {filePanel.error && <div className="folder-error">{filePanel.error}</div>}
             <div className="file-breadcrumbs">
-              {pathBreadcrumbs(filePanel.listing?.currentPath || filePanel.path).map((crumb, index) => (
+              {pathBreadcrumbs(listedDirectory).map((crumb, index) => (
                 <button
                   key={`${crumb.path}-${index}`}
                   type="button"
@@ -6829,7 +6827,8 @@ export default function App() {
                     <Folder size={14} />
                     Корень
                   </button>
-                  <button type="button" onClick={() => void loadProjectTree(filePanel.path)} disabled={filePanel.loading}>
+                  <button type="button" title="Обновить папку" aria-label="Обновить папку"
+                    onClick={() => void loadProjectTree(listedDirectory)} disabled={filePanel.loading}>
                     <RefreshCw size={14} className={filePanel.loading ? "spin" : ""} />
                   </button>
                 </div>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.98 - 2026-12-03
+
+- Refresh in Project Files reloads the directory on screen. If a folder was moved or renamed before you opened it, one refresh shows its new name in the parent directory.
+
 ## 1.11.97 - 2026-12-03
 
 - Closing the model picker with Escape or choosing an option returns keyboard focus to its button, keeping the draft within easy keyboard reach.
