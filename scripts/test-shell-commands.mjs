@@ -100,6 +100,12 @@ async function verifyProjectCommands(profile, canonicalRoot, label) {
   assert(selectedDiff.diff.includes("unstaged change"), `${label}: selected diff misses unstaged file`);
 
   const health = await inspectProjectHealth(profile, {});
+  const local = profile.mode === "local";
+  assert(health.diagnostics.some(item => item.id === (local ? "local" : "ssh") &&
+    item.status === "ok" && item.label === (local ? "На этом компьютере" : "SSH")),
+    `${label}: health did not identify the actual command transport`);
+  assert(!health.diagnostics.some(item => item.id === (local ? "ssh" : "local")),
+    `${label}: health claimed success for an unused transport`);
   assert(health.cwd === canonicalRoot, `${label}: health cwd is not the canonical project root`);
   assert(health.isGit, `${label}: health does not detect git repository`);
   assert(health.dirtyFiles >= 4, `${label}: health undercounts dirty files`);

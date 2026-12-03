@@ -247,7 +247,7 @@ presentation layer. При переименовании список и заго
 
 | Метод | Route | Body дополнительно | Ответ |
 |---|---|---|---|
-| POST | `/api/project/health` | — | cwd, diagnostics, Git/package/checks |
+| POST | `/api/project/health` | — | cwd, diagnostics (выполнение команд: `local` для локального профиля, `ssh` для SSH), Git/package/checks |
 | POST | `/api/project/runtime` | — | processes, logs, systemctl/pm2/docker |
 | POST | `/api/project/diff` | `files?: string[]` | status и staged/unstaged diff по одним и тем же буквальным путям; без выбора — весь проект. Значимые пробелы и переводы строк сохраняются для копирования patch. |
 | POST | `/api/project/tree` | `path?: string` | directory listing |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.101 - 2026-12-03
+
+- Project Health identifies commands run on this computer as local. Only an SSH profile reports a successful SSH check.
+
 ## 1.11.100 - 2026-12-03
 
 - A message starting with a standalone shortcut such as `/settings` or `/archive` now reaches the agent intact when followed by a question. The shortcut on its own still performs its usual action.

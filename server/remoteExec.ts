@@ -592,7 +592,9 @@ function projectHealthCommand(profile: CodexProfile) {
     "section cwd",
     'printf "%s\\n" "$PROJECT_ROOT"',
     "section diagnostics",
-    'diag ssh ok "SSH" "команда на проекте выполнена"',
+    profile.mode === "local"
+      ? 'diag local ok "На этом компьютере" "команда выполнена в локальной папке проекта"'
+      : 'diag ssh ok "SSH" "команда на проекте выполнена"',
     'if [ -d "$PROJECT_ROOT" ]; then diag project-dir ok "Папка проекта" "$PROJECT_ROOT"; else diag project-dir fail "Папка проекта" "не найдена"; fi',
     'if [ -r . ]; then diag read ok "Чтение" "папка доступна для чтения"; else diag read fail "Чтение" "нет прав на чтение"; fi',
     'if [ -w . ]; then tmp=".codex-remote-write-test-$$"; if (: > "$tmp") 2>/dev/null; then rm -f "$tmp"; diag write ok "Запись" "write-test прошел"; else diag write warn "Запись" "папка помечена writable, но write-test не прошел"; fi; else diag write warn "Запись" "нет прав на запись"; fi',
