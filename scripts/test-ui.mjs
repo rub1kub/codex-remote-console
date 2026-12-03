@@ -12,6 +12,7 @@ import { testThreadPins } from "./test-thread-pins.mjs";
 import { testThreadDeletion } from "./test-thread-deletion.mjs";
 import { testThreadHiding } from "./test-thread-hiding.mjs";
 import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
+import { testDraftWhitespace } from "./test-draft-whitespace.mjs";
 import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
 import { testLocalizedShortcuts } from "./test-localized-shortcuts.mjs";
 import { testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
@@ -48,6 +49,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "draft-whitespace": testDraftWhitespace,
   "approval-source": testApprovalSource,
   "settings-exit": testSettingsExit,
   "archived-task-chat": testArchivedTaskChat,

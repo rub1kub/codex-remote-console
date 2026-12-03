@@ -821,9 +821,8 @@ function itemToMessage(item: ThreadItem): ChatMessage | null {
     const text = (item.content ?? [])
       .filter((part) => part.type === "text")
       .map((part) => part.text)
-      .join("\n")
-      .trim();
-    return text ? { id: item.id, role: "user", text } : null;
+      .join("\n");
+    return text.trim() ? { id: item.id, role: "user", text } : null;
   }
 
   if (item.type === "agentMessage") {
@@ -2947,14 +2946,13 @@ export default function App() {
     workspaceTaskId = `task-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     settings: TurnModelOptions = turnSettingsRef.current
   ) {
-    const clean = text.trim();
-    if ((!clean && inputItems.length === 0) || connectionRef.current !== "connected") return;
+    if ((!text.trim() && inputItems.length === 0) || connectionRef.current !== "connected") return;
 
     const profileId = selectedProfileIdRef.current;
     const threadId = activeThreadRef.current?.id;
-    const outgoing = { chatKey: workspaceChatKey(profileId, threadId ?? "new"), text: clean, attachments: taskAttachments, phase: "checkpoint" as const };
+    const outgoing = { chatKey: workspaceChatKey(profileId, threadId ?? "new"), text, attachments: taskAttachments, phase: "checkpoint" as const };
     pendingSends.current.set(workspaceTaskId, outgoing);
-    const title = previewText(clean || attachmentSummary(taskAttachments) || "Вложения");
+    const title = previewText(text || attachmentSummary(taskAttachments) || "Вложения");
     activeWorkspaceTaskIdRef.current = workspaceTaskId;
     upsertWorkspaceTask({
       id: workspaceTaskId,
@@ -2987,7 +2985,7 @@ export default function App() {
         id: `local-${workspaceTaskId}`,
         role: "user",
         text: [
-          clean,
+          text,
           taskAttachments.length ? `\n\nВложения: ${attachmentSummary(taskAttachments)}` : ""
         ].filter(Boolean).join("")
       }
@@ -3007,7 +3005,7 @@ export default function App() {
         type: "sendMessage",
         clientTaskId: workspaceTaskId,
         threadId,
-        text: clean,
+        text,
         input: inputItems,
         ...settings
       });
@@ -3020,10 +3018,9 @@ export default function App() {
   }
 
   function enqueueTask(text: string, inputItems: UserInput[] = [], taskAttachments: ComposerAttachment[] = []) {
-    const clean = text.trim();
-    if (!clean && inputItems.length === 0) return;
+    if (!text.trim() && inputItems.length === 0) return;
     const workspaceTaskId = `task-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-    const title = previewText(clean || attachmentSummary(taskAttachments) || "Вложения");
+    const title = previewText(text || attachmentSummary(taskAttachments) || "Вложения");
     replaceQueue([
       ...taskQueueRef.current,
       {
@@ -3031,7 +3028,7 @@ export default function App() {
         chatKey: workspaceChatKey(selectedProfileIdRef.current, activeThreadRef.current?.id ?? "new"),
         workspaceTaskId,
         settings: turnSettingsRef.current,
-        text: clean,
+        text,
         input: inputItems,
         attachments: taskAttachments,
         createdAt: Date.now()
@@ -4462,7 +4459,7 @@ export default function App() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const text = input.trim();
+    const text = input.trim() ? input : "";
     if (connection !== "connected" || loadingThreadId || steering || backgroundTask || fileImportQueues.has(composerKey)) return;
     if (openTemplateCommand(input)) return;
     const outgoingAttachments = attachments;
@@ -4702,7 +4699,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.90";
+  const appVersion = "1.11.91";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.91 - 2026-12-03
+
+- Sending or queueing a code snippet keeps its leading indentation, tabs, and trailing newlines. The transcript also preserves the lines of pasted user code when reopening a chat.
+
 ## 1.11.90 - 2026-12-03
 
 - Open a text attachment in the draft to read it before sending or removing it. Same-name files have separate numbered labels and exact byte sizes; Codex receives the original filenames and contents.

@@ -53,6 +53,6 @@ function attachmentToInput(attachment: ComposerAttachment): UserInput {
 
 export function attachmentsToInput(text: string, attachments: ComposerAttachment[]): UserInput[] {
   const input = attachments.map(attachmentToInput);
-  if (text.trim()) input.unshift({ type: "text", text: text.trim(), text_elements: [] });
+  if (text.trim()) input.unshift({ type: "text", text, text_elements: [] });
   return input;
 }

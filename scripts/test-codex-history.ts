@@ -131,16 +131,19 @@ async function testSteerContract() {
     if (method === "turn/steer") return { result: { turnId: "running" } };
     throw new Error(method);
   });
-  await bridge.sendTurn("Hello", "fixture");
+  const verbatim = "    subtotal = 2\n    total = subtotal + 3\n";
+  await bridge.sendTurn(verbatim, "fixture");
   assert(requests[0].method === "thread/resume" && requests[0].params.excludeTurns === true &&
     requests[1].method === "turn/start", "a historical send must attach without downloading history");
+  const expectedInput = JSON.stringify([{ type: "text", text: verbatim, text_elements: [] }]);
+  assert(JSON.stringify(requests[1].params.input) === expectedInput, "text-only turn/start changed indentation");
   for (const [thread, turn] of [["other", "running"], ["fixture", "finished"]]) {
     await bridge.steerTurn(thread, turn, "Clarification").then(() => { throw new Error("steer accepted a stale identity"); }, () => undefined);
   }
-  await bridge.steerTurn("fixture", "running", "Clarification");
+  await bridge.steerTurn("fixture", "running", verbatim);
   const steers = requests.filter(r => r.method === "turn/steer");
   assert(steers.length === 1 && steers[0].params.expectedTurnId === "running" && steers[0].params.threadId === "fixture", "wrong steer identity");
-  assert(JSON.stringify(steers[0].params.input).includes("Clarification"), "missing steer text");
+  assert(JSON.stringify(steers[0].params.input) === expectedInput, "turn/steer changed the submitted text");
   await bridge.resumeThread("other");
   const rpc = bridge as unknown as TestBridge;
   const completed = (threadId: string, turnId?: string) => rpc.handleLine(JSON.stringify({

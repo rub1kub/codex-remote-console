@@ -153,16 +153,26 @@ function markdownLineKind(line: string): MarkdownLineKind {
   return "text";
 }
 
-export function renderMarkdownBlock(text: string, keyPrefix: string, muted: boolean) {
+export function renderMarkdownBlock(text: string, keyPrefix: string, muted: boolean, userInput = false) {
   const lines = text.split(/\r\n?|\n/);
   const blocks: ReactNode[] = [];
   const textClass = `message-text ${muted ? "muted" : ""}`;
+  const isIndentedInput = (line: string) => userInput && /^(?: {4}| {0,3}\t)/.test(line);
   let index = 0;
   let blockIndex = 0;
 
   while (index < lines.length) {
     const kind = markdownLineKind(lines[index]);
     const key = `${keyPrefix}-block-${blockIndex++}`;
+
+    if (kind !== "blank" && isIndentedInput(lines[index])) {
+      // Pasted source is literal, including its initial indent. Re-parsing
+      // its lines as prose, lists or emphasis can change what the code says.
+      const start = index++;
+      while (index < lines.length && (isIndentedInput(lines[index]) || !lines[index].trim())) index++;
+      blocks.push(<pre key={key} className="message-code">{lines.slice(start, index).join("\n")}</pre>);
+      continue;
+    }
 
     if (kind === "blank") {
       index += 1;
@@ -241,10 +251,10 @@ export function renderMarkdownBlock(text: string, keyPrefix: string, muted: bool
     do {
       paragraph.push(lines[index]);
       index += 1;
-    } while (index < lines.length && markdownLineKind(lines[index]) === "text" && !tableHeader(lines, index));
+    } while (index < lines.length && !isIndentedInput(lines[index]) && markdownLineKind(lines[index]) === "text" && !tableHeader(lines, index));
     blocks.push(
       <p key={key} className={textClass}>
-        {renderInlineText(paragraph.join(" ").trim(), key)}
+        {renderInlineText(userInput ? paragraph.join("\n") : paragraph.join(" ").trim(), key)}
       </p>
     );
   }
@@ -265,6 +275,6 @@ export function renderTextBlocks(message: ChatMessage) {
     const key = `${message.id}-${index}`;
     return part.kind === "code"
       ? <CodeBlock key={key} blockKey={key} code={part.text} language={part.language} muted={Boolean(message.muted)} />
-      : renderMarkdownBlock(part.text, key, Boolean(message.muted));
+      : renderMarkdownBlock(part.text, key, Boolean(message.muted), message.role === "user");
   });
 }

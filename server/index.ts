@@ -839,12 +839,12 @@ export async function startServer(
           if (message.requestId === undefined) throw new Error("requestId is required.");
           bridge.respondRequest(message.requestId, message.result ?? {});
         } else if (message.type === "sendMessage") {
-          const text = message.text?.trim();
+          const text = message.text ?? "";
           const input = Array.isArray(message.input) ? message.input : [];
-          if (!text && input.length === 0) throw new Error("Message is empty.");
+          if (!text.trim() && input.length === 0) throw new Error("Message is empty.");
           reply({
             type: "turn",
-            result: await bridge.sendTurn(text ?? "", message.threadId, input, {
+            result: await bridge.sendTurn(text, message.threadId, input, {
               model,
               effort: typeof message.effort === "string" ? message.effort : null,
               serviceTier: typeof message.serviceTier === "string" ? message.serviceTier : null
@@ -852,7 +852,7 @@ export async function startServer(
           });
         } else if (message.type === "steerTurn") {
           if (!message.threadId || !message.expectedTurnId || !message.text?.trim()) throw new Error("Для уточнения нужны чат, активный шаг и текст.");
-          await bridge.steerTurn(message.threadId, message.expectedTurnId, message.text.trim());
+          await bridge.steerTurn(message.threadId, message.expectedTurnId, message.text);
           reply({ type: "steered", threadId: message.threadId, turnId: message.expectedTurnId });
         } else if (message.type === "interrupt") {
           if (!message.threadId || !message.expectedTurnId) throw new Error("Для остановки нужны чат и активный шаг.");

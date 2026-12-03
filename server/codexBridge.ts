@@ -150,15 +150,15 @@ function buildTurnParams(
 }
 
 function buildTurnInput(text: string, input: UserInput[] = []) {
-  const cleanText = text.trim();
+  const hasText = Boolean(text.trim());
   const nextInput = input.length
     ? input
-    : cleanText
-      ? [{ type: "text" as const, text: cleanText, text_elements: [] }]
+    : hasText
+      ? [{ type: "text" as const, text, text_elements: [] }]
       : [];
 
-  if (cleanText && !nextInput.some((item) => item.type === "text")) {
-    return [{ type: "text" as const, text: cleanText, text_elements: [] }, ...nextInput];
+  if (hasText && !nextInput.some((item) => item.type === "text")) {
+    return [{ type: "text" as const, text, text_elements: [] }, ...nextInput];
   }
 
   return nextInput;
@@ -349,7 +349,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       clientInfo: {
         name: "codex_remote_console",
         title: "Codex Remote Console",
-        version: "1.11.90"
+        version: "1.11.91"
       },
       capabilities: {
         experimentalApi: true
