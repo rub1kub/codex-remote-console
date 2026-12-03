@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { testStreamSelection } from "./test-stream-selection.mjs";
 
 export async function testChatRunMetrics(page, base) {
   page.setDefaultTimeout(5000);
@@ -76,6 +77,9 @@ export async function testChatRunMetrics(page, base) {
   await page.goto(base);
   await page.locator(".project-open").filter({ hasText: "Alpha" }).click(); await select("First");
   await run("Первая задача"); usage("First", 168);
+  await testStreamSelection(page,
+    delta => event("item/agentMessage/delta", "First", { itemId: "reply", delta }),
+    text => event("item/completed", "First", { item: { id: "reply", type: "agentMessage", text } }));
   const plan = (id, done, extra = {}) => event("turn/plan/updated", id, {
     plan: ["Разобрать", "Исправить", "Проверить"].map((step, index) => ({
       step, status: index < done ? "completed" : index === done ? "inProgress" : "pending"

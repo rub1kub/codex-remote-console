@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.85 - 2026-12-03
+
+- Selecting a phrase in a streaming assistant reply no longer loses the selection when more text arrives. Ordinary copy keeps the selected passage, independently of the copy-whole-reply button.
+
 ## 1.11.84 - 2026-12-03
 
 - File and skill suggestions follow the caret anywhere in a draft. Choosing a suggestion removes only the typed mention and returns the caret to that spot, without changing the rest of the message.

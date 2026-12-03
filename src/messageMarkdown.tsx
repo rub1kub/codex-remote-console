@@ -6,6 +6,7 @@ import type { ChatMessage } from "./types";
 import { tableCells, tableHeader } from "./markdownTable";
 import { markdownSections } from "./markdownFences";
 import { markdownCodeSpans } from "./markdownCodeSpans";
+import { SelectableReply } from "./SelectableReply";
 
 const lowlight = createLowlight(common);
 
@@ -85,8 +86,10 @@ const CodeBlock = memo(function CodeBlock({ code, language, muted, blockKey }: {
 });
 
 export const MessageContent = memo(function MessageContent({ message }: { message: ChatMessage }) {
+  const blocks = renderTextBlocks(message);
   return <>
-    <div className="message-content">{renderTextBlocks(message)}</div>
+    {message.role === "assistant" ? <SelectableReply messageId={message.id}>{blocks}</SelectableReply> :
+      <div className="message-content">{blocks}</div>}
     {message.role === "assistant" && message.text && <CopyText text={message.text} label="Скопировать ответ" compact />}
   </>;
 });
