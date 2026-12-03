@@ -1686,6 +1686,24 @@ html.theme-snap *::after {
   color: var(--text-2);
 }
 
+.attachment-chip .attachment-focus-path,
+.attachment-chip.mention:focus-visible .attachment-short-label {
+  display: none;
+}
+
+.attachment-chip.mention:focus-visible {
+  max-width: min(100%, 32rem);
+}
+
+.attachment-chip.mention:focus-visible .attachment-focus-path {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  max-height: 18vh;
+  overflow-y: auto;
+}
+
 .command-studio .composer-popover,
 .command-studio .composer-suggest,
 .command-studio .thread-context-menu {

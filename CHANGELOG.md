@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.73 - 2026-12-03
+
+- The composer distinguishes references to same-named files by their parent folders. Hover, keyboard focus and the remove button's accessible name reveal the full path without changing what is sent.
+
 ## 1.11.72 - 2026-12-03
 
 - After a desktop restart the task center distinguishes an unconfirmed turn from a live one, and an unsent queue item from an approval wait. Reconnecting does not resend either. Opening another window in the same run leaves live tasks alone.

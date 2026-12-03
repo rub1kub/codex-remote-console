@@ -59,8 +59,31 @@ export async function testFileMentions(page, base) {
   await reply("Beta:final", ["b/final.txt"]);
   await picker.getByRole("button", { name: "b/final.txt" }).click();
   assert.equal(await composer.inputValue(), "Проверь ");
-  await page.getByRole("button", { name: "Убрать вложение: final.txt" }).waitFor();
+  await page.getByRole("button", { name: "Убрать вложение: b/final.txt" }).waitFor();
+  const paths = ["Первый вариант", "Второй [пример]"].map(dir => "общая/" + dir + "/сводки/отчёт.md");
+  for (const path of paths) {
+    await composer.fill("Проверь @отчёт"); await pending("Beta:отчёт");
+    await reply("Beta:отчёт", paths);
+    await picker.getByRole("button", { name: path, exact: true }).click();
+  }
+  const chips = page.locator(".attachment-chip.mention");
+  const names = await chips.evaluateAll(nodes => nodes.map(n => n.getAttribute("aria-label")));
+  for (const path of paths) assert(names.includes("Убрать вложение: " + path), "missing accessible path: " + path);
+  const findChip = path => page.getByRole("button", { name: "Убрать вложение: " + path, exact: true });
+  for (const path of paths) {
+    const chip = findChip(path);
+    assert((await chip.getAttribute("title")).includes(path));
+    assert((await chip.innerText()).includes(path.split("/").slice(1).join("/")), "ambiguous visible label");
+  }
+  const unwanted = findChip(paths[0]);
+  await findChip("b/final.txt").press("Tab");
+  assert(await unwanted.evaluate(b => b === document.activeElement));
+  assert((await unwanted.innerText()).includes(paths[0]), "keyboard focus must reveal the full path");
+  await unwanted.press("Enter");
+  assert.equal(await unwanted.count(), 0);
+  assert(await findChip(paths[1]).evaluate(b => b === document.activeElement));
   await composer.press("Enter");
   await page.getByRole("alert").filter({ hasText: "Тест получил вложение" }).waitFor({ timeout: 5000 });
-  assert.deepEqual(submitted.input.filter(i => i.type === "mention").map(i => i.path), ["b/final.txt"]);
+  assert.deepEqual(submitted.input.filter(i => i.type === "mention").map(i => [i.name, i.path]),
+    [["final.txt", "b/final.txt"], ["отчёт.md", paths[1]]]);
 }

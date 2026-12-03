@@ -70,7 +70,8 @@ import { useThreadOrders } from "./useThreadOrders";
 import { DraftFileReads } from "./draftFileReads";
 import { useSkillCatalog } from "./useSkillCatalog";
 import { useChatCompaction } from "./useChatCompaction";
-import { attachmentsToInput, buildAttachmentFromFile, type ComposerAttachment } from "./composerAttachments";
+import { attachmentLabel, attachmentsToInput, buildAttachmentFromFile, type ComposerAttachment } from "./composerAttachments";
+import { ComposerAttachmentChip } from "./ComposerAttachmentChip";
 import { useThreadPins } from "./useThreadPins";
 import { useThreadHiding } from "./useThreadHiding";
 import { useThreadDeletions } from "./useThreadDeletions";
@@ -881,7 +882,7 @@ function packageScriptCommand(packageManager: string, script: string) {
 
 function attachmentSummary(attachments: ComposerAttachment[]) {
   if (attachments.length === 0) return "";
-  return attachments.map((item) => item.name).join(", ");
+  return attachments.map(item => attachmentLabel(item, attachments)).join(", ");
 }
 
 function parseReviewTarget(argument: string): ReviewTarget {
@@ -4655,7 +4656,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.72";
+  const appVersion = "1.11.73";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5869,26 +5870,8 @@ export default function App() {
             {attachments.length > 0 && (
               <div className="attachment-strip">
                 {attachments.map((attachment) => (
-                  <button
-                    key={attachment.id}
-                    type="button"
-                    className={`attachment-chip ${attachment.kind}`}
-                    onClick={(event) => removeAttachment(attachment.id, event.currentTarget)}
-                    aria-label={`Убрать вложение: ${attachment.name}`}
-                    title="Убрать вложение"
-                  >
-                    {attachment.kind === "image" && attachment.url ? (
-                      <img src={attachment.url} alt="" />
-                    ) : attachment.kind === "mention" ? (
-                      <FileText size={14} />
-                    ) : attachment.kind === "skill" ? (
-                      <Sparkles size={14} />
-                    ) : (
-                      <Paperclip size={14} />
-                    )}
-                    <span>{attachment.name}</span>
-                    <X size={12} />
-                  </button>
+                  <ComposerAttachmentChip key={attachment.id} attachment={attachment}
+                    label={attachmentLabel(attachment, attachments)} remove={removeAttachment} />
                 ))}
               </div>
             )}
