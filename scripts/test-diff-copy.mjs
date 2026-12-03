@@ -52,5 +52,6 @@ export async function testDiffCopy(page, base, dataDir) {
   await page.keyboard.press("Escape"); await dialog.waitFor({ state: "detached" });
   await writeFile(tracked, "baseline\n"); await open();
   assert(await copy.isDisabled()); assert((await dialog.locator("pre").textContent()).includes("?? new.txt"));
+  await dialog.getByText(/не входят в общий patch/).waitFor();
   assert.equal(await dialog.getByText("Скопировано").count(), 0); assert.deepEqual(errors, []);
 }

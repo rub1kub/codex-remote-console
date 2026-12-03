@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -68,4 +68,25 @@ export async function testChangedFileSelection(page, base, dataDir) {
     assert((await button.innerText()).includes(file.split("/")[0]), "both controls look like the same file");
   }
   await check(inspector.getByRole("button", { name: "Открыть изменения: " + files[0], exact: true }), files[0]);
+
+  const file = files[1];
+  git("rm", "--cached", "--", file);
+  git("-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "untrack fixture");
+  await writeFile(path.join(projectPath, file), "добавлено  \nбез переноса");
+  const expected = spawnSync("git", ["diff", "--no-index", "--no-ext-diff", "--minimal", "--", "/dev/null", file],
+    { cwd: projectPath, encoding: "utf8" });
+  assert.equal(expected.status, 1);
+  const statusBefore = git("status", "--short", "--", file);
+  const button = inspector.getByRole("button", { name: "Открыть изменения: " + file, exact: true });
+  await button.click();
+  const copy = dialog.getByRole("button", { name: "Копировать patch" }); await copy.waitFor();
+  assert(await copy.isEnabled(), "the selected untracked file has no patch");
+  await dialog.getByText("+добавлено", { exact: false }).waitFor();
+  await copy.click(); await dialog.getByText("Скопировано").waitFor();
+  assert.equal(await page.evaluate(() => window.copiedPatch), expected.stdout);
+  assert.equal(git("status", "--short", "--", file), statusBefore);
+  await page.keyboard.press("Escape"); assert.equal(await editor.inputValue(), "Мой черновик");
+  await writeFile(path.join(projectPath, file), "x".repeat(120001));
+  await button.click(); await copy.waitFor();
+  assert(await copy.isDisabled()); await dialog.getByText(/120 000 байт/).waitFor();
 }

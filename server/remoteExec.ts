@@ -679,6 +679,8 @@ export async function inspectProjectHealth(
   };
 }
 
+const FILE_PREVIEW_BYTES = 120000;
+
 export async function readProjectDiff(
   profile: CodexProfile,
   secrets: ConnectionSecrets,
@@ -699,14 +701,31 @@ export async function readProjectDiff(
         "done"
       ]
     : [];
+  const singleFile = cleanFiles.length === 1;
+  const statusCommand = `git --literal-pathspecs status --short${fileArgs}`;
   const command = [
     "set +e",
     ...projectConfinementPrelude,
     ...validateFileArgs,
     'if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then printf "__CODEX_REMOTE_SECTION__ status\\nnot a git repository\\n__CODEX_REMOTE_SECTION__ diff\\n"; exit 0; fi',
     'printf "__CODEX_REMOTE_SECTION__ status\\n"',
-    `git --literal-pathspecs status --short${fileArgs}`,
+    ...(singleFile ? [
+      `STATUS="$(${statusCommand})" || exit $?`,
+      'if [ -n "$STATUS" ]; then printf "%s\\n" "$STATUS"; fi'
+    ] : [statusCommand]),
     'printf "__CODEX_REMOTE_SECTION__ diff\\n"',
+    ...(singleFile ? [
+      'case "$STATUS" in "?? "*)',
+      `  TARGET=${shellQuote(cleanFiles[0])}`,
+      // Only a named, bounded regular file; never traverse an untracked directory
+      // or follow a symlink. The project-wide patch retains normal Git semantics.
+      `  if [ -n "$(find "./$TARGET" -prune -type f -size -${FILE_PREVIEW_BYTES + 1}c -print)" ] && [ "$(LC_ALL=C awk 'END {print NR}' < "./$TARGET")" -le 2000 ]; then`,
+      '    ROOT="$(git rev-parse --show-toplevel)" && PREFIX="$(git rev-parse --show-prefix)" || exit 2',
+      '    git -C "$ROOT" diff --no-index --no-ext-diff --no-textconv --minimal -- /dev/null "$PREFIX$TARGET"',
+      '    RC=$?; [ "$RC" -le 1 ] || exit "$RC"',
+      '  fi',
+      '  exit 0 ;; esac'
+    ] : []),
     `git --literal-pathspecs diff --no-ext-diff --minimal${fileArgs}`,
     `git --literal-pathspecs diff --cached --no-ext-diff --minimal${fileArgs}`
   ].join("\n");
@@ -890,8 +909,6 @@ export async function listProjectFiles(
   }
   return parseProjectFileListing(result.stdout, relativePath);
 }
-
-const FILE_PREVIEW_BYTES = 120000;
 
 export async function readProjectFile(
   profile: CodexProfile,

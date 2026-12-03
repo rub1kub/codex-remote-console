@@ -2695,7 +2695,7 @@ export default function App() {
         body: JSON.stringify(projectApiBody({ files: cleanFiles.map((file) => file.path) }))
       });
       const data = (await response.json()) as { diff?: ProjectDiff; error?: string };
-      if (!response.ok || !data.diff) {
+      if (!response.ok || !data.diff || (data.diff.exitCode != null && data.diff.exitCode !== 0)) {
         throw new Error(data.error || fallback);
       }
       return data.diff;
@@ -4711,7 +4711,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.102";
+  const appVersion = "1.11.103";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -6662,7 +6662,11 @@ export default function App() {
                       copy={() => navigator.clipboard.writeText(diffPanel.result?.diff || "")} />
                   </div>
                   <div className="diff-lines">
-                    {(diffPanel.result?.diff || "Diff пустой.").split("\n").map((line, index) => (
+                    {(diffPanel.result?.diff || (/^\?\? /m.test(diffPanel.result?.status ?? "")
+                      ? diffPanel.caption
+                        ? "Файл вне индекса. Предпросмотр доступен для отдельного обычного файла до 120 000 байт и 2 000 строк."
+                        : "Новые файлы вне индекса не входят в общий patch. Откройте нужный файл отдельно, чтобы посмотреть его изменения."
+                      : "Diff пустой.")).split("\n").map((line, index) => (
                       <code key={`${index}-${line.slice(0, 18)}`} className={diffLineClass(line)}>
                         {line || " "}
                       </code>

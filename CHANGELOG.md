@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.103 - 2026-12-03
+
+- Selecting a new, untracked file shows its additions and lets you copy its patch without staging it. The project-wide patch still excludes untracked files.
+
 ## 1.11.102 - 2026-12-03
 
 - Project Health reports a failed Codex version check even when the executable exists. The connection banner and repair card agree on the affected machine and no longer blame a missing platform package without evidence.

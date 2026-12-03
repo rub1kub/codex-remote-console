@@ -134,6 +134,17 @@ async function verifyProjectCommands(profile, canonicalRoot, label) {
   assert(outsideDiff.exitCode !== 0, `${label}: outside symlink diff path was not blocked`);
   const magicDiff = await readProjectDiff(profile, {}, [":(top)**"]);
   assert(!magicDiff.diff, `${label}: git pathspec magic was interpreted`);
+  const sub = { ...profile, projectPath: path.join(profile.projectPath, "notes") };
+  const added = await readProjectDiff(sub, {}, ["untracked.txt"]);
+  assert(added.exitCode === 0 && added.diff.includes("+++ b/notes/untracked.txt\n") &&
+    added.diff.includes("+untracked content\n"), `${label}: wrong new-file patch from a nested project`);
+  const literal = await readProjectDiff(sub, {}, ["qa ; [1].txt"]);
+  assert(literal.diff.includes("+literal filename"), `${label}: lost a literal metacharacter path`);
+  for (const hidden of ["notes", "notes/ignored.txt", "notes/large.txt", "notes/many-lines.txt"]) {
+    const result = await readProjectDiff(profile, {}, [hidden]);
+    assert(!result.diff, `${label}: unexpected new-file patch for ${hidden}`);
+  }
+  assert(!diff.diff.includes("+untracked content"), `${label}: project-wide patch now includes untracked contents`);
 }
 
 async function verifySearchExcerpts(profile, root, fixtureRoot) {
@@ -199,6 +210,11 @@ async function main() {
     await writeFile(path.join(root, "tracked-unstaged.txt"), "committed unstaged content\nunstaged change  \n");
     await mkdir(path.join(root, "notes"));
     await writeFile(path.join(root, "notes", "untracked.txt"), "untracked content\n");
+    await writeFile(path.join(root, "notes/qa ; [1].txt"), "literal filename\n");
+    await writeFile(path.join(root, ".git/info/exclude"), "ignored.txt\n");
+    await writeFile(path.join(root, "notes/ignored.txt"), "ignored\n");
+    await writeFile(path.join(root, "notes/large.txt"), "x".repeat(120001));
+    await writeFile(path.join(root, "notes/many-lines.txt"), "\n".repeat(2001));
 
     await writeFile(path.join(outside, "secret.txt"), "must not be exposed\n");
     await symlink(path.join(outside, "secret.txt"), path.join(root, "outside-file.txt"));
