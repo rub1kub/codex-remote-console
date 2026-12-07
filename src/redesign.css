@@ -2486,6 +2486,9 @@ html.theme-snap *::after {
   display: grid;
   min-width: 0;
 }
+.app-portal.command-studio .project-workbench-toolbar-actions .icon-button[aria-disabled="true"] {
+  cursor: progress;
+}
 .app-portal.command-studio .project-workbench :is(.project-workbench-branch-summary span, .project-workbench-section-title span,
   .project-workbench-muted, .project-workbench-status-code, .project-workbench-form-meta, .project-workbench-editor-meta) {
   color: var(--text-2);

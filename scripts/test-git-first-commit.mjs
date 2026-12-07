@@ -70,6 +70,36 @@ export async function testGitFirstCommit(page, base, dataDir) {
   await push.press("Enter"); await confirm.waitFor();
   await page.keyboard.press("Escape"); await confirm.waitFor({ state: "detached" });
   assert(await push.evaluate(el => el === document.activeElement));
+
+  const oid = git("rev-parse", "HEAD").trim();
+  const branchSummary = panel.locator(".project-workbench-branch-summary");
+  const currentBranch = panel.locator(".project-workbench-branch-row.current");
+  const refresh = panel.getByRole("button", { name: "Обновить статус Git", exact: true });
+  await panel.locator(".project-workbench-branches summary").click();
+  await currentBranch.getByText("main", { exact: true }).waitFor();
+  assert.equal(git("status", "--porcelain"), "");
+  git("switch", "--quiet", "--detach", "HEAD");
+  await refresh.press("Enter");
+  await currentBranch.waitFor({ state: "detached" });
+  assert(await push.isDisabled());
+  const describedBy = await push.getAttribute("aria-describedby");
+  assert(describedBy, "detached HEAD disables Push without explaining how to proceed");
+  const reason = panel.locator(`[id="${describedBy}"]`);
+  assert(await reason.isVisible());
+  assert.match(await reason.textContent(), /создайте ветку.*переключитесь/u);
+  assert.equal(await branchSummary.locator("strong").textContent(), "Вне ветки");
+  assert.equal(await branchSummary.locator("span").textContent(), "Коммит " + oid.slice(0, 7));
+  assert.equal(await branchSummary.locator("span").getAttribute("title"), oid);
+  const refreshFocus = () => refresh.evaluate(el => document.activeElement === el ? "refresh" : document.activeElement?.tagName);
+  assert.equal(await refreshFocus(), "refresh", "updating Git status lost keyboard focus");
+
+  git("switch", "--quiet", "main");
+  await refresh.press("Enter");
+  await currentBranch.getByText("main", { exact: true }).waitFor();
+  assert(await push.isEnabled());
+  assert.equal(await reason.count(), 0);
+  assert.equal(await branchSummary.locator("strong").textContent(), "main");
+  assert.equal(await refreshFocus(), "refresh", "refresh focus did not survive returning to a branch");
   await page.keyboard.press("Escape"); await panel.waitFor({ state: "detached" });
   assert.equal(await draft.inputValue(), "Мой черновик");
   assert.deepEqual(pushes, []);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.116 - 2026-12-08
+
+- The Git panel shows the current commit in detached HEAD and explains why Push requires a branch.
+- Refreshing Git status keeps keyboard focus on the refresh button.
+
 ## 1.11.115 - 2026-12-08
 
 - Jumping to the latest message keeps keyboard focus in the chat history, so Page Up and End still work.

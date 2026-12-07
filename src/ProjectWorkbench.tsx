@@ -530,7 +530,14 @@ export function ProjectWorkbench({
   const stagedSelection = gitStatus?.files.filter(file => file.staged && selectedPaths.includes(file.path)) ?? [];
   const unstagedSelection = gitStatus?.files.filter(file => file.unstaged && selectedPaths.includes(file.path)) ?? [];
   const stagedCount = gitStatus?.files.filter((file) => file.staged).length ?? 0;
-  const needsFirstCommit = Boolean(gitStatus?.branch.head && gitStatus.branch.oid === null);
+  const gitBranch = gitStatus?.branch;
+  const detachedHead = gitBranch?.head === "(detached)";
+  const detachedCommit = detachedHead ? gitBranch?.oid : undefined;
+  const pushHint = detachedHead
+    ? "Чтобы выполнить Push, создайте ветку из этого коммита или переключитесь на существующую."
+    : gitBranch?.head && gitBranch.oid === null
+      ? "Чтобы отправить ветку, сначала создайте коммит."
+      : null;
   const agentsDirty = Boolean(agentsFile && agentsContent !== agentsFile.content);
   const agentsBytes = utf8Size(agentsContent);
   const agentsTooLarge = agentsBytes > MAX_AGENTS_FILE_BYTES;
@@ -886,8 +893,10 @@ export function ProjectWorkbench({
                 <div className="project-workbench-branch-summary">
                   <GitBranch size={17} aria-hidden="true" />
                   <div>
-                    <strong>{gitStatus?.branch.head || "Нет ветки"}</strong>
-                    <span>{gitStatus?.branch.upstream || "Upstream не задан"}</span>
+                    <strong>{detachedHead ? "Вне ветки" : gitBranch?.head || "Нет ветки"}</strong>
+                    {detachedHead
+                      ? detachedCommit && <span title={detachedCommit}>Коммит {detachedCommit.slice(0, 7)}</span>
+                      : <span>{gitBranch?.upstream || "Upstream не задан"}</span>}
                   </div>
                 </div>
                 <div className="project-workbench-toolbar-actions">
@@ -899,8 +908,11 @@ export function ProjectWorkbench({
                   <button
                     type="button"
                     className="icon-button"
-                    onClick={() => void loadGit(undefined, true)}
-                    disabled={gitLoading || Boolean(gitAction)}
+                    onClick={() => {
+                      if (!gitLoading && !gitAction) void loadGit(undefined, true);
+                    }}
+                    disabled={Boolean(gitAction)}
+                    aria-disabled={gitLoading || undefined}
                     aria-label="Обновить статус Git"
                     title="Обновить"
                   >
@@ -999,8 +1011,8 @@ export function ProjectWorkbench({
                       </span>
                       <span>В индексе: {stagedCount}</span>
                     </div>
-                    {needsFirstCommit && <span className="project-workbench-muted" id="project-workbench-first-commit">
-                      Чтобы отправить ветку, сначала создайте коммит.
+                    {pushHint && <span className="project-workbench-muted" id="project-workbench-push-hint">
+                      {pushHint}
                     </span>}
                     <div className="project-workbench-commit-actions">
                       <button
@@ -1019,9 +1031,9 @@ export function ProjectWorkbench({
                           Boolean(gitAction) || gitLoading ||
                           !gitStatus.branch.oid ||
                           !gitStatus.branch.head ||
-                          gitStatus.branch.head === "(detached)"
+                          detachedHead
                         }
-                        aria-describedby={needsFirstCommit ? "project-workbench-first-commit" : undefined}
+                        aria-describedby={pushHint ? "project-workbench-push-hint" : undefined}
                         onClick={() => setPushConfirmation(gitStatus.branch.head)}
                       >
                         <Upload size={15} aria-hidden="true" />
