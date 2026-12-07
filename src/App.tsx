@@ -73,7 +73,7 @@ import { DraftFileReads } from "./draftFileReads";
 import { useSkillCatalog } from "./useSkillCatalog";
 import { useComposerMention } from "./useComposerMention";
 import { useChatCompaction } from "./useChatCompaction";
-import { attachmentLabel, attachmentsToInput, buildAttachmentFromFile, type ComposerAttachment } from "./composerAttachments";
+import { attachmentLabel, attachmentsToInput, buildAttachmentFromFile, hasFileMention, type ComposerAttachment } from "./composerAttachments";
 import { ComposerAttachmentChip } from "./ComposerAttachmentChip";
 import { ChangedFileButton } from "./ChangedFileButton";
 import { useThreadPins } from "./useThreadPins";
@@ -1447,6 +1447,7 @@ export default function App() {
   const steerNotice = turnSteering.notices[composerKey];
   const steering = steerNotice?.phase === "sending";
   const attachments = attachmentDrafts[composerKey] ?? [];
+  const filePreviewAlreadyAttached = Boolean(filePanel.file && hasFileMention(attachments, filePanel.file.path));
   const readingFiles = fileFeedback[composerKey]?.reading ?? false;
   const attachmentNotice = fileFeedback[composerKey]?.notice ?? "";
   function updateFileFeedback(change: { reading?: boolean; notice?: string }, key = composerKey) {
@@ -2991,6 +2992,12 @@ export default function App() {
   }
 
   function addMentionAttachment(file: FileSearchResult) {
+    // Use the current owner rather than the last render: a repeated press
+    // may arrive before the panel has rendered its confirmation.
+    if (hasFileMention(attachmentDraftsRef.current[composerKey] ?? [], file.path)) {
+      updateFileFeedback({ notice: `Файл уже в черновике: ${file.path}.` });
+      return true;
+    }
     return addReferenceAttachment({
       id: `mention-${Date.now()}-${file.path}`,
       name: file.label || file.path.split("/").pop() || file.path,
@@ -4900,7 +4907,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.127";
+  const appVersion = "1.11.128";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7275,15 +7282,18 @@ export default function App() {
                       <div>
                         <button
                           type="button"
-                          className="secondary-button"
-                          disabled={attachments.length >= maxComposerAttachments}
-                          onClick={() => addMentionAttachment({
-                            path: filePanel.file!.path,
-                            label: basenameOf(filePanel.file!.path)
-                          })}
+                          className="secondary-button file-attach-button"
+                          aria-disabled={filePreviewAlreadyAttached || undefined}
+                          disabled={!filePreviewAlreadyAttached && attachments.length >= maxComposerAttachments}
+                          onClick={() => {
+                            const file = filePanel.file;
+                            if (!file || filePreviewAlreadyAttached) return;
+                            addMentionAttachment({ path: file.path, label: basenameOf(file.path) });
+                          }}
                         >
-                          <Paperclip size={14} />
-                          {attachments.length >= maxComposerAttachments ? `Лимит: ${maxComposerAttachments} вложений` : "Вложить"}
+                          {filePreviewAlreadyAttached ? <Check size={14} aria-hidden="true" /> : <Paperclip size={14} aria-hidden="true" />}
+                          {filePreviewAlreadyAttached ? "Вложено"
+                            : attachments.length >= maxComposerAttachments ? `Лимит: ${maxComposerAttachments} вложений` : "Вложить"}
                         </button>
                         <button
                           type="button"
@@ -7300,6 +7310,9 @@ export default function App() {
                         <FileCopyActions key={filePanel.file.path} file={filePanel.file} />
                       </div>
                     </div>
+                    <span className="file-attach-status" role="status" aria-atomic="true">
+                      {filePreviewAlreadyAttached ? "Файл уже в черновике." : ""}
+                    </span>
                     {filePanel.file.binary ? (
                       <div className="file-empty-preview">Бинарный файл. Предпросмотр скрыт.</div>
                     ) : preview?.notice ? (

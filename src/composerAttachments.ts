@@ -8,6 +8,10 @@ export type ComposerAttachment = { id: string; name: string } & (
   | { kind: "mention" | "skill"; path: string }
 );
 
+export function hasFileMention(attachments: readonly ComposerAttachment[], path: string) {
+  return attachments.some(attachment => attachment.kind === "mention" && attachment.path === path);
+}
+
 // Keep ordinary chips compact. For name collisions show just enough parent
 // directories to distinguish the references; never rewrite the path sent to Codex.
 export function attachmentLabel(item: ComposerAttachment, siblings: ComposerAttachment[]) {

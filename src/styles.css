@@ -2980,6 +2980,19 @@ textarea:focus {
   gap: 6px;
 }
 
+.file-preview-head .file-attach-button[aria-disabled="true"] {
+  cursor: default;
+}
+
+.file-attach-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .file-preview-content,
 .terminal-output,
 .raw-details pre {

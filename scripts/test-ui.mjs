@@ -56,6 +56,7 @@ import { testTaskCenterFocus } from "./test-task-center-focus.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testGitFirstCommit } from "./test-git-first-commit.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
+import { testProjectFileAttachments } from "./test-project-file-attachments.mjs";
 import { testFileNavigation } from "./test-file-navigation.mjs";
 import { testAppUpdates } from "./test-app-updates.mjs";
 import { testProjectDestinations } from "./test-project-destinations.mjs";
@@ -79,6 +80,7 @@ const focusedChecks = {
   "thread-selection": (page, base) => testThreadSelection(page, base, capture),
   "project-chat-restore": testProjectChatRestore,
   "file-navigation": (page, base) => testFileNavigation(page, base, dataDir),
+  "project-file-attachments": (page, base) => testProjectFileAttachments(page, base, dataDir, capture),
   "thread-titles": testThreadTitles,
   "draft-whitespace": testDraftWhitespace,
   "approval-source": testApprovalSource,

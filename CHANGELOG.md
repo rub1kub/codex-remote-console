@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.128 - 2026-12-08
+
+- The Files panel shows which file is already attached, and selecting the same path again leaves one reference in the draft.
+
 ## 1.11.127 - 2026-12-08
 
 - The task center returns keyboard focus to the current filter when the focused task leaves the list.
