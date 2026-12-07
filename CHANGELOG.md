@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.127 - 2026-12-08
+
+- The task center returns keyboard focus to the current filter when the focused task leaves the list.
+
 ## 1.11.126 - 2026-12-08
 
 - Diff shows readable filenames in Git status and patch headers, wraps long paths, and still copies the original patch.

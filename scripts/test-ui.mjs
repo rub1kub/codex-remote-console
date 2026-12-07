@@ -52,6 +52,7 @@ import { testCliDiagnostics } from "./test-cli-diagnostics.mjs";
 import { testArchivedTaskChat } from "./test-archived-task-chat.mjs";
 import { testSettingsExit } from "./test-settings-exit.mjs";
 import { testApprovalSource } from "./test-approval-source.mjs";
+import { testTaskCenterFocus } from "./test-task-center-focus.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testGitFirstCommit } from "./test-git-first-commit.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
@@ -81,6 +82,7 @@ const focusedChecks = {
   "thread-titles": testThreadTitles,
   "draft-whitespace": testDraftWhitespace,
   "approval-source": testApprovalSource,
+  "task-center-focus": (page, base) => testTaskCenterFocus(page, base, capture),
   "settings-exit": testSettingsExit,
   "archived-task-chat": testArchivedTaskChat,
   "cli-command-path": (page, base) => testCliCommandPath(page, base, dataDir),

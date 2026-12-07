@@ -9,7 +9,7 @@ import {
   Inbox,
   X
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDialogFocus } from "./useDialogFocus";
 import type { CSSProperties } from "react";
 
@@ -171,6 +171,8 @@ export function TaskCenter({
   const [detailId, setDetailId] = useState<string | null>(null);
   const tabGroupId = useId();
   const dialog = useRef<HTMLElement>(null);
+  const selectedTab = useRef<HTMLButtonElement>(null);
+  const focusedCard = useRef<HTMLButtonElement | null>(null);
   useDialogFocus(dialog, rendered && open && variant === "drawer");
   const activeFilter = filter ?? internalFilter;
   const unreadCount = tasks.reduce((count, task) => count + (task.unread ? 1 : 0), 0);
@@ -180,6 +182,17 @@ export function TaskCenter({
       .sort((left, right) => right.updatedAt - left.updatedAt),
     [activeFilter, tasks]
   );
+
+  useLayoutEffect(() => {
+    if (!open) {
+      focusedCard.current = null;
+    } else if (focusedCard.current && !focusedCard.current.isConnected) {
+      focusedCard.current = null;
+      // A status update can remove the focused card while the filter stays
+      // open. Don't move focus if another control already received it.
+      if (document.activeElement === document.body) selectedTab.current?.focus({ preventScroll: true });
+    }
+  }, [open, visibleTasks]);
 
   useEffect(() => {
     if (open) {
@@ -233,7 +246,7 @@ export function TaskCenter({
         {unreadCount > 0 && onMarkAllRead && (
           <button type="button" style={iconButtonStyle} onClick={() => {
             // This button disappears after marking the last unread task.
-            dialog.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus();
+            selectedTab.current?.focus();
             onMarkAllRead();
           }} aria-label="Отметить все как прочитанные" title="Отметить все как прочитанные">
             <Check size={16} aria-hidden="true" />
@@ -253,6 +266,7 @@ export function TaskCenter({
           return (
             <button
               key={option.value}
+              ref={selected ? selectedTab : undefined}
               type="button"
               role="tab"
               id={tabGroupId + option.value}
@@ -306,6 +320,17 @@ export function TaskCenter({
               type="button"
               aria-expanded={!opensChat ? expanded : undefined}
               className={`task-center-item ${task.status}${task.unread ? " unread" : ""}`}
+              onFocus={event => { focusedCard.current = event.currentTarget; }}
+              onBlur={event => {
+                const card = event.currentTarget;
+                // A blur during DOM removal can fire while the old node still
+                // exists. Wait until this commit has removed or retained it.
+                queueMicrotask(() => {
+                  if (focusedCard.current === card && card.isConnected && document.activeElement !== card) {
+                    focusedCard.current = null;
+                  }
+                });
+              }}
               style={{ display: "grid", gridTemplateColumns: "22px minmax(0, 1fr) auto", alignItems: "start", gap: 8, width: "100%", minWidth: 0, padding: "10px 9px", border: "1px solid var(--sidebar-border, #dfe3df)", borderRadius: 8, background: task.unread ? "color-mix(in srgb, #168a75 8%, var(--chat-bg, #ffffff))" : "var(--chat-bg, #ffffff)", color: "inherit", cursor: onSelectTask || onMarkRead ? "pointer" : "default", textAlign: "left" }}
               onClick={() => {
                 if (task.unread) onMarkRead?.(task.id);
