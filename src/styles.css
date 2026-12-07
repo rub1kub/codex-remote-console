@@ -3416,7 +3416,8 @@ textarea:focus {
   border: 1px solid #f0b9b9;
 }
 
-.secret-card button:disabled {
+.secret-card button:disabled,
+.secret-card button[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.45;
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.124 - 2026-12-08
+
+- Server settings show a failed password storage check in the card and disable deletion until the status is confirmed.
+
 ## 1.11.123 - 2026-12-08
 
 - Diff labels staged and working-tree changes separately and lets you copy either patch on its own.

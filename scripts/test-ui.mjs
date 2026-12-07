@@ -33,6 +33,7 @@ import { testSidebarWidth } from "./test-sidebar-width.mjs";
 import { testNarrowChatLayout } from "./test-narrow-chat-layout.mjs";
 import { testMcpRuntimeStatus } from "./test-mcp-runtime-status.mjs";
 import { testAccountRateLimits } from "./test-account-rate-limits.mjs";
+import { testSecretStatus } from "./test-secret-status.mjs";
 import { testTransportRecovery } from "./test-transport-recovery.mjs";
 import { testApprovalInput } from "./test-approval-input.mjs";
 import { testTerminalInput } from "./test-terminal-input.mjs";
@@ -67,6 +68,7 @@ const focusedChecks = {
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "mcp-runtime-status": testMcpRuntimeStatus,
   "account-rate-limits": (page, base) => testAccountRateLimits(page, base, capture),
+  "secret-status": (page, base) => testSecretStatus(page, base, capture),
   "profile-mode-validation": (page, base) => testProfileModeValidation(page, base, dataDir, capture),
   "narrow-chat-layout": testNarrowChatLayout,
   "thread-metadata-scope": testThreadMetadataScope,

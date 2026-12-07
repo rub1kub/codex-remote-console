@@ -269,6 +269,9 @@ type AppUpdatePanelState = {
   result?: AppUpdateStatus;
   error?: string;
 };
+type SecretStatusState = { phase: "idle" | "loading" | "failed" }
+  | { phase: "ready"; result: SecretStoreStatus };
+const secretStatusCheckFailed = "Не удалось проверить хранилище паролей.";
 type ForkSource = { id: string; title: string };
 type ForkNotice = { phase: "pending"; source: ForkSource }
   | { phase: "failed"; source: ForkSource; reason: string }
@@ -1424,7 +1427,9 @@ export default function App() {
     terminalSessionRef.current = next;
     renderTerminalSession(next);
   }
-  const [secretStatus, setSecretStatus] = useState<SecretStoreStatus | null>(null);
+  const [secretState, setSecretState] = useState<SecretStatusState>({ phase: "idle" });
+  const secretStatus = secretState.phase === "ready" ? secretState.result : null;
+  const secretCheckRef = useRef<symbol | null>(null);
   const [appUpdates, setAppUpdates] = useState<Partial<Record<AppPreferences["appUpdateChannel"], AppUpdatePanelState>>>({});
   const pendingUpdateChecks = useRef(new Set<AppPreferences["appUpdateChannel"]>());
   const appUpdate = appUpdates[preferences.appUpdateChannel] || { loading: false };
@@ -1865,6 +1870,10 @@ export default function App() {
   const hasStoredSecret = Boolean(
     selectedProfileId && secretStatus?.storedProfileIds.includes(selectedProfileId)
   );
+  const secretStatusLabel = secretState.phase === "loading" ? "Проверяю хранилище паролей…"
+    : secretState.phase === "failed" ? secretStatusCheckFailed
+    : secretStatus?.available ? (hasStoredSecret ? "Пароль сохранён" : "Пароль не сохранён")
+    : secretStatus?.reason || "Статус хранилища неизвестен";
   const editingSameEndpoint = editingProfile?.mode === "ssh" && endpointKey(editingProfile) === endpointKey(draft);
   const draftHasStoredSecret = editingSameEndpoint && secretStatus?.storedProfileIds.includes(editingProfile.id);
   const appUpdateLabel = appUpdate.loading
@@ -2496,16 +2505,32 @@ export default function App() {
     };
   }
 
-  async function loadSecretStatus() {
+  function publishSecretStatus(result: SecretStoreStatus) {
+    secretCheckRef.current = null;
+    setSecretState({ phase: "ready", result });
+  }
+
+  async function loadSecretStatus(source: "startup" | "manual" | "endpoint-change" = "startup") {
+    // A check begun before changing the endpoint cannot confirm the new one.
+    if (secretCheckRef.current && source !== "endpoint-change") return;
+    const request = Symbol();
+    secretCheckRef.current = request;
+    setSecretState({ phase: "loading" });
     try {
-      const response = await fetch("/api/secrets");
-      const data = (await response.json()) as { secrets?: SecretStoreStatus; error?: string };
-      if (!response.ok || !data.secrets) {
-        throw new Error(data.error || "Не удалось прочитать статус секретов.");
+      const response = await fetch("/api/secrets", { signal: AbortSignal.timeout(15000) });
+      const data = (await response.json()) as { secrets?: SecretStoreStatus } | null;
+      const result = data?.secrets;
+      if (!response.ok || typeof result?.available !== "boolean" || !Array.isArray(result.storedProfileIds)) {
+        throw new Error(secretStatusCheckFailed);
       }
-      setSecretStatus(data.secrets);
-    } catch (secretError) {
-      addLog(secretError instanceof Error ? secretError.message : "Ошибка secret store.");
+      if (secretCheckRef.current !== request) return;
+      publishSecretStatus(result);
+      if (source === "manual") addLog("Статус хранилища паролей обновлён.");
+    } catch {
+      if (secretCheckRef.current !== request) return;
+      secretCheckRef.current = null;
+      setSecretState({ phase: "failed" });
+      addLog(secretStatusCheckFailed);
     }
   }
 
@@ -2529,7 +2554,7 @@ export default function App() {
     if (!response.ok) throw new Error("Не удалось записать пароль в защищённое хранилище.");
     const data = await response.json() as { secrets: SecretStoreStatus };
     if (!data.secrets?.storedProfileIds.includes(profile.id)) throw new Error("Запись пароля не подтверждена.");
-    setSecretStatus(data.secrets);
+    publishSecretStatus(data.secrets);
     keepTemporaryPassword(profile);
     return true;
   }
@@ -2565,7 +2590,7 @@ export default function App() {
       if (!response.ok || !data.secrets) {
         throw new Error(data.error || "Не удалось удалить пароль.");
       }
-      setSecretStatus(data.secrets);
+      publishSecretStatus(data.secrets);
       const profile = profiles.find(item => item.id === profileId);
       if (profile) keepTemporaryPassword(profile);
       addLog("Сохраненный пароль удален");
@@ -4742,7 +4767,7 @@ export default function App() {
         }
       } else if (editingProfile && endpointKey(editingProfile) !== endpointKey(profile)) {
         keepTemporaryPassword(profile);
-        await loadSecretStatus();
+        await loadSecretStatus("endpoint-change");
       }
       // Saving a different profile is not a switch of the live bridge.
       if (connectionRef.current === "idle") setSelectedProfileId(profile.id);
@@ -4880,7 +4905,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.123";
+  const appVersion = "1.11.124";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6457,7 +6482,7 @@ export default function App() {
                       autoComplete="current-password"
                     />
                   </div>
-                  <small>{secretStatus?.available === false
+                  <small>{secretState.phase === "failed" ? secretStatusCheckFailed : secretStatus?.available === false
                     ? "Защищённое хранилище недоступно. Пароль будет действовать только в этом окне."
                     : draftHasStoredSecret
                       ? "Пароль уже сохранён. Оставьте поле пустым, чтобы не менять его."
@@ -8049,18 +8074,13 @@ export default function App() {
                 </div>
               )}
               <div className="secret-card">
-                <div>
-                  <KeyRound size={15} />
-                  <span>
-                    {secretStatus?.available
-                      ? hasStoredSecret
-                        ? "Пароль сохранен"
-                        : "Пароль не сохранен"
-                      : secretStatus?.reason || "Статус хранилища неизвестен"}
-                  </span>
+                <div role="status">
+                  <KeyRound size={15} aria-hidden="true" />
+                  <span>{secretStatusLabel}</span>
                 </div>
                 <div>
-                  <button type="button" className="secondary-button" onClick={() => void loadSecretStatus()}>
+                  <button type="button" className="secondary-button" aria-disabled={secretState.phase === "loading"}
+                    onClick={() => void loadSecretStatus("manual")}>
                     <RefreshCw size={14} />
                     Статус
                   </button>
