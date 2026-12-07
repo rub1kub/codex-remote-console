@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.121 - 2026-12-08
+
+- The instructions panel explains when `AGENTS.md` disappears during editing and keeps your changes until you confirm a reload.
+
 ## 1.11.120 - 2026-12-08
 
 - The selected chat stays visible in forced-colors mode, with a different outline from keyboard focus.

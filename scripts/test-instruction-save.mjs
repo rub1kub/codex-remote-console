@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 
 export async function testInstructionSave(page, base, dataDir) {
@@ -83,4 +83,38 @@ export async function testInstructionSave(page, base, dataDir) {
   await page.getByText(/Текущая ревизия на сервере/).waitFor();
   assert.equal(await editor.inputValue(), "Первый текст!?");
   assert.equal(await readFile(path.join(projectPath, "AGENTS.md"), "utf8"), "Другая ревизия");
+
+  await page.getByRole("button", { name: "Загрузить актуальную", exact: true }).click();
+  await prompt.getByRole("button", { name: "Загрузить заново", exact: true }).click();
+  await page.getByText("AGENTS.md загружен заново.", { exact: true }).waitFor();
+  assert.equal(await editor.inputValue(), "Другая ревизия");
+  const file = path.join(projectPath, "AGENTS.md"), backup = path.join(projectPath, "AGENTS.backup.md");
+  await editor.fill("Сохранить черновик после исчезновения файла");
+  await rename(file, backup);
+  const request = await holdSave(() => save.press("Enter"));
+  const missing = await request.fetch();
+  assert.equal(missing.status(), 409);
+  assert.equal((await missing.json()).currentRevision, "missing");
+  await request.fulfill({ response: missing });
+  const warning = page.getByRole("alert").filter({ hasText: "AGENTS.md" });
+  await warning.waitFor();
+  assert.match(await warning.textContent(), /AGENTS\.md больше нет в папке проекта/u, "missing AGENTS.md is reported as an ordinary revision");
+  assert.equal(await editor.inputValue(), "Сохранить черновик после исчезновения файла");
+  await assert.rejects(readFile(file), { code: "ENOENT" });
+  const refreshState = page.getByRole("button", { name: "Перечитать состояние", exact: true });
+  await refreshState.press("Enter"); await prompt.waitFor();
+  await page.keyboard.press("Escape"); await prompt.waitFor({ state: "detached" });
+  assert(await focused(editor));
+  assert.equal(await editor.inputValue(), "Сохранить черновик после исчезновения файла");
+  await refreshState.press("Enter");
+  await prompt.getByRole("button", { name: "Перечитать состояние", exact: true }).click();
+  await page.getByText("Файл отсутствует", { exact: true }).waitFor();
+  assert.equal(await editor.inputValue(), "");
+  await editor.fill("Явное создание\n");
+  const recreate = await holdSave(() => save.press("Enter"));
+  assert.equal(recreate.request().postDataJSON().expectedRevision, "missing");
+  const created = await recreate.fetch(); assert(created.ok()); await recreate.fulfill({ response: created });
+  await page.getByText(/AGENTS\.md сохранён/).waitFor();
+  assert.equal(await readFile(file, "utf8"), "Явное создание\n");
+  assert.equal(await readFile(backup, "utf8"), "Другая ревизия");
 }

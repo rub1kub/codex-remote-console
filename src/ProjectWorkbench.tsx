@@ -149,6 +149,7 @@ type ApiErrorBody = {
 
 const MAX_COMMIT_MESSAGE_BYTES = 16 * 1024;
 const MAX_AGENTS_FILE_BYTES = 128 * 1024;
+const missingAgentsRevision = "missing";
 
 const tabs: Array<{
   id: WorkbenchTab;
@@ -278,7 +279,6 @@ function isoDateFromEpoch(value: number) {
 }
 
 function shortRevision(revision: string) {
-  if (revision === "missing") return "новый файл";
   return revision.startsWith("sha256:") ? revision.slice(7, 19) : revision;
 }
 
@@ -539,6 +539,7 @@ export function ProjectWorkbench({
       ? "Чтобы отправить ветку, сначала создайте коммит."
       : null;
   const agentsDirty = Boolean(agentsFile && agentsContent !== agentsFile.content);
+  const missingInstructionsConflict = instructionConflict === missingAgentsRevision;
   const agentsBytes = utf8Size(agentsContent);
   const agentsTooLarge = agentsBytes > MAX_AGENTS_FILE_BYTES;
   const commitBytes = utf8Size(commitMessage.trim());
@@ -802,7 +803,9 @@ export function ProjectWorkbench({
         setInstructionConflict(error.currentRevision);
         setTabFeedback("instructions", {
           tone: "error",
-          message: "AGENTS.md изменился после загрузки. Текст не перезаписан; загрузите актуальную версию."
+          message: error.currentRevision === missingAgentsRevision
+            ? "AGENTS.md больше нет в папке проекта. Ваши правки остались в редакторе."
+            : "AGENTS.md изменился после загрузки. Текст не перезаписан; загрузите актуальную версию."
         });
       } else {
         setTabFeedback("instructions", {
@@ -1258,7 +1261,7 @@ export function ProjectWorkbench({
                     <strong>AGENTS.md</strong>
                     <span>
                       {agentsFile
-                        ? `${agentsFile.exists ? "Файл проекта" : "Новый файл"} · ${shortRevision(agentsFile.revision)}`
+                        ? agentsFile.exists ? `Файл проекта · ${shortRevision(agentsFile.revision)}` : "Файл отсутствует"
                         : "Нет данных"}
                     </span>
                   </div>
@@ -1280,10 +1283,12 @@ export function ProjectWorkbench({
               ) : agentsFile ? (
                 <div className="project-workbench-editor-shell">
                   <div className="project-workbench-editor-meta">
-                    <span className={`project-workbench-editor-state${agentsDirty ? " dirty" : ""}`}>
-                      {agentsDirty ? "Не сохранено" : "Сохранено"}
-                    </span>
-                    <span title={agentsFile.revision}>Ревизия: {shortRevision(agentsFile.revision)}</span>
+                    {(agentsDirty || agentsFile.exists) && (
+                      <span className={`project-workbench-editor-state${agentsDirty ? " dirty" : ""}`}>
+                        {agentsDirty ? "Не сохранено" : "Сохранено"}
+                      </span>
+                    )}
+                    {agentsFile.exists && <span title={agentsFile.revision}>Ревизия: {shortRevision(agentsFile.revision)}</span>}
                     <span className={agentsTooLarge ? "limit-exceeded" : undefined}>
                       {formatBytes(agentsBytes)} / 128 КБ
                     </span>
@@ -1315,9 +1320,11 @@ export function ProjectWorkbench({
                   {instructionConflict && (
                     <div className="project-workbench-conflict">
                       <AlertTriangle size={16} aria-hidden="true" />
-                      <span>Текущая ревизия на сервере: {shortRevision(instructionConflict)}</span>
+                      <span>{missingInstructionsConflict
+                        ? "Перечитайте состояние папки перед сохранением."
+                        : `Текущая ревизия на сервере: ${shortRevision(instructionConflict)}`}</span>
                       <button type="button" className="secondary-button" onClick={requestInstructionsReload}>
-                        Загрузить актуальную
+                        {missingInstructionsConflict ? "Перечитать состояние" : "Загрузить актуальную"}
                       </button>
                     </div>
                   )}
@@ -1365,7 +1372,8 @@ export function ProjectWorkbench({
               <AlertTriangle size={20} aria-hidden="true" />
               <div>
                 <strong id="workbench-confirmation-title">
-                  {confirmation === "close" ? "Закрыть без сохранения?" : "Загрузить файл заново?"}
+                  {confirmation === "close" ? "Закрыть без сохранения?"
+                    : missingInstructionsConflict ? "Перечитать состояние файла?" : "Загрузить файл заново?"}
                 </strong>
                 <p>Несохранённые изменения AGENTS.md будут потеряны.</p>
                 <div className="project-workbench-confirmation-actions">
@@ -1386,7 +1394,8 @@ export function ProjectWorkbench({
                       else void loadInstructions(undefined, true);
                     }}
                   >
-                    {confirmation === "close" ? "Закрыть" : "Загрузить заново"}
+                    {confirmation === "close" ? "Закрыть"
+                      : missingInstructionsConflict ? "Перечитать состояние" : "Загрузить заново"}
                   </button>
                 </div>
               </div>
