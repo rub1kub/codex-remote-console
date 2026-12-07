@@ -29,6 +29,7 @@ import { testProfileTransfer } from "./test-profile-transfer.mjs";
 import { testFileMentions } from "./test-file-mentions.mjs";
 import { testJournalReport } from "./test-journal-report.mjs";
 import { testSidebarWidth } from "./test-sidebar-width.mjs";
+import { testNarrowChatLayout } from "./test-narrow-chat-layout.mjs";
 import { testTransportRecovery } from "./test-transport-recovery.mjs";
 import { testApprovalInput } from "./test-approval-input.mjs";
 import { testTerminalInput } from "./test-terminal-input.mjs";
@@ -56,6 +57,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "narrow-chat-layout": testNarrowChatLayout,
   "thread-metadata-scope": testThreadMetadataScope,
   "thread-calendar": testThreadCalendar,
   "thread-selection": testThreadSelection,

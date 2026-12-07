@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.108 - 2026-12-08
+
+- At high zoom, the sidebar stays beside the chat instead of covering the message editor. The model picker fits the narrower chat, and your saved sidebar width returns when the window is wide again.
+
 ## 1.11.107 - 2026-12-08
 
 - Return a locally hidden conversation from Hidden chats in the sidebar or command palette. Returning it leaves the Codex archive, conversation and draft unchanged.

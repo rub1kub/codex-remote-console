@@ -247,6 +247,8 @@ html.theme-snap *::after {
    the traffic lights float over it; the strip is a slim drag overlay. */
 
 .command-studio.app-shell {
+  --sidebar-track: var(--sidebar-width);
+  grid-template-columns: var(--sidebar-track) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
 
@@ -260,7 +262,7 @@ html.theme-snap *::after {
   top: 0;
   left: 0;
   z-index: 70;
-  width: var(--sidebar-width);
+  width: var(--sidebar-track);
   height: 44px;
   padding: 0 10px 0 76px;
   border: 0;
@@ -305,8 +307,10 @@ html.theme-snap *::after {
 /* Sidebar */
 
 .command-studio .sidebar {
+  grid-column: 1;
   position: relative;
   z-index: 45;
+  min-width: 0;
   overflow: hidden;
   gap: 10px;
   padding: 44px var(--sidebar-padding) var(--sidebar-padding);
@@ -832,6 +836,7 @@ html.theme-snap *::after {
 /* Main workspace */
 
 .command-studio .chat {
+  grid-column: 2;
   position: relative;
   grid-template-columns: minmax(0, 1fr);
   background: var(--chat-bg);
@@ -2621,6 +2626,11 @@ html.theme-snap *::after {
 }
 
 @media (max-width: 860px) {
+  .command-studio.app-shell {
+    /* Clamp the displayed track, not the user's saved desktop width. */
+    --sidebar-track: min(var(--sidebar-width), 40vw);
+  }
+
   .command-studio {
     --sidebar-width: 220px;
     --sidebar-padding: 9px;
@@ -2674,31 +2684,32 @@ html.theme-snap *::after {
   }
 }
 
-@media (max-width: 640px) {
-  .command-studio {
-    --sidebar-width: 100%;
-  }
-
-  .command-studio .window-titlebar {
-    padding-left: 70px;
-  }
-
+@media (max-width: 860px) and (max-height: 480px) {
   .command-studio .sidebar {
-    position: absolute;
-    z-index: 44;
-    top: var(--titlebar-height);
-    bottom: 0;
-    left: 0;
-    width: min(286px, 88vw);
-    box-shadow: 14px 0 40px rgba(12, 17, 22, 0.16);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--text-3) transparent;
   }
 
-  .command-studio.sidebar-collapsed .sidebar {
-    width: 58px;
+  .command-studio .sidebar > :not(.sidebar-resize-handle) {
+    flex: none;
   }
 
-  .command-studio .chat {
-    grid-column: 1 / -1;
+  .command-studio .sidebar :is(.project-list, .thread-list) {
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (max-width: 640px) {
+  .command-studio.platform-win .chat-header,
+  .command-studio.platform-linux .chat-header {
+    /* The native caption buttons stay in the top strip. The toolbar needs
+       the full chat column at this width, not an inline 150px reservation. */
+    margin-top: var(--titlebar-height);
+    padding-right: var(--messages-padding);
   }
 
   .command-studio .messages {
@@ -2715,7 +2726,21 @@ html.theme-snap *::after {
   }
 
   .command-studio .composer-controls {
+    position: static;
+    flex-wrap: wrap;
+    min-width: 0;
     gap: 4px;
+  }
+
+  .command-studio .composer-menu-anchor {
+    position: static;
+  }
+
+  .command-studio .composer-popover {
+    left: auto;
+    right: 0;
+    bottom: calc(100% + 6px);
+    max-width: 100%;
   }
 
   .command-studio .composer-settings-control {

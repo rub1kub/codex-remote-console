@@ -4794,7 +4794,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.107";
+  const appVersion = "1.11.108";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -5296,7 +5296,11 @@ export default function App() {
   }
 
   function toggleSidebar() {
-    if (!isSidebarCollapsed && !sidebarSpringRef.current) rememberExpandedWidth(currentSidebarWidth());
+    // At zoomed/narrow widths CSS clamps the track and hides the separator.
+    // Collapsing there must not save the clamped width as a desktop preference.
+    if (!isSidebarCollapsed && !sidebarSpringRef.current && sidebarSeparatorRef.current?.getClientRects().length) {
+      rememberExpandedWidth(currentSidebarWidth());
+    }
     springSidebarTo(isSidebarCollapsed ? readStoredSidebarWidth() ?? sidebarDefaultWidth : sidebarCollapsedWidth);
   }
 
