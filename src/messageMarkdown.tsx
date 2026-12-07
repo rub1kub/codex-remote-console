@@ -165,14 +165,93 @@ export function renderInlineText(text: string, keyPrefix: string) {
   return nodes;
 }
 
-type MarkdownLineKind = "heading" | "unordered" | "ordered" | "quote" | "text" | "blank";
-const orderedMarker = /^\s*(\d{1,9})[.)]\s+(?=\S)/;
+type MarkdownLineKind = "heading" | "list" | "quote" | "text" | "blank";
+const listMarker = /^([ \t]*)([-+*]|\d{1,9}[.)])([ \t]+)(?=\S)/;
+const maxListDepth = 8;
+
+function indentColumn(spaces: string, column = 0) {
+  for (const char of spaces) column += char === "\t" ? 4 - column % 4 : 1;
+  return column;
+}
+
+function readListMarker(line: string) {
+  const match = listMarker.exec(line);
+  if (!match) return null;
+  const [prefix, leading, marker, spacing] = match;
+  const indent = indentColumn(leading);
+  return {
+    indent,
+    textColumn: indentColumn(spacing, indent + marker.length),
+    delimiter: marker.slice(-1),
+    start: marker.length === 1 ? undefined : Number(marker.slice(0, -1)),
+    textOffset: prefix.length
+  };
+}
+
+function skipBlankLines(lines: string[], index: number) {
+  while (index < lines.length && !lines[index].trim()) index += 1;
+  return index;
+}
+
+function renderMarkdownList(lines: string[], index: number, key: string, first: NonNullable<ReturnType<typeof readListMarker>>,
+  markerAt: (index: number) => ReturnType<typeof readListMarker>, baseIndent = 0, depth = 1): { node: ReactNode; index: number } {
+  const ListTag = first.start === undefined ? "ul" : "ol";
+  const maxSiblingIndent = Math.max(first.indent, baseIndent + 3);
+  const items: ReactNode[] = [];
+  let marker = first;
+
+  while (true) {
+    const itemKey = `${key}-${index}`;
+    const text = lines[index].slice(marker.textOffset).trim();
+    const children: ReactNode[] = [];
+    index += 1;
+    while (true) {
+      const childIndex = skipBlankLines(lines, index);
+      const child = markerAt(childIndex);
+      // The parent marker, including its number and following space, sets
+      // the content column at which its sublist can begin.
+      if (!child || child.indent < marker.textColumn) break;
+      const childKey = `${itemKey}-child-${childIndex}`;
+      const literalIndent = depth >= maxListDepth ? marker.textColumn : marker.textColumn + 4;
+      if (child.indent >= literalIndent) {
+        // Very deep lists and code-level indentation stay readable as source.
+        // Do not turn unbounded indentation from a streamed reply into DOM depth.
+        let end = childIndex + 1;
+        while (true) {
+          const next = skipBlankLines(lines, end);
+          const nextMarker = markerAt(next);
+          if (!nextMarker || nextMarker.indent < literalIndent) break;
+          end = next + 1;
+        }
+        children.push(<pre key={childKey} className="message-code">{lines.slice(childIndex, end).join("\n")}</pre>);
+        index = end;
+      } else {
+        const nested = renderMarkdownList(lines, childIndex, childKey, child, markerAt, marker.textColumn, depth + 1);
+        children.push(nested.node);
+        index = nested.index;
+      }
+    }
+    items.push(<li key={itemKey}>{renderInlineText(text, itemKey)}{children}</li>);
+
+    // Keep the existing break between top-level lists, but allow a blank
+    // line between substeps without ending the parent item.
+    const siblingIndex = depth > 1 ? skipBlankLines(lines, index) : index;
+    const sibling = markerAt(siblingIndex);
+    if (!sibling || sibling.delimiter !== first.delimiter || sibling.indent < baseIndent || sibling.indent > maxSiblingIndent) break;
+    marker = sibling;
+    index = siblingIndex;
+  }
+
+  return {
+    node: <ListTag key={key} className="message-list" start={first.start === 1 ? undefined : first.start}>{items}</ListTag>,
+    index
+  };
+}
 
 function markdownLineKind(line: string): MarkdownLineKind {
   if (!line.trim()) return "blank";
   if (/^#{1,6}\s+\S/.test(line)) return "heading";
-  if (/^\s*[-*]\s+\S/.test(line)) return "unordered";
-  if (orderedMarker.test(line)) return "ordered";
+  if (listMarker.test(line)) return "list";
   if (/^\s*>\s?/.test(line)) return "quote";
   return "text";
 }
@@ -182,6 +261,7 @@ export function renderMarkdownBlock(text: string, keyPrefix: string, muted: bool
   const blocks: ReactNode[] = [];
   const textClass = `message-text ${muted ? "muted" : ""}`;
   const isIndentedInput = (line: string) => userInput && /^(?: {4}| {0,3}\t)/.test(line);
+  const markerAt = (at: number) => at < lines.length && !isIndentedInput(lines[at]) ? readListMarker(lines[at]) : null;
   let index = 0;
   let blockIndex = 0;
 
@@ -216,22 +296,10 @@ export function renderMarkdownBlock(text: string, keyPrefix: string, muted: bool
       continue;
     }
 
-    if (kind === "unordered" || kind === "ordered") {
-      const marker = kind === "ordered" ? orderedMarker : /^\s*[-*]\s+/;
-      const start = kind === "ordered" ? Number(orderedMarker.exec(lines[index])![1]) : undefined;
-      const items: string[] = [];
-      while (index < lines.length && markdownLineKind(lines[index]) === kind) {
-        items.push(lines[index].replace(marker, ""));
-        index += 1;
-      }
-      const ListTag = kind === "unordered" ? "ul" : "ol";
-      blocks.push(
-        <ListTag key={key} className="message-list" start={start === 1 ? undefined : start}>
-          {items.map((item, itemIndex) => (
-            <li key={`${key}-item-${itemIndex}`}>{renderInlineText(item.trim(), `${key}-${itemIndex}`)}</li>
-          ))}
-        </ListTag>
-      );
+    if (kind === "list") {
+      const list = renderMarkdownList(lines, index, key, markerAt(index)!, markerAt);
+      blocks.push(list.node);
+      index = list.index;
       continue;
     }
 

@@ -36,6 +36,27 @@ const numbered = html(renderMarkdownBlock("1. Один\n2. Два\n3. Три\n\n
 const starts = [...numbered.matchAll(/<ol\b[^>]*>/g)].map(([tag]) => tag.match(/\bstart="(\d+)"/)?.[1] ?? "1");
 assert(starts.join(",") === "1,4,0,7", "initial list markers lost: " + starts);
 assert(!/<ul\b[^>]*\bstart=/.test(numbered), "an unordered list received a numeric start");
+const plan = (first: string, second: string) => html(renderMarkdownBlock(
+  `4. Подготовка\n   ${first} Проверить А\n   ${second} Проверить Б\n5. Итог`, "plan", false));
+for (const [first, second, childTag] of [["-", "-", "ul"], ["1.", "2.", "ol"]]) {
+  const expected = `<ol class="message-list" start="4"><li>Подготовка<${childTag} class="message-list">` +
+    `<li>Проверить А</li><li>Проверить Б</li></${childTag}></li><li>Итог</li></ol>`;
+  assert(plan(first, second) === expected, "substeps escaped the parent or changed the main numbering: " + plan(first, second));
+}
+const multiLevel = html(renderMarkdownBlock("10. Родитель\n\n\t+ **Подшаг**\n      3) `код`\n\n      4) <b>текст</b>\n    + Второй подшаг\n11. Конец", "multi", false));
+assert(multiLevel === '<ol class="message-list" start="10"><li>Родитель<ul class="message-list"><li><strong>Подшаг</strong>' +
+  '<ol class="message-list" start="3"><li><code class="inline-code">код</code></li><li>&lt;b&gt;текст&lt;/b&gt;</li></ol></li>' +
+  '<li>Второй подшаг</li></ul></li><li>Конец</li></ol>', "indent, nested starts, blank lines or escaped text changed: " + multiLevel);
+const shallow = html(renderMarkdownBlock("10. Шаг\n   - Отдельно\n11. Конец", "shallow", false));
+assert(shallow.includes('Шаг</li></ol><ul class="message-list"><li>Отдельно</li></ul>'),
+  "a marker left of the parent text became its child");
+const literal = html(renderMarkdownBlock("1. Шаг\n    2. pasted_source", "literal", false, true));
+assert(literal.includes('Шаг</li></ol><pre class="message-code">    2. pasted_source</pre>'),
+  "an indented line from pasted user code was parsed as a step");
+const deepSource = Array.from({ length: 20 }, (_, i) => "  ".repeat(i) + "- Уровень " + i).join("\n") + "\n- В конце";
+const deep = html(renderMarkdownBlock(deepSource, "deep", false));
+assert((deep.match(/<ul\b/g) ?? []).length === 8 && deep.includes("<pre") && deep.includes("- Уровень 19") &&
+  deep.endsWith("<li>В конце</li></ul>"), "deep fallback lost text, the final step, or the renderer depth bound");
 const longMarker = html(renderMarkdownBlock("1234567890. Это текст", "long-marker", false));
 assert(!longMarker.includes("<ol") && longMarker.includes("1234567890."), "oversized marker was converted to a list number");
 assert(rendered.includes("<code") && rendered.includes("200"), "inline code inside a list item was lost");

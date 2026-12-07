@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.125 - 2026-12-08
+
+- Replies keep Markdown substeps under their parent without changing the numbering of the main steps.
+
 ## 1.11.124 - 2026-12-08
 
 - Server settings show a failed password storage check in the card and disable deletion until the status is confirmed.
