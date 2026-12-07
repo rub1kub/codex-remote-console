@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.110 - 2026-12-08
+
+- The Git panel explains why Push is unavailable before the first commit. A stale push request for a branch with no commits is rejected before contacting a remote.
+- Cancelling Push returns keyboard focus to its button.
+
 ## 1.11.109 - 2026-12-08
 
 - The MCP panel distinguishes an unavailable live status from an empty configuration. When live checks fail, it labels the CLI list as configuration only and offers a retry.

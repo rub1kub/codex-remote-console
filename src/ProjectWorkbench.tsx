@@ -349,6 +349,7 @@ export function ProjectWorkbench({
 
   const drawerRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const pushButtonRef = useRef<HTMLButtonElement>(null);
   const instructionsEditorRef = useRef<HTMLTextAreaElement>(null);
   const confirmationReturn = useRef<HTMLElement | "editor" | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
@@ -529,6 +530,7 @@ export function ProjectWorkbench({
   const stagedSelection = gitStatus?.files.filter(file => file.staged && selectedPaths.includes(file.path)) ?? [];
   const unstagedSelection = gitStatus?.files.filter(file => file.unstaged && selectedPaths.includes(file.path)) ?? [];
   const stagedCount = gitStatus?.files.filter((file) => file.staged).length ?? 0;
+  const needsFirstCommit = Boolean(gitStatus?.branch.head && gitStatus.branch.oid === null);
   const agentsDirty = Boolean(agentsFile && agentsContent !== agentsFile.content);
   const agentsBytes = utf8Size(agentsContent);
   const agentsTooLarge = agentsBytes > MAX_AGENTS_FILE_BYTES;
@@ -573,11 +575,17 @@ export function ProjectWorkbench({
       ?.focus();
   }
 
+  function dismissPushConfirmation() {
+    setPushConfirmation(null);
+    const button = pushButtonRef.current;
+    (button && !button.disabled ? button : closeButtonRef.current)?.focus({ preventScroll: true });
+  }
+
   function handleLayerKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") {
       event.preventDefault();
       if (confirmation) setConfirmation(null);
-      else if (pushConfirmation) setPushConfirmation(null);
+      else if (pushConfirmation) dismissPushConfirmation();
       else requestClose();
       return;
     }
@@ -991,6 +999,9 @@ export function ProjectWorkbench({
                       </span>
                       <span>В индексе: {stagedCount}</span>
                     </div>
+                    {needsFirstCommit && <span className="project-workbench-muted" id="project-workbench-first-commit">
+                      Чтобы отправить ветку, сначала создайте коммит.
+                    </span>}
                     <div className="project-workbench-commit-actions">
                       <button
                         type="submit"
@@ -1001,13 +1012,16 @@ export function ProjectWorkbench({
                         Создать коммит
                       </button>
                       <button
+                        ref={pushButtonRef}
                         type="button"
                         className="secondary-button"
                         disabled={
                           Boolean(gitAction) || gitLoading ||
+                          !gitStatus.branch.oid ||
                           !gitStatus.branch.head ||
                           gitStatus.branch.head === "(detached)"
                         }
+                        aria-describedby={needsFirstCommit ? "project-workbench-first-commit" : undefined}
                         onClick={() => setPushConfirmation(gitStatus.branch.head)}
                       >
                         <Upload size={15} aria-hidden="true" />
@@ -1025,7 +1039,7 @@ export function ProjectWorkbench({
                           Ветка <code>{pushConfirmation}</code> будет отправлена в настроенный remote.
                         </p>
                         <div className="project-workbench-confirmation-actions">
-                          <button type="button" className="secondary-button" onClick={() => setPushConfirmation(null)} autoFocus>
+                          <button type="button" className="secondary-button" onClick={dismissPushConfirmation} autoFocus>
                             Отмена
                           </button>
                           <button type="button" className="primary-button" onClick={() => void pushBranch()}>

@@ -49,6 +49,7 @@ import { testArchivedTaskChat } from "./test-archived-task-chat.mjs";
 import { testSettingsExit } from "./test-settings-exit.mjs";
 import { testApprovalSource } from "./test-approval-source.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
+import { testGitFirstCommit } from "./test-git-first-commit.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
 import { testFileNavigation } from "./test-file-navigation.mjs";
 import { testAppUpdates } from "./test-app-updates.mjs";
@@ -58,6 +59,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "mcp-runtime-status": testMcpRuntimeStatus,
   "narrow-chat-layout": testNarrowChatLayout,
   "thread-metadata-scope": testThreadMetadataScope,

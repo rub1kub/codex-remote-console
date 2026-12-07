@@ -575,6 +575,7 @@ export async function pushCurrentBranch(
   if (status.branch.head !== branch || status.branch.head === "(detached)") {
     throw new GitPushBranchConflictError();
   }
+  if (!status.branch.oid) throw new Error("Сначала создайте коммит в текущей ветке.");
   const target = await resolvePushTarget(profile, secrets, branch);
   // HEAD can still switch while resolving the upstream or starting Git.
   const refspec = `refs/heads/${branch}:refs/heads/${target.remoteBranch}`;
