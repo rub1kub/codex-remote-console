@@ -650,6 +650,57 @@ html.theme-snap *::after {
   font-size: 12px;
 }
 .command-studio .thread-order-notice[role="alert"] { color: var(--danger-accent); }
+.command-studio .hidden-chats-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  text-align: left;
+}
+.command-studio .hidden-chats-trigger:hover { background: var(--surface-hover); color: var(--text-1); }
+.command-studio .hidden-chats-trigger small { margin-left: auto; }
+.app-portal.command-studio .hidden-chats-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.app-portal.command-studio .hidden-chats-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-portal.command-studio .hidden-chats-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-1);
+}
+.app-portal.command-studio .hidden-chats-list strong {
+  flex: 1 1 160px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.app-portal.command-studio .hidden-chats-list [role="alert"] {
+  flex: 1 0 100%;
+  color: var(--danger-accent);
+  overflow-wrap: anywhere;
+}
 .command-studio .thread-fork-feedback {
   display: flex;
   flex-wrap: wrap;

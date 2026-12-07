@@ -42,6 +42,7 @@ Minimal desktop app for working with Codex CLI sessions on remote servers withou
 - Uses native `review/start` for `/review` and the command palette review action.
 - Shows MCP servers in a native panel and routes `mcp add/login/remove` through the command runner.
 - Lets you browse archived sessions and unarchive chats from the context menu.
+- Lets you return locally hidden chats to the sidebar without changing the Codex archive.
 - Checks whether Codex CLI is installed, shows the installed/latest version when available, and can install or update it from Settings.
 - Checks application releases from Settings and supports `stable` and `preview` update channels.
 - Exports and imports project profiles without passwords or local secret-store data.

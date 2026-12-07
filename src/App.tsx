@@ -11,6 +11,7 @@ import {
   Circle,
   Command,
   Download,
+  EyeOff,
   FileText,
   Folder,
   FolderOpen,
@@ -77,6 +78,7 @@ import { ComposerAttachmentChip } from "./ComposerAttachmentChip";
 import { ChangedFileButton } from "./ChangedFileButton";
 import { useThreadPins } from "./useThreadPins";
 import { useThreadHiding } from "./useThreadHiding";
+import { HiddenChatsDialog } from "./HiddenChatsDialog";
 import { useThreadDeletions } from "./useThreadDeletions";
 import { useTurnSteering } from "./useTurnSteering";
 import { fileMatchPreview } from "./fileMatchPreview";
@@ -1241,6 +1243,10 @@ export default function App() {
   const [metadataByProfile, setMetadataByProfile] = useState<Record<string, MetadataMap>>({});
   const [unassignedMetadata, setUnassignedMetadata] = useState<MetadataMap>({});
   const threadMetadata = metadataByProfile[selectedProfileId] ?? emptyMetadata;
+  const hiddenThreadIds = useMemo(() => Object.keys(threadMetadata).filter(id => threadMetadata[id]?.hidden), [threadMetadata]);
+  const [hiddenChatsOwner, setHiddenChatsOwner] = useState("");
+  const hiddenChatsFromSidebar = useRef(false);
+  const showHiddenChats = Boolean(hiddenChatsOwner && hiddenChatsOwner === selectedProfileId);
   function applyMetadata(profileId: string, id: string, change: Partial<ThreadMetadata>) {
     setMetadataByProfile(current => {
       const bucket = current[profileId] ?? emptyMetadata;
@@ -1375,7 +1381,8 @@ export default function App() {
   const attachmentDraftsRef = useRef(attachmentDrafts);
   const [fileImportQueues] = useState(() => new DraftFileReads());
   const [fileFeedback, setFileFeedback] = useState<Record<string, { reading: boolean; notice: string }>>({});
-  const activeHide = activeThread ? hiding.notices[composerKey] : undefined;
+  const activeVisibility = activeThread ? hiding.notices[composerKey] : undefined;
+  const activeHide = activeVisibility?.action === "hide" ? activeVisibility : undefined;
   const steerNotice = turnSteering.notices[composerKey];
   const steering = steerNotice?.phase === "sending";
   const attachments = attachmentDrafts[composerKey] ?? [];
@@ -4281,9 +4288,29 @@ export default function App() {
   async function hideActiveThreadLocally() {
     if (!activeThread || !historyFailed || !isThreadNotFoundError(historyError)) return;
     const id = activeThread.id, profileId = selectedProfileId, originView = viewId.current;
-    if (!await hiding.save(profileId, id)) return;
+    if (!await hiding.save(profileId, id, true)) return;
     applyMetadata(profileId, id, { pinned: undefined, hidden: true });
     finishLocalHide(profileId, id, originView);
+  }
+
+  async function restoreHiddenThread(id: string) {
+    const profileId = selectedProfileId;
+    if (!threadMetadata[id]?.hidden || !await hiding.save(profileId, id, false)) return false;
+    applyMetadata(profileId, id, { hidden: undefined });
+    if (selectedProfileIdRef.current === profileId && wantedProfile.current === profileId && connectionRef.current === "connected") {
+      if (restoreThreadIdRef.current === id) restoreThreadIdRef.current = undefined;
+      refreshThreads(searchRef.current);
+    }
+    return true;
+  }
+
+  function closeHiddenChats() {
+    setHiddenChatsOwner("");
+    if (hiddenChatsFromSidebar.current && !hiddenThreadIds.length) {
+      queueMicrotask(() => {
+        if (document.activeElement === document.body) chatSearchRef.current?.focus();
+      });
+    }
   }
 
   async function assignLegacyMetadata(id: string) {
@@ -4767,7 +4794,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.106";
+  const appVersion = "1.11.107";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -4831,6 +4858,14 @@ export default function App() {
         icon: <RefreshCw size={15} />,
         disabled: connection !== "connected",
         run: () => refreshThreads()
+      },
+      {
+        id: "hidden-chats",
+        label: "Скрытые чаты",
+        detail: "вернуть локально скрытый чат в список",
+        icon: <EyeOff size={15} />,
+        disabled: !selectedProfileId,
+        run: () => { hiddenChatsFromSidebar.current = false; setHiddenChatsOwner(selectedProfileId); }
       },
       {
         id: "health",
@@ -5123,7 +5158,7 @@ export default function App() {
           {compactRow && <small role="status" title={compactRow.label} className={`compact-feedback ${compactRow.phase}`}>{compactRow.label}</small>}
           {pinNotice && <small role={pinNotice.phase === "failed" ? "alert" : "status"} title={pinHint}
             className={`compact-feedback ${pinNotice.phase}`}>{pinHint}</small>}
-          {hideNotice && (activeThread?.id !== thread.id || !historyError) && <small
+          {hideNotice?.action === "hide" && (activeThread?.id !== thread.id || !historyError) && <small
             role={hideNotice.phase === "failed" ? "alert" : "status"} className={`compact-feedback ${hideNotice.phase}`}>
             {hideNotice.phase === "failed" ? hideNotice.message : "Скрываю чат…"}
           </small>}
@@ -5529,6 +5564,13 @@ export default function App() {
               </button>
             </div>
 
+            {(hiddenThreadIds.length > 0 || showHiddenChats) && (
+              <button type="button" className="hidden-chats-trigger" aria-haspopup="dialog"
+                onClick={() => { hiddenChatsFromSidebar.current = true; setHiddenChatsOwner(selectedProfileId); }}>
+                <EyeOff size={14} aria-hidden="true" />
+                <span>Скрытые чаты</span><small aria-hidden="true">{hiddenThreadIds.length}</small>
+              </button>
+            )}
             {orderPhase && <div className="thread-order-notice" role={orderPhase === "failed" ? "alert" : "status"}>
               {orderPhase === "failed" ? "Не удалось сохранить порядок чатов. Повторите действие." : "Сохраняю порядок чатов…"}
             </div>}
@@ -5622,7 +5664,8 @@ export default function App() {
                         Обновить
                       </button>
                       {scope === "history" && historyFailed && activeThread && (
-                        <button type="button" aria-label="Скрыть" disabled={activeHide?.phase === "saving"} onClick={() => void hideActiveThreadLocally()}>
+                        <button type="button" aria-label="Скрыть" title="Скрыть из списка. Вернуть можно в «Скрытых чатах»."
+                          disabled={activeHide?.phase === "saving"} onClick={() => void hideActiveThreadLocally()}>
                           {activeHide?.phase === "saving" ? "Скрываю…" : "Скрыть"}
                         </button>
                       )}
@@ -6565,6 +6608,16 @@ export default function App() {
             </div>
           </form>
         </DialogBackdrop>
+      )}
+
+      {showHiddenChats && renderLayer(
+        <HiddenChatsDialog project={projectTitleOf(selectedProfile)} close={closeHiddenChats} restore={restoreHiddenThread}
+          chats={hiddenThreadIds.map(id => {
+            const thread = threads.find(item => item.id === id) ?? searchIndex.find(item => item.id === id);
+            const tab = workspaceState.openTabs.find(item => item.profileId === selectedProfileId && item.threadId === id);
+            return { id, title: threadMetadata[id].title || (thread ? titleOf(thread) : tab?.title) || id,
+              notice: hiding.notices[workspaceChatKey(selectedProfileId, id)] };
+          })} />
       )}
 
       {renamingThread && renderLayer(

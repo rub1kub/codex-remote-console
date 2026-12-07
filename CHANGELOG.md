@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.107 - 2026-12-08
+
+- Return a locally hidden conversation from Hidden chats in the sidebar or command palette. Returning it leaves the Codex archive, conversation and draft unchanged.
+
 ## 1.11.106 - 2026-12-03
 
 - Switching to a project reopens its own last selected chat. A new project no longer reads a chat just because its ID matches a conversation opened elsewhere.

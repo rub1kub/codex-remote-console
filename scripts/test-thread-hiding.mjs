@@ -11,15 +11,19 @@ export async function testThreadHiding(page, base) {
   const thread = id => ({ id, name: "Чат " + id, preview: id, cwd: profile.projectPath, updatedAt: 1, createdAt: 1, source: "cli",
     turns: [{ id: "turn-" + id, status: "completed", items: [{ type: "agentMessage", id: "reply-" + id, text: "История " + id }] }] });
   let unexpected = 0, count = 0;
+  const reads = [], unavailable = new Set([ids[0], ids[3]]);
+  let listRecoveredChat = true;
   await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
     const q = JSON.parse(raw), emit = v => socket.send(JSON.stringify(v));
     if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
-    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: ids.map(thread) } });
+    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data:
+      (q.archived ? [] : ids.filter(id => id !== ids[3] || listRecoveredChat)).map(thread) } });
     if (q.type === "readThread") {
-      if (q.threadId === ids[0] || q.threadId === ids[3]) emit({ type: "error", operation: "readThread", viewId: q.viewId, message: "thread not found" });
+      reads.push(q.threadId);
+      if (unavailable.has(q.threadId)) emit({ type: "error", operation: "readThread", viewId: q.viewId, message: "thread not found" });
       else emit({ type: "thread", viewId: q.viewId, result: { thread: thread(q.threadId) } });
     }
-    if (["sendMessage", "deleteThread", "archiveThread"].includes(q.type)) unexpected++;
+    if (["sendMessage", "deleteThread", "archiveThread", "unarchiveThread"].includes(q.type)) unexpected++;
   }));
   const pending = new EventEmitter();
   await page.route("**/api/thread-metadata/hide-a", r => { count++; pending.emit("request", r); });
@@ -59,11 +63,44 @@ export async function testThreadHiding(page, base) {
   await select(ids[3]); await hide.waitFor(); await editor.fill("Только для Д");
   await hide.click(); await row(ids[3]).waitFor({ state: "detached" });
   assert.equal(await editor.inputValue(), "");
+  unavailable.delete(ids[3]);
+  listRecoveredChat = false; // the restored history is not on the current page yet
   await page.reload(); await page.locator(".project-open").click(); await row(ids[1]).waitFor();
   assert.equal(await row(ids[0]).count(), 0); assert.equal(await row(ids[3]).count(), 0);
   assert.equal(await hide.count(), 0, "reconnecting reopened a hidden chat");
   assert.equal(await row(ids[2]).getAttribute("data-section"), "pinned");
   await select(ids[1]); await page.getByText("История hide-b", { exact: true }).waitFor();
   assert.equal(await editor.inputValue(), "Только для Б");
+
+  const opener = page.getByRole("button", { name: "Скрытые чаты", exact: true });
+  assert(await opener.isVisible(), "there is no way to return a hidden chat");
+  await opener.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Скрытые чаты" });
+  const restore = dialog.getByRole("button", { name: "Вернуть в список: Чат hide-d", exact: true });
+  const before = reads.slice();
+  let attempts = 0;
+  await page.route("**/api/thread-metadata/hide-d", async route => {
+    assert.deepEqual(route.request().postDataJSON(), { profileId: profile.id, hidden: false });
+    if (++attempts === 1) return route.fulfill({ status: 409, json: { error: "Тестовый отказ возврата" } });
+    const response = await route.fetch();
+    assert(response.ok());
+    listRecoveredChat = true;
+    await route.fulfill({ response });
+  });
+  await restore.press("Enter");
+  await dialog.getByRole("alert").getByText(/Тестовый отказ возврата/).waitFor();
+  assert.equal((await metadata())[ids[3]].hidden, true);
+  assert.equal(await row(ids[3]).count(), 0);
+  await restore.press("Enter"); await restore.waitFor({ state: "detached" });
+  await dialog.getByRole("status").getByText(/больше не скрыт/).waitFor();
+  assert(!(await metadata())[ids[3]]?.hidden);
+  await page.keyboard.press("Escape"); await dialog.waitFor({ state: "detached" });
+  assert(await opener.evaluate(el => el === document.activeElement));
+  await row(ids[3]).waitFor();
+  assert.deepEqual(reads, before, "restoring visibility read a transcript without selection");
+  assert.equal(await editor.inputValue(), "Только для Б");
+  await select(ids[3]); await page.getByText("История hide-d", { exact: true }).waitFor();
+  assert.equal(await editor.inputValue(), "Только для Д");
+  assert.deepEqual(reads, [...before, ids[3]]);
   assert.equal(unexpected, 0);
 }
