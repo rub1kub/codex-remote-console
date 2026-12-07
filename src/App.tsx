@@ -4869,7 +4869,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.119";
+  const appVersion = "1.11.120";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5199,6 +5199,7 @@ export default function App() {
   </div>;
   const renderThreadRow = (thread: CodexThread) => {
     const pinned = Boolean(threadMetadata[thread.id]?.pinned);
+    const isCurrent = activeThread?.id === thread.id;
     const isThreadLoading = loadingThreadId === thread.id;
     const deletion = deletions.rows[thread.id];
     const hideNotice = hiding.notices[workspaceChatKey(selectedProfileId, thread.id)];
@@ -5213,12 +5214,13 @@ export default function App() {
         key={thread.id}
         data-thread-id={thread.id}
         data-section={pinned ? "pinned" : "recent"}
-        className={`thread-row ${activeThread?.id === thread.id ? "active" : ""} ${pinned ? "pinned" : ""}`}
+        className={`thread-row ${isCurrent ? "active" : ""} ${pinned ? "pinned" : ""}`}
         onContextMenu={(event) => openThreadContextMenu(event, thread)}
         title={reorderEnabled ? "Перетащите чат выше или ниже · ПКМ: меню чата" : "ПКМ: меню чата"}
       >
         <button className="thread-main" title={threadTitle} draggable={reorderEnabled && !isDeleting}
           aria-haspopup="menu"
+          aria-current={isCurrent || undefined}
           onKeyDown={e => {
             if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) return openThreadContextMenu(e, thread);
             if (!reorderEnabled || !e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || !["ArrowUp", "ArrowDown"].includes(e.key)) return;

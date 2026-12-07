@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.120 - 2026-12-08
+
+- The selected chat stays visible in forced-colors mode, with a different outline from keyboard focus.
+
 ## 1.11.119 - 2026-12-08
 
 - Same-name projects show the folders that distinguish them. Tab reveals the full project name and path.

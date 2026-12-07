@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-export async function testThreadSelection(page, base) {
+export async function testThreadSelection(page, base, capture) {
   page.setDefaultTimeout(5000);
   const profile = { id: "history-click", name: "История", projectPath: "/fixture/read", mode: "local" };
   const threads = ["A", "B"].map(id => ({
@@ -57,6 +57,38 @@ export async function testThreadSelection(page, base) {
   await row("A").click(); await loading.waitFor();
   assert.deepEqual(sequence(), ["A", "A", "B", "B", "A"]); reply(reads[4], "последняя");
   await region.getByText("A последняя 0", { exact: true }).waitFor();
+  assert.equal(await editor.inputValue(), "Черновик");
+
+  const container = id => page.locator(`[data-thread-id="${id}"]`);
+  const styleOf = target => target.evaluate(el => {
+    const style = getComputedStyle(el);
+    return { outline: style.outlineStyle, width: style.outlineWidth, bg: style.backgroundColor };
+  });
+  await editor.hover(); await editor.focus();
+  assert.notEqual((await styleOf(container("A"))).bg, (await styleOf(container("B"))).bg);
+  assert.equal((await styleOf(container("A"))).outline, "none", "normal selection should not gain a border");
+  await page.emulateMedia({ forcedColors: "active" });
+  assert(await page.evaluate(() => matchMedia("(forced-colors: active)").matches));
+  const marker = await styleOf(container("A"));
+  assert.equal(marker.outline, "dashed", "the current chat loses its marker in forced colors");
+  assert(Number.parseFloat(marker.width) >= 2);
+  assert.equal((await styleOf(container("B"))).outline, "none");
+  assert.equal(await row("A").getAttribute("aria-current"), "true");
+  assert.equal(await row("B").getAttribute("aria-current"), null);
+  await page.keyboard.press("Tab"); await row("B").focus();
+  assert(await row("B").evaluate(el => el === document.activeElement && el.matches(":focus-visible")));
+  const focus = await styleOf(row("B"));
+  assert.equal(focus.outline, "solid"); assert(Number.parseFloat(focus.width) >= 2);
+  await capture?.(page.locator(".thread-list"), "s143-forced-colors-selection");
+  assert.deepEqual(sequence(), ["A", "A", "B", "B", "A"], "looking at another chat must not change the selection");
+
+  await row("B").press("Enter"); await loading.waitFor(); reply(reads[5], "выбранная");
+  await region.getByText("B выбранная 0", { exact: true }).waitFor();
+  assert.equal(await row("B").getAttribute("aria-current"), "true");
+  assert.equal((await styleOf(container("B"))).outline, "dashed");
+  assert.equal((await styleOf(container("A"))).outline, "none");
+  await row("A").press("Enter"); await loading.waitFor(); reply(reads[6], "вернулась");
+  await region.getByText("A вернулась 0", { exact: true }).waitFor();
   assert.equal(await editor.inputValue(), "Черновик");
   assert.deepEqual(sends, []);
 }

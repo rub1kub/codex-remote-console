@@ -1742,6 +1742,9 @@ redesign.css с меньшей специфичностью — проверят
 Выбор проекта или чата обозначается только нейтральной заливкой без синей
 границы и без accent-иконки. Синий spinner означает процесс подключения,
 зелёная точка появляется только после статуса `connected`.
+В [системной палитре `forced-colors`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/forced-colors)
+текущий чат получает пунктирный контур, а клавиатурный фокус — сплошной.
+Кнопка текущего чата имеет `aria-current`. Проверка: `node scripts/test-ui.mjs --only=thread-selection`.
 
 ### Design tokens
 

@@ -70,7 +70,7 @@ const focusedChecks = {
   "narrow-chat-layout": testNarrowChatLayout,
   "thread-metadata-scope": testThreadMetadataScope,
   "thread-calendar": testThreadCalendar,
-  "thread-selection": testThreadSelection,
+  "thread-selection": (page, base) => testThreadSelection(page, base, capture),
   "project-chat-restore": testProjectChatRestore,
   "file-navigation": (page, base) => testFileNavigation(page, base, dataDir),
   "thread-titles": testThreadTitles,

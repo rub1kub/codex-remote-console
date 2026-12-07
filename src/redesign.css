@@ -777,6 +777,18 @@ html.theme-snap *::after {
   transform: none;
 }
 
+@media (forced-colors: active) {
+  .command-studio .thread-row.active {
+    outline: 2px dashed Highlight;
+    outline-offset: -3px;
+  }
+
+  .command-studio .thread-main:focus-visible {
+    outline: 2px solid ButtonText;
+    outline-offset: -2px;
+  }
+}
+
 .command-studio .thread-main {
   min-width: 0;
   padding: 5px 5px;
