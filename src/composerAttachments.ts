@@ -3,7 +3,7 @@ import { distinctFileLabel } from "./fileLabels";
 
 // Only represent attachments that have a corresponding Codex input.
 export type ComposerAttachment = { id: string; name: string } & (
-  | { kind: "image"; url: string }
+  | { kind: "image"; url: string; size: number }
   | { kind: "file"; text: string; size: number }
   | { kind: "mention" | "skill"; path: string }
 );
@@ -30,7 +30,7 @@ export async function buildAttachmentFromFile(file: File, localProject: boolean)
       reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(file);
     });
-    return { attachment: { ...identity, kind: "image", url } };
+    return { attachment: { ...identity, kind: "image", url, size: file.size } };
   }
   const isText = file.type ? /^text\/|json|xml|yaml|javascript|typescript|markdown/i.test(file.type) : textExtension.test(file.name);
   if (isText && file.size <= inlineByteLimit) {

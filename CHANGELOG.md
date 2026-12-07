@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.112 - 2026-12-08
+
+- Preview draft images with the keyboard without removing them. Images with matching names have separate numbers and sizes, and the remove button is a separate action.
+
 ## 1.11.111 - 2026-12-08
 
 - Saving a new history limit refreshes the visible chat list automatically, without reopening the current conversation or changing its draft.

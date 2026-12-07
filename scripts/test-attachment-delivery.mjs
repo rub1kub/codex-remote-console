@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -41,6 +42,7 @@ export async function testAttachmentDelivery(page, base, dataDir) {
   page.setDefaultTimeout(5000);
   const profile = { id: "file-qa", name: "Вложения", mode: "local", projectPath: "/fixture/files" };
   const thread = { id: "file-chat", name: "Проверка файлов", preview: "", cwd: profile.projectPath, updatedAt: 1, createdAt: 1, source: "cli", turns: [] };
+  const neighbor = { ...thread, id: "neighbor", name: "Соседний чат" };
   const frames = [], bridge = new CodexBridge(profile);
   bridge.rpcStream = { writable: true, destroyed: false, write(line) {
     const rpc = JSON.parse(line);
@@ -59,8 +61,8 @@ export async function testAttachmentDelivery(page, base, dataDir) {
   await page.routeWebSocket("**/ws", socket => socket.onMessage(async raw => {
     const q = JSON.parse(raw), emit = value => socket.send(JSON.stringify(value));
     if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
-    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: [thread] } });
-    if (q.type === "readThread") emit({ type: "thread", viewId: q.viewId, result: { thread } });
+    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: [thread, neighbor] } });
+    if (q.type === "readThread") emit({ type: "thread", viewId: q.viewId, result: { thread: q.threadId === neighbor.id ? neighbor : thread } });
     if (q.type === "sendMessage") {
       const result = await bridge.sendTurn(q.text, q.threadId, q.input);
       emit({ type: "turn", clientTaskId: q.clientTaskId, result });
@@ -79,7 +81,8 @@ export async function testAttachmentDelivery(page, base, dataDir) {
     assert.equal(frames.length, count + 1);
     return frames[count];
   }
-  await page.goto(base); await page.locator(".project-open").click(); await page.locator(".thread-main").click();
+  const select = chat => page.locator(".thread-main").getByText(chat.name, { exact: true }).click();
+  await page.goto(base); await page.locator(".project-open").click(); await select(thread);
   await page.getByRole("heading", { name: "В этом чате пока нет сообщений" }).waitFor();
   await checkComposerDrop(page, editor, chip, dataDir);
   assert.equal(frames.length, 0, "dropping text or files must never send a turn");
@@ -169,4 +172,40 @@ export async function testAttachmentDelivery(page, base, dataDir) {
   const sameLine = "/archive зачем нужна эта команда?";
   await editor.fill(sameLine);
   assert.deepEqual(await submit(), [{ type: "text", text: sameLine, text_elements: [] }]);
+
+  const pixels = (await page.evaluate(() => ["#bd2b34", "#27499e"].map(color => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const context = canvas.getContext("2d"); context.fillStyle = color; context.fillRect(0, 0, 32, 32);
+    return canvas.toDataURL("image/png").split(",")[1];
+  }))).map(value => Buffer.from(value, "base64"));
+  const digest = bytes => createHash("sha256").update(bytes).digest("hex");
+  const imageDigest = url => digest(Buffer.from(url.split(",")[1], "base64"));
+  assert.notEqual(digest(pixels[0]), digest(pixels[1]));
+  const imageName = "рисунок.png", draft = "Черновик с картинкой";
+  await picker.setInputFiles(pixels.map(buffer => ({ name: imageName, mimeType: "image/png", buffer })));
+  await page.locator(".attachment-chip.image").nth(1).waitFor();
+  const openImage = number => page.getByRole("button", { name: new RegExp("^Просмотреть вложение: рисунок\\.png.*№" + number) });
+  assert.equal(await openImage(1).count(), 1, "an image chip only offered removal, not preview");
+  const beforePreview = frames.length;
+  await editor.fill(draft);
+  for (const [i, expected] of pixels.entries()) {
+    const open = openImage(i + 1);
+    await open.press("Enter");
+    const image = modal.getByRole("img", { name: new RegExp("рисунок\\.png.*№" + (i + 1)) });
+    await image.waitFor();
+    assert.equal(imageDigest(await image.getAttribute("src")), digest(expected));
+    await page.keyboard.press("Escape"); await modal.waitFor({ state: "detached" });
+    assert(await open.evaluate(el => el === document.activeElement));
+  }
+  await page.getByRole("button", { name: /^Убрать вложение: рисунок\.png.*№1/ }).press("Space");
+  assert(await chip(imageName).evaluate(el => el === document.activeElement));
+  await select(neighbor); assert.equal(await chip(imageName).count(), 0);
+  await select(thread); await chip(imageName).waitFor();
+  assert.equal(await editor.inputValue(), draft);
+  assert.equal(frames.length, beforePreview, "opening or removing an image sent the draft");
+  const [text, image, ...extra] = await submit();
+  assert.deepEqual(text, { type: "text", text: draft, text_elements: [] });
+  assert.equal(image.type, "image"); assert.equal(image.detail, "auto");
+  assert.equal(imageDigest(image.url), digest(pixels[1])); assert.deepEqual(extra, []);
 }
