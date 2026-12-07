@@ -121,6 +121,7 @@ export type ProjectHealth = {
 export type ProjectDiff = {
   status: string;
   diff: string;
+  indexDiffStart?: number; // UTF-16 offset in diff: worktree first, then index.
   command: string;
   exitCode: number | null;
 };

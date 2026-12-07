@@ -1622,6 +1622,17 @@ export default function App() {
   const commandRunner = useProjectCommands(projectScope, quickCommands[0]);
   const healthPanel = useProjectInspection<ProjectHealth>(projectScope);
   const diffPanel = useProjectInspection<ProjectDiff>(projectScope);
+  const diffParts = useMemo(() => {
+    const patch = diffPanel.result?.diff ?? "";
+    const indexStart = diffPanel.result?.indexDiffStart;
+    if (!patch || indexStart === undefined || !Number.isInteger(indexStart) || indexStart < 0 || indexStart > patch.length) {
+      return [{ id: "diff", title: "Diff", patch }];
+    }
+    return [
+      { id: "worktree", title: "Рабочее дерево", patch: patch.slice(0, indexStart) },
+      { id: "index", title: "В индексе", patch: patch.slice(indexStart) }
+    ].filter(part => part.patch);
+  }, [diffPanel.result]);
   const diffHasUntracked = diffPanel.open && /^\?\? /m.test(diffPanel.result?.status ?? "");
   const showPatchScope = diffHasUntracked && !diffPanel.caption;
   const mcpPanel = useProjectInspection<McpStatus>(projectScope);
@@ -4869,7 +4880,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.122";
+  const appVersion = "1.11.123";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6868,27 +6879,35 @@ export default function App() {
                   <h3>Статус</h3>
                   <pre>{diffPanel.result?.status || "Изменений нет."}</pre>
                 </section>
-                <section>
-                  <div className="diff-head">
-                    <h3>Diff</h3>
-                    <FeedbackCopyButton label="Копировать patch" retryLabel="Повторить копирование patch"
-                      className="secondary-button" disabled={!diffPanel.result?.diff}
-                      describedBy={showPatchScope ? "diff-scope-note" : undefined}
-                      copy={() => navigator.clipboard.writeText(diffPanel.result?.diff || "")} />
-                  </div>
-                  {showPatchScope && <p className="diff-scope-note" id="diff-scope-note">
-                    Файлы с пометкой ?? не входят в общий patch. Откройте новый файл отдельно, чтобы посмотреть его изменения.
-                  </p>}
-                  {(diffPanel.result?.diff || !showPatchScope) && <div className="diff-lines">
-                    {(diffPanel.result?.diff || (diffHasUntracked
-                      ? "Файл вне индекса. Предпросмотр доступен для отдельного обычного файла до 120 000 байт и 2 000 строк."
-                      : "Diff пустой.")).split("\n").map((line, index) => (
-                      <code key={`${index}-${line.slice(0, 18)}`} className={diffLineClass(line)}>
-                        {line || " "}
-                      </code>
-                    ))}
-                  </div>}
-                </section>
+                {diffParts.map((part, i) => {
+                  const mixed = diffParts.length > 1;
+                  const patchName = !mixed ? "patch" : part.id === "index" ? "patch из индекса" : "локальный patch";
+                  const retryName = !mixed ? "patch" : part.id === "index" ? "patch из индекса" : "локального patch";
+                  return (
+                    <section key={part.id} aria-label={part.title}>
+                      <div className="diff-head">
+                        <h3>{part.title}</h3>
+                        <FeedbackCopyButton label={`Копировать ${patchName}`} retryLabel={`Повторить копирование ${retryName}`}
+                          className="secondary-button" disabled={!part.patch}
+                          describedBy={showPatchScope ? "diff-scope-note" : undefined}
+                          copy={() => navigator.clipboard.writeText(part.patch)} />
+                      </div>
+                      {showPatchScope && i === 0 && <p className="diff-scope-note" id="diff-scope-note">
+                        {mixed ? "Файлы с пометкой ?? не входят в эти патчи." : "Файлы с пометкой ?? не входят в общий patch."}
+                        {" "}Откройте новый файл отдельно, чтобы посмотреть его изменения.
+                      </p>}
+                      {(part.patch || !showPatchScope) && <div className="diff-lines">
+                        {(part.patch || (diffHasUntracked
+                          ? "Файл вне индекса. Предпросмотр доступен для отдельного обычного файла до 120 000 байт и 2 000 строк."
+                          : "Diff пустой.")).split("\n").map((line, index) => (
+                          <code key={`${index}-${line.slice(0, 18)}`} className={diffLineClass(line)}>
+                            {line || " "}
+                          </code>
+                        ))}
+                      </div>}
+                    </section>
+                  );
+                })}
               </div>
             )}
           </section>

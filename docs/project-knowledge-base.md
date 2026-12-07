@@ -266,7 +266,7 @@ presentation layer. При переименовании список и заго
 |---|---|---|---|
 | POST | `/api/project/health` | — | cwd, diagnostics (выполнение команд: `local` для локального профиля, `ssh` для SSH), Git/package/checks |
 | POST | `/api/project/runtime` | — | processes, logs, systemctl/pm2/docker |
-| POST | `/api/project/diff` | `files?: string[]` | status и staged/unstaged diff по одним и тем же буквальным путям; без выбора — весь проект. Значимые пробелы и переводы строк сохраняются для копирования patch. |
+| POST | `/api/project/diff` | `files?: string[]` | `status` и `diff` по одним и тем же буквальным путям; без выбора — весь проект. `indexDiffStart` — необязательная граница в строке `diff` (UTF-16): рабочее дерево, затем индекс. UI подписывает и копирует области отдельно без изменения пробелов и переводов строк. |
 | POST | `/api/project/tree` | `path?: string` | directory listing |
 | POST | `/api/project/file` | `path: string` | text preview до 120 KB. Копирование пути и текста использует загруженный ответ без дополнительного чтения; для усечённого файла действие явно копирует только начало. |
 | POST | `/api/project/files` | `query: string` | до 30 найденных файлов по имени |

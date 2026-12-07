@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.123 - 2026-12-08
+
+- Diff labels staged and working-tree changes separately and lets you copy either patch on its own.
+
 ## 1.11.122 - 2026-12-08
 
 - The insertion line follows the row under the pointer when the chat list scrolls during a drag.

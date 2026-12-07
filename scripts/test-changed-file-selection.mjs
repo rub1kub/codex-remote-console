@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-export async function testChangedFileSelection(page, base, dataDir) {
+export async function testChangedFileSelection(page, base, dataDir, capture) {
   page.setDefaultTimeout(5000);
   const projectPath = await mkdtemp(path.join(dataDir, "changed-files-"));
   const git = (...args) => execFileSync("git", args, { cwd: projectPath, encoding: "utf8" });
@@ -90,4 +90,34 @@ export async function testChangedFileSelection(page, base, dataDir) {
   await writeFile(path.join(projectPath, file), "x".repeat(120001));
   await button.click(); await copy.waitFor();
   assert(await copy.isDisabled()); await dialog.getByText(/120 000 байт/).waitFor();
+
+  await page.keyboard.press("Escape"); await dialog.waitFor({ state: "detached" });
+  const mixed = files[0], mixedPath = path.join(projectPath, mixed);
+  await writeFile(mixedPath, "в индексе  \n"); git("add", "--", mixed);
+  await writeFile(mixedPath, "в индексе  \nлокально без переноса");
+  const worktreePatch = git("--literal-pathspecs", "diff", "--no-ext-diff", "--minimal", "--", mixed);
+  const indexPatch = git("--literal-pathspecs", "diff", "--cached", "--no-ext-diff", "--minimal", "--", mixed);
+  const head = git("rev-parse", "HEAD");
+  await inspector.getByRole("button", { name: "Открыть изменения: " + mixed, exact: true }).click();
+  await dialog.locator(".diff-lines").first().waitFor();
+  assert.deepEqual(requests.at(-1), [mixed]);
+  const worktree = dialog.getByRole("region", { name: "Рабочее дерево", exact: true });
+  const index = dialog.getByRole("region", { name: "В индексе", exact: true });
+  assert.equal(await worktree.count(), 1, "Diff hides which patch belongs to the worktree");
+  assert.equal(await index.count(), 1, "Diff hides which patch belongs to the index");
+  await worktree.getByText("+локально без переноса", { exact: true }).waitFor();
+  await index.getByText("+в индексе", { exact: true }).waitFor();
+  assert.equal(await index.getByText("+локально без переноса", { exact: true }).count(), 0);
+  await capture?.(dialog.locator(".diff-viewer"), "s147-separated-git-patches");
+  for (const [region, name, expectedPatch] of [[worktree, "Копировать локальный patch", worktreePatch],
+    [index, "Копировать patch из индекса", indexPatch]]) {
+    await region.getByRole("button", { name, exact: true }).click();
+    await region.getByRole("status").getByText("Скопировано").waitFor();
+    assert.equal(await page.evaluate(() => window.copiedPatch), expectedPatch);
+  }
+  assert.equal(git("--literal-pathspecs", "diff", "--cached", "--no-ext-diff", "--minimal", "--", mixed), indexPatch);
+  assert.equal(await readFile(mixedPath, "utf8"), "в индексе  \nлокально без переноса");
+  assert.equal(git("rev-parse", "HEAD"), head);
+  await page.keyboard.press("Escape"); await dialog.waitFor({ state: "detached" });
+  assert.equal(await editor.inputValue(), "Мой черновик");
 }

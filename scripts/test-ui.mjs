@@ -81,7 +81,7 @@ const focusedChecks = {
   "archived-task-chat": testArchivedTaskChat,
   "cli-command-path": (page, base) => testCliCommandPath(page, base, dataDir),
   "cli-diagnostics": (page, base) => testCliDiagnostics(page, base, dataDir),
-  "changed-file-selection": (page, base) => testChangedFileSelection(page, base, dataDir),
+  "changed-file-selection": (page, base) => testChangedFileSelection(page, base, dataDir, capture),
   "thread-hiding": testThreadHiding,
   "quick-commands": testQuickCommands,
   "model-selection": testModelSelection,

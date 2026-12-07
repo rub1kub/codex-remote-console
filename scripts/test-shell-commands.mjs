@@ -98,6 +98,12 @@ async function verifyProjectCommands(profile, canonicalRoot, label) {
   const selectedDiff = await readProjectDiff(profile, {}, ["staged.txt", "tracked-unstaged.txt"]);
   assert(selectedDiff.diff.includes("staged change"), `${label}: selected diff misses staged file`);
   assert(selectedDiff.diff.includes("unstaged change"), `${label}: selected diff misses unstaged file`);
+  assert(Number.isInteger(selectedDiff.indexDiffStart), `${label}: selected patch lacks the index boundary`);
+  const worktreePart = selectedDiff.diff.slice(0, selectedDiff.indexDiffStart);
+  const indexPart = selectedDiff.diff.slice(selectedDiff.indexDiffStart);
+  assert(worktreePart.includes("a/tracked-unstaged.txt") && !worktreePart.includes("a/staged.txt"), `${label}: wrong worktree patch`);
+  assert(indexPart.includes("a/staged.txt") && !indexPart.includes("a/tracked-unstaged.txt"), `${label}: wrong index patch`);
+  assert(!selectedDiff.diff.includes("__CODEX_REMOTE_SECTION__ index-diff"), `${label}: internal marker leaked into the patch`);
 
   const health = await inspectProjectHealth(profile, {});
   const local = profile.mode === "local";

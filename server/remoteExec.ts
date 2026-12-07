@@ -727,6 +727,7 @@ export async function readProjectDiff(
       '  exit 0 ;; esac'
     ] : []),
     `git --literal-pathspecs diff --no-ext-diff --minimal${fileArgs}`,
+    'printf "__CODEX_REMOTE_SECTION__ index-diff\\n"',
     `git --literal-pathspecs diff --cached --no-ext-diff --minimal${fileArgs}`
   ].join("\n");
   const result = await runProfileCommand(profile, secrets, command);
@@ -735,9 +736,12 @@ export async function readProjectDiff(
   const header = /^__CODEX_REMOTE_SECTION__ status\r?\n/m.exec(result.stdout);
   const body = header ? result.stdout.slice(header.index + header[0].length) : "";
   const divider = /^__CODEX_REMOTE_SECTION__ diff\r?\n/m.exec(body);
+  const patch = divider ? body.slice(divider.index + divider[0].length) : "";
+  const indexDivider = /^__CODEX_REMOTE_SECTION__ index-diff\r?\n/m.exec(patch);
   return {
     status: divider ? body.slice(0, divider.index) : "",
-    diff: divider ? body.slice(divider.index + divider[0].length) : "",
+    diff: indexDivider ? patch.slice(0, indexDivider.index) + patch.slice(indexDivider.index + indexDivider[0].length) : patch,
+    indexDiffStart: indexDivider?.index,
     command,
     exitCode: result.exitCode
   };
