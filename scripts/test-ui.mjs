@@ -10,6 +10,7 @@ import { testControlStates } from "./test-control-states.mjs";
 import { testThreadOrder } from "./test-thread-order.mjs";
 import { testThreadCalendar } from "./test-thread-calendar.mjs";
 import { testThreadSelection } from "./test-thread-selection.mjs";
+import { testProjectChatRestore } from "./test-project-chat-restore.mjs";
 import { testThreadTitles } from "./test-thread-titles.mjs";
 import { testThreadPins } from "./test-thread-pins.mjs";
 import { testThreadMetadataScope } from "./test-thread-metadata-scope.mjs";
@@ -58,6 +59,7 @@ const focusedChecks = {
   "thread-metadata-scope": testThreadMetadataScope,
   "thread-calendar": testThreadCalendar,
   "thread-selection": testThreadSelection,
+  "project-chat-restore": testProjectChatRestore,
   "file-navigation": (page, base) => testFileNavigation(page, base, dataDir),
   "thread-titles": testThreadTitles,
   "draft-whitespace": testDraftWhitespace,

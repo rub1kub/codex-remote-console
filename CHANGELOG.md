@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.106 - 2026-12-03
+
+- Switching to a project reopens its own last selected chat. A new project no longer reads a chat just because its ID matches a conversation opened elsewhere.
+
 ## 1.11.105 - 2026-12-03
 
 - Local chat names, pins, and hidden status belong to their project, including after a restart. Old settings with more than one possible owner are kept until you assign them from that chat's menu.

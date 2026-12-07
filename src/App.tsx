@@ -163,7 +163,8 @@ type ProfileDraft = Omit<CodexProfile, "id" | "createdAt" | "updatedAt"> & {
 };
 type StoredUiState = {
   selectedProfileId?: string;
-  activeThreadId?: string;
+  activeThreadId?: string; // pre-1.11.106, without a reliable owner
+  lastThreadByProfile?: Record<string, string>;
   search?: string;
 };
 type StoredActiveTask = {
@@ -390,13 +391,23 @@ function readStoredUiState(): StoredUiState {
   }
 }
 
-function writeStoredUiState(patch: StoredUiState) {
+function writeStoredUiState(patch: StoredUiState, current = readStoredUiState()) {
   if (typeof window === "undefined") return;
-  const current = readStoredUiState();
   uiStorage().setItem(
     uiStateStorageKey,
     JSON.stringify({ ...current, ...patch })
   );
+}
+
+function rememberProjectThread(profileId: string, threadId: string | null, onlyIf?: string) {
+  if (!profileId) return;
+  const saved = readStoredUiState();
+  const previous = saved.lastThreadByProfile?.[profileId];
+  if ((onlyIf && onlyIf !== previous) || (previous ?? null) === threadId) return;
+  const next = { ...saved.lastThreadByProfile };
+  if (threadId) next[profileId] = threadId;
+  else delete next[profileId];
+  writeStoredUiState({ lastThreadByProfile: next }, saved);
 }
 
 function readStoredActiveTask(): StoredActiveTask | null {
@@ -1474,6 +1485,7 @@ export default function App() {
   const temporarySecretsRef = useRef(temporarySecrets);
   const searchRef = useRef(search);
   const didRestoreThreadRef = useRef(false);
+  const restoreThreadIdRef = useRef<string | undefined>(undefined);
   const settingsVisibleRef = useRef(false);
   const settingsCloseTimerRef = useRef<number | null>(null);
   const keyboardPalette = useRef(false);
@@ -1789,6 +1801,16 @@ export default function App() {
   );
 
   useEffect(() => {
+    const saved = readStoredUiState();
+    if (saved.activeThreadId) {
+      // The old two fields were written independently. Only the persisted
+      // active workspace tab can establish which project owned that selection.
+      const { openTabs, activeChatKey } = workspaceView.initial;
+      const owner = openTabs.find(tab => tab.threadId === saved.activeThreadId && workspaceChatKey(tab.profileId, tab.threadId) === activeChatKey);
+      const lastThreadByProfile = { ...saved.lastThreadByProfile };
+      if (owner && !lastThreadByProfile[owner.profileId]) lastThreadByProfile[owner.profileId] = owner.threadId;
+      writeStoredUiState({ lastThreadByProfile, activeThreadId: undefined }, saved);
+    }
     void loadProfiles().catch(cause => setError(cause instanceof Error ? cause.message : "Не удалось загрузить список проектов."));
     snapThemeChanges();
     void preferenceStore.load();
@@ -1910,10 +1932,10 @@ export default function App() {
   }, [selectedProfileId]);
 
   useEffect(() => {
-    if (activeThread?.id) {
-      writeStoredUiState({ activeThreadId: activeThread.id });
+    if (connection === "connected" && activeThread?.id) {
+      rememberProjectThread(selectedProfileId, activeThread.id);
     }
-  }, [activeThread?.id]);
+  }, [activeThread?.id, selectedProfileId, connection]);
 
   useLayoutEffect(() => {
     if (!activeWorkspaceChatKey || connection !== "connected") return;
@@ -2117,7 +2139,7 @@ export default function App() {
       return;
     }
 
-    const storedThreadId = readStoredUiState().activeThreadId;
+    const storedThreadId = restoreThreadIdRef.current;
     const thread = storedThreadId && !threadMetadata[storedThreadId]?.hidden
       ? threads.find((item) => item.id === storedThreadId)
       : undefined;
@@ -3362,6 +3384,7 @@ export default function App() {
       }
       const operation = message.archived ? "archiveThread" : message.restored ? "unarchiveThread" : null;
       if (!operation && !deletions.settle(message.threadId, message.viewId)) return;
+      if (!message.restored) rememberProjectThread(selectedProfileIdRef.current, null, message.threadId);
       if (operation) setError(current => typeof current !== "string" &&
         current.operation === operation && current.threadId === message.threadId ? "" : current);
       setSearchIndex(current => current.filter(t => t.id !== message.threadId));
@@ -3911,6 +3934,7 @@ export default function App() {
     setLoadingThreadId("");
     setOpenStepGroups({});
     didRestoreThreadRef.current = false;
+    restoreThreadIdRef.current = readStoredUiState().lastThreadByProfile?.[profileId];
     setConnection("connecting");
     addLog("Подключаюсь к проекту");
     send({
@@ -4133,6 +4157,7 @@ export default function App() {
 
   function closeWorkspaceTab(tab: WorkspaceChatTab) {
     const key = workspaceChatKey(tab.profileId, tab.threadId);
+    rememberProjectThread(tab.profileId, null, tab.threadId);
     const remaining = workspaceStateRef.current.openTabs.filter(
       (item) => workspaceChatKey(item.profileId, item.threadId) !== key
     );
@@ -4280,8 +4305,7 @@ export default function App() {
   }
 
   function finishLocalHide(profileId: string, id: string, originView: number) {
-    const saved = readStoredUiState();
-    if (saved.selectedProfileId === profileId && saved.activeThreadId === id) writeStoredUiState({ activeThreadId: undefined });
+    rememberProjectThread(profileId, null, id);
     if (selectedProfileIdRef.current !== profileId || activeThreadRef.current?.id !== id || viewId.current !== originView) return;
     resetHistoryView();
     clearQueuedContext();
@@ -4635,6 +4659,7 @@ export default function App() {
   }
 
   function finishProfileRemoval(id: string) {
+    rememberProjectThread(id, null);
     terminalLine.forget(id);
     threadOrderStore.forget(id);
     setMetadataByProfile(current => { const next = { ...current }; delete next[id]; return next; });
@@ -4742,7 +4767,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.105";
+  const appVersion = "1.11.106";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">

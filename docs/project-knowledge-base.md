@@ -826,7 +826,7 @@ Plaintext password не должен попадать в JSON, log, export ил�
 | Key | Содержимое |
 |---|---|
 | `codex-remote-workspace-state` | tabs, per-chat drafts, task center |
-| `codex-remote-ui-state` | выбранный profile, thread, search |
+| `codex-remote-ui-state` | выбранный профиль, поиск и карта последних выбранных чатов `lastThreadByProfile` |
 | `codex-remote-active-task` | recovery hint незавершенной задачи |
 | `codex-remote-recent-project-paths` | последние папки |
 | `codex-remote-sidebar-collapsed` | состояние sidebar |
@@ -1166,6 +1166,14 @@ stateDiagram-v2
 - отправляет `connect`;
 - backend выполняет CLI preflight;
 - после bridge ready присылает models и history.
+
+При обычном подключении восстанавливается лишь последний выбранный чат
+этого проекта, если он есть в полученном списке и не скрыт. У нового
+проекта переписка не читается до выбора пользователя. Закрытие вкладки,
+архивирование, удаление и локальное скрытие очищают совпадающую запись
+только своего проекта. Старый общий `activeThreadId` переносится только
+если владельца подтверждает активная сохранённая вкладка; при неоднозначности
+интерфейс ждёт явного выбора, не удаляя переписки или черновики.
 
 ### Thread history
 
