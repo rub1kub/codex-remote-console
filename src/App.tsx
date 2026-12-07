@@ -163,6 +163,7 @@ type ConnectionState = "idle" | "connecting" | "connected";
 type ProfileDraft = Omit<CodexProfile, "id" | "createdAt" | "updatedAt"> & {
   password?: string;
 };
+type ProfileSshError = { field: "sshTarget" | "port"; message: string };
 type StoredUiState = {
   selectedProfileId?: string;
   activeThreadId?: string; // pre-1.11.106, without a reliable owner
@@ -324,6 +325,17 @@ const emptyDraft: ProfileDraft = {
   approvalPolicy: "never",
   sandboxMode: "danger-full-access"
 };
+
+function profileSshValidation(draft: ProfileDraft): ProfileSshError | null {
+  if (draft.mode !== "ssh") return null;
+  const target = draft.sshTarget.trim();
+  if (!target) return { field: "sshTarget", message: "Укажите адрес сервера, например user@host." };
+  if (/[\r\n\t ]/.test(target)) return { field: "sshTarget", message: "Укажите один адрес сервера без пробелов." };
+  if (draft.port !== undefined && (!Number.isInteger(draft.port) || draft.port < 1 || draft.port > 65535)) {
+    return { field: "port", message: "Укажите порт: целое число от 1 до 65535." };
+  }
+  return null;
+}
 
 const reasoningOptions: Array<{
   value: AppPreferences["reasoningLevel"];
@@ -1223,12 +1235,24 @@ export default function App() {
   const tooManyQuickCommands = quickCommandCount > MAX_QUICK_COMMANDS;
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSaveError, setProfileSaveError] = useState("");
+  const [profileSshError, setProfileSshError] = useState<ProfileSshError | null>(null);
+  const sshTargetInput = useRef<HTMLInputElement>(null);
+  const sshPortInput = useRef<HTMLInputElement>(null);
+  const sshTargetError = profileSshError?.field === "sshTarget" ? profileSshError.message : undefined;
+  const sshPortError = profileSshError?.field === "port" ? profileSshError.message : undefined;
   const [profileHasLaterEdits, setProfileHasLaterEdits] = useState(false);
   const profileDraftRevision = useRef(0);
   const profileErrorRef = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     if (profileSaveError) profileErrorRef.current?.scrollIntoView({ block: "nearest" });
   }, [profileSaveError]);
+  useLayoutEffect(() => {
+    if (!profileSshError) return;
+    const input = (profileSshError.field === "sshTarget" ? sshTargetInput : sshPortInput).current;
+    const details = input?.closest("details");
+    if (details) details.open = true;
+    input?.focus();
+  }, [profileSshError]);
   const profileSaveInFlight = useRef(false);
   const [directoryListing, setDirectoryListing] = useState<DirectoryListing | null>(null);
   const directoryRequest = useRef(0);
@@ -2289,6 +2313,7 @@ export default function App() {
 
   function updateDraft(patch: Partial<ProfileDraft>, resetBrowser = false) {
     profileDraftRevision.current++;
+    if (profileSshError && ("mode" in patch || profileSshError.field in patch)) setProfileSshError(null);
     setDraft(current => {
       const next = { ...current, ...patch };
       if (endpointKey(current) !== endpointKey(next)) delete next.password;
@@ -4617,6 +4642,7 @@ export default function App() {
 
   function closeProfileEditor() {
     setProfileSaveError("");
+    setProfileSshError(null);
     setProfileHasLaterEdits(false);
     resetDirectoryBrowser();
     setProfileOpen(false);
@@ -4627,6 +4653,10 @@ export default function App() {
   async function saveDraft(event: FormEvent) {
     event.preventDefault();
     if (profileSaveInFlight.current) return;
+    setProfileSaveError("");
+    const sshError = profileSshValidation(draft);
+    setProfileSshError(sshError);
+    if (sshError) return;
     if (tooManyQuickCommands) {
       const field = quickCommandsInput.current;
       const details = field?.closest("details");
@@ -4637,11 +4667,11 @@ export default function App() {
     profileSaveInFlight.current = true;
     const submittedRevision = profileDraftRevision.current;
     setSavingProfile(true);
-    setProfileSaveError("");
     setProfileHasLaterEdits(false);
-    const { password, ...rawProfilePayload } = draft;
+    const { password, sshTarget, port, identityFile, ...rawProfilePayload } = draft;
     const profilePayload = {
       ...rawProfilePayload,
+      ...(draft.mode === "ssh" ? { sshTarget, port, identityFile } : {}),
       name: rawProfilePayload.name.trim() || basenameOf(rawProfilePayload.projectPath.trim())
     };
     const url = editingProfile ? `/api/profiles/${editingProfile.id}` : "/api/profiles";
@@ -4805,7 +4835,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.113";
+  const appVersion = "1.11.114";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6344,15 +6374,21 @@ export default function App() {
 
             {draft.mode === "ssh" && (
               <>
-                <label>
-                  Сервер
-                  <input
-                    value={draft.sshTarget}
-                    onChange={(event) => updateDraft({ sshTarget: event.target.value }, true)}
-                    placeholder="user@example.org"
-                    autoComplete="username"
-                  />
-                </label>
+                <div>
+                  <label>
+                    Сервер
+                    <input
+                      ref={sshTargetInput}
+                      value={draft.sshTarget}
+                      onChange={(event) => updateDraft({ sshTarget: event.target.value }, true)}
+                      placeholder="user@example.org"
+                      autoComplete="username"
+                      aria-invalid={Boolean(sshTargetError) || undefined}
+                      aria-describedby={sshTargetError ? "profile-ssh-target-error" : undefined}
+                    />
+                  </label>
+                  {sshTargetError && <p id="profile-ssh-target-error" className="profile-field-error" role="alert">{sshTargetError}</p>}
+                </div>
                 <label>
                   Пароль
                   <div className="password-field">
@@ -6374,18 +6410,26 @@ export default function App() {
                 <details className="advanced-details">
                   <summary>Параметры SSH</summary>
                   <div className="two-fields">
-                    <label>
-                      Порт
-                      <input
-                        value={draft.port ?? ""}
-                        onChange={(event) => updateDraft(
-                          { port: event.target.value ? Number(event.target.value) : undefined },
-                          true
-                        )}
-                        placeholder="22"
-                        autoComplete="off"
-                      />
-                    </label>
+                    <div>
+                      <label>
+                        Порт
+                        <input
+                          ref={sshPortInput}
+                          type="number"
+                          step="any"
+                          value={draft.port ?? ""}
+                          onChange={(event) => updateDraft(
+                            { port: event.target.value ? event.target.valueAsNumber : undefined },
+                            true
+                          )}
+                          placeholder="22"
+                          autoComplete="off"
+                          aria-invalid={Boolean(sshPortError) || undefined}
+                          aria-describedby={sshPortError ? "profile-ssh-port-error" : undefined}
+                        />
+                      </label>
+                      {sshPortError && <p id="profile-ssh-port-error" className="profile-field-error" role="alert">{sshPortError}</p>}
+                    </div>
                     <label>
                       Ключ SSH
                       <input

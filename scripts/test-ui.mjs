@@ -25,7 +25,7 @@ import { testHistoryLimitRefresh } from "./test-history-limit-refresh.mjs";
 import { testModelSelection } from "./test-model-selection.mjs";
 import { testQuickCommands } from "./test-quick-commands.mjs";
 import { testProfileRemoval } from "./test-profile-removal.mjs";
-import { testProfileSave } from "./test-profile-save.mjs";
+import { testProfileModeValidation, testProfileSave } from "./test-profile-save.mjs";
 import { testProfileTransfer } from "./test-profile-transfer.mjs";
 import { testFileMentions } from "./test-file-mentions.mjs";
 import { testJournalReport } from "./test-journal-report.mjs";
@@ -65,6 +65,7 @@ const focusedChecks = {
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "mcp-runtime-status": testMcpRuntimeStatus,
   "account-rate-limits": (page, base) => testAccountRateLimits(page, base, capture),
+  "profile-mode-validation": (page, base) => testProfileModeValidation(page, base, dataDir, capture),
   "narrow-chat-layout": testNarrowChatLayout,
   "thread-metadata-scope": testThreadMetadataScope,
   "thread-calendar": testThreadCalendar,

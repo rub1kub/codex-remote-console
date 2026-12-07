@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.114 - 2026-12-08
+
+- Save a local project even after entering an invalid SSH port. In SSH mode, errors appear next to the address or port and move keyboard focus to that field.
+
 ## 1.11.113 - 2026-12-08
 
 - Server settings show the exact period of each available account limit, including a secondary limit without a primary one.
