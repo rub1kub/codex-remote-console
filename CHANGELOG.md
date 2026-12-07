@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.109 - 2026-12-08
+
+- The MCP panel distinguishes an unavailable live status from an empty configuration. When live checks fail, it labels the CLI list as configuration only and offers a retry.
+
 ## 1.11.108 - 2026-12-08
 
 - At high zoom, the sidebar stays beside the chat instead of covering the message editor. The model picker fits the narrower chat, and your saved sidebar width returns when the window is wide again.

@@ -272,6 +272,8 @@ type ForkSource = { id: string; title: string };
 type ForkNotice = { phase: "pending"; source: ForkSource }
   | { phase: "failed"; source: ForkSource; reason: string }
   | { phase: "created"; source: ForkSource; copy: CodexThread };
+type McpRuntimeStatus = { phase: "idle" | "loading" | "failed" }
+  | { phase: "ready"; result: McpServerStatusResult };
 
 const platformClassName =
   typeof navigator !== "undefined" && /Win/i.test(navigator.platform)
@@ -1346,8 +1348,8 @@ export default function App() {
   const preview = useMemo(() => fileMatchPreview(filePanel.file, filePanel.selectedMatch), [filePanel.file, filePanel.selectedMatch]);
   const mcpSequence = useRef(0);
   const pendingMcpStatus = useRef<{ viewId: number; signal: AbortSignal } | null>(null);
-  const [mcpServerStatus, setMcpServerStatus] = useState<McpServerStatusResult | null>(null);
-  const [mcpServerStatusLoading, setMcpServerStatusLoading] = useState(false);
+  const [mcpRuntimeStatus, setMcpRuntimeStatus] = useState<McpRuntimeStatus>({ phase: "idle" });
+  const mcpServerStatus = mcpRuntimeStatus.phase === "ready" ? mcpRuntimeStatus.result : null;
   const [templatesPanel, setTemplatesPanel] = useState<TemplatesPanelState>({ open: false });
   const [timelinePanel, setTimelinePanel] = useState<TimelinePanelState>({ open: false });
   const [isTerminalOpen, setTerminalOpen] = useState(false);
@@ -2657,8 +2659,7 @@ export default function App() {
 
   function clearMcpStatus() {
     pendingMcpStatus.current = null;
-    setMcpServerStatusLoading(false);
-    setMcpServerStatus(null);
+    setMcpRuntimeStatus({ phase: "idle" });
   }
 
   async function refreshMcpPanel() {
@@ -2682,7 +2683,7 @@ export default function App() {
         if (!signal.aborted && connectionRef.current === "connected" && wsRef.current?.readyState === WebSocket.OPEN) {
           const viewId = ++mcpSequence.current;
           pendingMcpStatus.current = { viewId, signal };
-          setMcpServerStatusLoading(true);
+          setMcpRuntimeStatus({ phase: "loading" });
           send({ type: "mcpServerStatus", viewId });
         }
       }
@@ -3258,8 +3259,9 @@ export default function App() {
       const request = pendingMcpStatus.current;
       if (!request || request.signal.aborted || message.viewId !== request.viewId) return;
       pendingMcpStatus.current = null;
-      setMcpServerStatusLoading(false);
-      setMcpServerStatus(message.result);
+      setMcpRuntimeStatus(message.result && !message.error
+        ? { phase: "ready", result: message.result }
+        : { phase: "failed" });
       return;
     }
 
@@ -4794,7 +4796,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.108";
+  const appVersion = "1.11.109";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7233,6 +7235,12 @@ export default function App() {
               </button>
             </div>
             {mcpPanel.error && <div className="folder-error">{mcpPanel.error}</div>}
+            {mcpRuntimeStatus.phase === "failed" && (
+              <div className="folder-error" role="status">
+                Не удалось проверить текущее состояние MCP. {mcpPanel.result?.servers.length ? "Показаны только настройки из Codex CLI. " : ""}
+                Нажмите «Обновить», чтобы повторить проверку.
+              </div>
+            )}
             {mcpPanel.loading && !mcpPanel.result ? (
               <div className="panel-loading">
                 <Loader2 size={18} className="spin" />
@@ -7245,8 +7253,11 @@ export default function App() {
                   const names = new Set<string>(shellServers.map((server) => server.name));
                   (mcpServerStatus?.data ?? []).forEach((entry) => names.add(entry.name));
                   if (names.size === 0) {
-                    if (mcpServerStatusLoading) return <div className="folder-empty" role="status">Читаю статус MCP…</div>;
+                    if (mcpRuntimeStatus.phase === "loading") return <div className="folder-empty" role="status">Читаю статус MCP…</div>;
                     if (mcpPanel.error) return null;
+                    if (mcpRuntimeStatus.phase === "failed") return mcpPanel.result?.exitCode === 0
+                      ? <div className="folder-empty">В списке Codex CLI нет MCP-серверов.</div>
+                      : null;
                     return <div className="folder-empty">MCP серверы не настроены.</div>;
                   }
                   return Array.from(names).map((name) => {
@@ -7268,7 +7279,7 @@ export default function App() {
                           ) : (
                             <span>
                               {server?.status || server?.raw || "Без статуса"}
-                              {mcpServerStatusLoading ? " · читаю статус…" : ""}
+                              {mcpRuntimeStatus.phase === "loading" ? " · читаю статус…" : ""}
                             </span>
                           )}
                         </div>
