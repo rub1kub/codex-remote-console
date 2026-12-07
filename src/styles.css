@@ -3388,6 +3388,15 @@ textarea:focus {
   font-weight: 750;
 }
 
+.account-quota-windows {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding-inline-start: 23px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .profile-transfer-card > div:first-child {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);

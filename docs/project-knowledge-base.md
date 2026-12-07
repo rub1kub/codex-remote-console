@@ -540,8 +540,11 @@ app-server (`codex-cli 0.144.0`):
 
 Backend вызывает это best-effort сразу после успешного `connect` (fire-and-
 forget, ошибка не прерывает подключение) и шлет `{ type: "accountRateLimits" }`.
-Клиент показывает `rateLimits.primary` в Settings -> Сервер, только если оно
-не `null`; на старых CLI без этого метода карточка просто не появляется.
+В «Настройки → Сервер» клиент показывает каждое доступное окно из
+`rateLimits.primary` и `rateLimits.secondary`: процент, точную длительность
+в днях, часах и минутах и местное время сброса. `0%` считается значением.
+Достаточно одного окна, чтобы показать карточку; если окон нет или CLI не
+поддерживает метод, карточки нет.
 Типы — `AccountRateLimits`/`RateLimitEntry`/`RateLimitWindow`/`RateLimitCredits`
 в `src/types.ts`. Не расширять эту секцию гаданием по `usage/read` (тоже
 существует нативно, но отдает `dailyUsageBuckets` — большой массив без

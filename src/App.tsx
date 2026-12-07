@@ -541,10 +541,11 @@ function formatTokens(stats: TaskTokenStats | null) {
 }
 
 function formatRateLimitWindow(minutes: number) {
-  if (minutes >= 60 * 24 * 6) return "неделя";
-  if (minutes >= 60 * 20) return "сутки";
-  if (minutes >= 55) return "час";
-  return `${minutes} мин`;
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const remainder = minutes % 60;
+  return [days && `${days} дн.`, hours && `${hours} ч`, remainder && `${remainder} мин`]
+    .filter(Boolean).join(" ") || "0 мин";
 }
 
 function mcpAuthLabel(status: McpServerStatusEntry["authStatus"]) {
@@ -4804,7 +4805,8 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.112";
+  const appVersion = "1.11.113";
+  const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
@@ -7919,18 +7921,23 @@ export default function App() {
                 <Terminal size={14} />
                 <span>{lastLogLine}</span>
               </div>
-              {accountRateLimits?.rateLimits.primary && (
+              {accountQuota && (accountQuota.primary || accountQuota.secondary) && (
                 <div className="secret-card">
                   <div>
-                    <Gauge size={15} />
-                    <span>
-                      Использовано {accountRateLimits.rateLimits.primary.usedPercent}%
-                      {" "}за {formatRateLimitWindow(accountRateLimits.rateLimits.primary.windowDurationMins)}
-                      {" · сброс "}
-                      {formatDate(accountRateLimits.rateLimits.primary.resetsAt)}
-                      {accountRateLimits.rateLimits.planType ? ` · план ${accountRateLimits.rateLimits.planType}` : ""}
+                    <Gauge size={15} aria-hidden="true" />
+                    <span id="account-quota-heading">
+                      Лимиты аккаунта{accountQuota.planType ? ` · план ${accountQuota.planType}` : ""}
                     </span>
                   </div>
+                  <ul className="account-quota-windows" aria-labelledby="account-quota-heading">
+                    {(["primary", "secondary"] as const).map(slot => {
+                      const quota = accountQuota[slot];
+                      return quota && <li key={slot}>
+                        Использовано {quota.usedPercent}% за {formatRateLimitWindow(quota.windowDurationMins)}
+                        {" · сброс "}{formatDate(quota.resetsAt)}
+                      </li>;
+                    })}
+                  </ul>
                 </div>
               )}
               <div className="secret-card">

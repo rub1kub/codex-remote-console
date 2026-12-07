@@ -32,6 +32,7 @@ import { testJournalReport } from "./test-journal-report.mjs";
 import { testSidebarWidth } from "./test-sidebar-width.mjs";
 import { testNarrowChatLayout } from "./test-narrow-chat-layout.mjs";
 import { testMcpRuntimeStatus } from "./test-mcp-runtime-status.mjs";
+import { testAccountRateLimits } from "./test-account-rate-limits.mjs";
 import { testTransportRecovery } from "./test-transport-recovery.mjs";
 import { testApprovalInput } from "./test-approval-input.mjs";
 import { testTerminalInput } from "./test-terminal-input.mjs";
@@ -63,6 +64,7 @@ const focusedChecks = {
   "history-limit-refresh": testHistoryLimitRefresh,
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "mcp-runtime-status": testMcpRuntimeStatus,
+  "account-rate-limits": (page, base) => testAccountRateLimits(page, base, capture),
   "narrow-chat-layout": testNarrowChatLayout,
   "thread-metadata-scope": testThreadMetadataScope,
   "thread-calendar": testThreadCalendar,

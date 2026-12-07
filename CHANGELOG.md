@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.113 - 2026-12-08
+
+- Server settings show the exact period of each available account limit, including a secondary limit without a primary one.
+
 ## 1.11.112 - 2026-12-08
 
 - Preview draft images with the keyboard without removing them. Images with matching names have separate numbers and sizes, and the remove button is a separate action.
