@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.117 - 2026-12-08
+
+- Long chat errors wrap inside the banner and leave the Report and Close buttons visible in narrow windows.
+
 ## 1.11.116 - 2026-12-08
 
 - The Git panel shows the current commit in detached HEAD and explains why Push requires a branch.

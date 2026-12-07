@@ -1017,6 +1017,11 @@ html.theme-snap *::after {
   box-shadow: var(--shadow-control);
 }
 
+.command-studio .chat-errors .error-banner > [role="alert"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .command-studio .reconnect-banner {
   color: var(--text-1);
   background: var(--surface-2);

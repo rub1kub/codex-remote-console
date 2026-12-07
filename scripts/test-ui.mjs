@@ -85,7 +85,7 @@ const focusedChecks = {
   "quick-commands": testQuickCommands,
   "model-selection": testModelSelection,
   "profile-transfer": testProfileTransfer,
-  "journal-report": testJournalReport, "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
+  "journal-report": (page, base) => testJournalReport(page, base, capture), "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
   "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput, "terminal-input": testTerminalInput,
   "thread-order": testThreadOrder, "thread-pins": testThreadPins, "thread-deletion": testThreadDeletion,
   "attachment-delivery": (page, base) => testAttachmentDelivery(page, base, dataDir),
