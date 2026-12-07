@@ -7,7 +7,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 import { testChat } from "./test-chat.mjs";
 import { testControlStates } from "./test-control-states.mjs";
-import { testThreadOrder } from "./test-thread-order.mjs";
+import { testThreadDragScroll, testThreadOrder } from "./test-thread-order.mjs";
 import { testThreadCalendar } from "./test-thread-calendar.mjs";
 import { testThreadSelection } from "./test-thread-selection.mjs";
 import { testProjectChatRestore } from "./test-project-chat-restore.mjs";
@@ -62,6 +62,7 @@ import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
   "chat-follow": (page, base) => testChat(page, base, capture, { stopAfterFollow: true }),
+  "thread-drag-scroll": (page, base) => testThreadDragScroll(page, base, capture),
   "history-limit-refresh": testHistoryLimitRefresh,
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "mcp-runtime-status": testMcpRuntimeStatus,

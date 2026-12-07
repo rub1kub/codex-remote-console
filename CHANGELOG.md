@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.122 - 2026-12-08
+
+- The insertion line follows the row under the pointer when the chat list scrolls during a drag.
+
 ## 1.11.121 - 2026-12-08
 
 - The instructions panel explains when `AGENTS.md` disappears during editing and keeps your changes until you confirm a reload.

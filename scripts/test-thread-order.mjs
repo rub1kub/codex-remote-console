@@ -112,3 +112,77 @@ export async function testThreadOrder(page, base) {
   assert.deepEqual((await snapshot())[a]?.recent, ["Yesterday", "Today", "Earlier"]);
   console.log("thread order: drag, keyboard, menu, persistence, project isolation and reset: ok");
 }
+
+export async function testThreadDragScroll(page, base, capture) {
+  page.setDefaultTimeout(4500);
+  const saved = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Длинный список", projectPath: "/fixture" } });
+  assert(saved.ok());
+  const { profile } = await saved.json();
+  const now = Math.floor(Date.now() / 1000);
+  const threads = Array.from({ length: 28 }, (_, i) => ({
+    id: `scroll-${i}`, name: `Чат №${i + 1}`, updatedAt: now - i, createdAt: now - 60,
+    cwd: profile.projectPath, source: "cli", turns: [],
+  }));
+  const reads = [], sends = [];
+  await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
+    animations: false, autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const q = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
+    if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: threads } });
+    if (q.type === "readThread") {
+      reads.push(q.threadId); emit({ type: "thread", viewId: q.viewId, result: { thread: threads.find(t => t.id === q.threadId) } });
+    }
+    if (q.type === "sendMessage") sends.push(q);
+  }));
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  const list = page.locator(".thread-list"), row = id => list.locator(`[data-thread-id="${id}"]`);
+  const main = id => row(id).locator(".thread-main");
+  await main("scroll-1").click();
+  const editor = page.locator(".composer textarea"), draft = "Мой черновик";
+  await editor.fill(draft);
+  await row("scroll-0").locator(".thread-main[draggable=true]").waitFor();
+  const origin = await main("scroll-0").boundingBox(), target = await main("scroll-3").boundingBox();
+  const x = target.x + 18, y = target.y + 7;
+  await page.mouse.move(origin.x + 18, origin.y + 10);
+  await page.mouse.down();
+  let released = false;
+  try {
+    await page.mouse.move(x, y, { steps: 12 }); await page.mouse.move(x, y);
+    const line = list.locator("[data-drop-side]");
+    await row("scroll-3").and(line).waitFor();
+    // Hold the real drag at the same pointer coordinates while the browser
+    // scrolls. A controlled scroll isolates the marker from OS edge timing.
+    const expected = await list.evaluate(async (el, { x, y }) => {
+      await new Promise(resolve => {
+        el.addEventListener("scroll", () => requestAnimationFrame(resolve), { once: true });
+        el.scrollTop += 560;
+      });
+      const current = el.ownerDocument.elementFromPoint(x, y)?.closest("[data-thread-id]");
+      if (!current || !el.contains(current)) return null;
+      const bounds = current.getBoundingClientRect();
+      return { id: current.dataset.threadId, side: y < bounds.top + bounds.height / 2 ? "before" : "after" };
+    }, { x, y });
+    assert(expected && expected.id !== "scroll-3", "the fixture did not scroll a new row under the pointer");
+    const marker = await line.evaluateAll(rows => rows.map(el => ({ id: el.dataset.threadId, side: el.dataset.dropSide })));
+    assert.deepEqual(marker, [expected], "the insertion line did not follow the row under a stationary pointer");
+    await capture?.(list, "s146-stationary-drag-marker");
+    // CDP needs a dragover to accept the newly scrolled row before it will
+    // dispatch drop. Send it at the same coordinates, then verify persistence.
+    await page.mouse.move(x, y);
+    const response = page.waitForResponse(r => r.url().endsWith(`/api/profiles/${profile.id}/thread-order`));
+    await page.mouse.up(); released = true;
+    assert((await response).ok());
+    await line.waitFor({ state: "detached" });
+    const persisted = (await (await page.request.get(base + "/api/thread-metadata")).json()).threadOrders[profile.id].recent;
+    assert.equal(persisted.indexOf("scroll-0") - persisted.indexOf(expected.id), expected.side === "before" ? -1 : 1);
+    assert.deepEqual(reads, ["scroll-1"]);
+    assert.deepEqual(sends, []);
+    assert.equal(await editor.inputValue(), draft);
+  } finally {
+    if (!released) { await page.keyboard.press("Escape"); await page.mouse.up(); }
+  }
+}
