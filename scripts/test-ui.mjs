@@ -96,7 +96,7 @@ const focusedChecks = {
   "diff-copy": (page, base) => testDiffCopy(page, base, dataDir),
   "git-rename": (page, base) => testGitRename(page, base, dataDir),
   "file-copy": (page, base) => testFileCopy(page, base, dataDir), "app-updates": testAppUpdates,
-  "project-destinations": testProjectDestinations, "chat-fork": testChatFork, "turn-steering": testTurnSteering,
+  "project-destinations": (page, base) => testProjectDestinations(page, base, capture), "chat-fork": testChatFork, "turn-steering": testTurnSteering,
   "review-lifecycle": testReviewLifecycle, "history-limit": testHistoryLimit, "palette-ime": testPaletteComposition,
   "localized-shortcuts": testLocalizedShortcuts
 };

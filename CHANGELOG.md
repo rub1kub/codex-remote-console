@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.119 - 2026-12-08
+
+- Same-name projects show the folders that distinguish them. Tab reveals the full project name and path.
+
 ## 1.11.118 - 2026-12-08
 
 - Chat date groups update at local midnight without reloading the conversation or moving the draft cursor.

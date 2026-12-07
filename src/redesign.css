@@ -555,6 +555,15 @@ html.theme-snap *::after {
   white-space: nowrap;
 }
 
+.command-studio .project-full-path,
+.command-studio .project-open:focus-visible .project-compact-path { display: none; }
+.command-studio .project-open:focus-visible .project-full-path { display: inline; }
+.command-studio .project-open:focus-visible :is(.project-name, .project-path) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.command-studio .project-open:focus-visible .project-path { direction: ltr; }
+
 .command-studio .project-disconnect {
   grid-area: 1 / 2; place-self: center; z-index: 1; pointer-events: none;
   width: 27px;

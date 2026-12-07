@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
 
-export async function testProjectDestinations(page, base) {
+export async function testProjectDestinations(page, base, capture) {
   page.setDefaultTimeout(5000);
   const host = "qa@long-project-destination.example.invalid", folder = "/fixture/project";
   const ssh = (id, port, name = "Проект QA") => ({ id, name, mode: "ssh", sshTarget: host, port, projectPath: folder });
+  const localName = "Общий проект отдела внутренних приложений и документации";
+  const roots = ["Север", "Юг"];
+  const duplicates = roots.map((root, index) => ({ id: `local-${index}`, name: localName, mode: "local",
+    projectPath: `/fixture/${root}/Рабочие материалы и документация/Внутренние компоненты/Общий проект`,
+  }));
   const profiles = [ssh("s22", 22), ssh("s2222", 2222), ssh("alias"), ssh("same", 22, "Другой проект"),
-    { id: "local", name: "Локальный", mode: "local", projectPath: folder }];
+    { id: "local", name: "Локальный", mode: "local", projectPath: folder }, ...duplicates];
   const connections = [];
   let emit, disconnects = 0;
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles } }));
-  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: {
+    autoCheckUpdates: false, autoCheckAppUpdates: false, theme: "dark", animations: false,
+  } } }));
   await page.routeWebSocket("**/ws", socket => {
     emit = value => socket.send(JSON.stringify(value));
     socket.onMessage(raw => {
@@ -31,7 +38,33 @@ export async function testProjectDestinations(page, base) {
   assert.equal(await group(dest(22)).locator(".project-open").count(), 2);
   assert.equal(await group(dest(2222)).locator(".project-open").count(), 1);
   assert.equal(await group(host).locator(".server-row").textContent(), host);
-  assert.equal(await group("Этот компьютер").locator(".project-open").count(), 1);
+  const computer = group("Этот компьютер");
+  assert.equal(await computer.locator(".project-open").count(), 3);
+  const duplicateRows = computer.getByRole("button", { name: `${localName}. Не подключено`, exact: true });
+  const allTextFits = label => label.evaluate(el => {
+    const range = document.createRange(); range.selectNodeContents(el);
+    const bounds = el.getBoundingClientRect(), rects = [...range.getClientRects()].filter(rect => rect.width > 0);
+    return rects.length > 0 && rects.every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 && rect.bottom <= bounds.bottom + 1);
+  });
+  for (const [index, root] of roots.entries()) {
+    const row = duplicateRows.nth(index), label = row.locator(".project-path");
+    assert.equal(await label.innerText(), `${root}/…/Общий проект`, "the compact path hides the distinguishing folder");
+    assert(await allTextFits(label), "the distinguishing path is clipped at rest");
+    assert.equal(await row.getAttribute("aria-description"), duplicates[index].projectPath);
+    assert((await row.getAttribute("title")).includes(duplicates[index].projectPath));
+  }
+  await page.keyboard.press("Tab"); await duplicateRows.first().focus();
+  for (const [index, profile] of duplicates.entries()) {
+    if (index) await page.keyboard.press("Tab");
+    const row = duplicateRows.nth(index), label = row.locator(".project-path");
+    assert(await row.evaluate(el => document.activeElement === el && el.matches(":focus-visible")));
+    assert.equal(await label.innerText(), profile.projectPath);
+    assert(await allTextFits(label), "the full path overflows the focused row");
+    assert(await allTextFits(row.locator(".project-name")), "the full project name overflows the focused row");
+  }
+  assert.deepEqual(connections, [], "reviewing paths must not connect a project");
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture?.(computer, "s142-same-name-projects");
   const toggle = page.locator(".titlebar-sidebar-toggle");
   for (const port of [22, 2222]) {
     const header = group(dest(port)).locator(".server-row"), badge = header.getByText("порт " + port, { exact: true });
@@ -60,5 +93,7 @@ export async function testProjectDestinations(page, base) {
   await toggle.click(); await project(2222, "Подключено").hover();
   await group(dest(2222)).getByRole("button", { name: "Отключить проект" }).click();
   await project(2222).waitFor(); assert.equal(await list.locator(".project-dot").count(), 0);
-  assert.deepEqual(connections, ["s22", "s2222"]); assert.equal(disconnects, 1);
+  await duplicateRows.last().press("Enter");
+  await computer.getByRole("button", { name: `${localName}. Подключение`, exact: true }).waitFor();
+  assert.deepEqual(connections, ["s22", "s2222", duplicates[1].id]); assert.equal(disconnects, 1);
 }

@@ -810,6 +810,39 @@ const projectTitleOf = (profile?: CodexProfile | null) => {
     : basenameOf(profile.projectPath);
 };
 
+function projectPathHints(profiles: CodexProfile[]) {
+  const byTitle = new Map<string, CodexProfile[]>();
+  for (const profile of profiles) {
+    const title = projectTitleOf(profile);
+    const siblings = byTitle.get(title);
+    if (siblings) siblings.push(profile);
+    else byTitle.set(title, [profile]);
+  }
+  const hints = new Map<string, string>();
+  for (const siblings of byTitle.values()) {
+    if (siblings.length < 2) continue;
+    const paths = siblings.map(({ id, projectPath }) => {
+      const windows = /^[a-z]:\\|^\\\\/i.test(projectPath);
+      const parts = (windows ? projectPath.split(/[\\/]+/) : projectPath.split("/")).filter(Boolean);
+      return { id, parts, separator: windows ? "\\" : "/" };
+    });
+    const first = paths[0].parts;
+    const shortest = paths.reduce((size, path) => Math.min(size, path.parts.length), first.length);
+    let prefix = 0, suffix = 0;
+    while (prefix < shortest && paths.every(path => path.parts[prefix] === first[prefix])) prefix++;
+    while (suffix < shortest - prefix && paths.every(path => path.parts.at(-1 - suffix) === first.at(-1 - suffix))) suffix++;
+
+    for (const { id, parts, separator } of paths) {
+      const distinct = parts.slice(prefix, parts.length - suffix);
+      if (!distinct.length) continue;
+      if (suffix > 1) distinct.push("…");
+      if (suffix) distinct.push(parts[parts.length - 1]);
+      hints.set(id, distinct.join(separator));
+    }
+  }
+  return hints;
+}
+
 const statusText: Record<ConnectionState, string> = {
   idle: "Не подключено",
   connecting: "Подключение",
@@ -1708,6 +1741,7 @@ export default function App() {
       name: serverNameOf(group[0]),
       label: serverLabelOf(group[0]),
       port: group[0].mode === "ssh" ? group[0].port : undefined,
+      pathHints: projectPathHints(group),
       profiles: group
     }));
   }, [profiles]);
@@ -4835,7 +4869,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.118";
+  const appVersion = "1.11.119";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5501,6 +5535,7 @@ export default function App() {
                         ? "Подключение"
                         : "Не подключено";
                   const projectTitle = projectTitleOf(profile);
+                  const pathHint = group.pathHints.get(profile.id);
 
                   const canDisconnectProject = isActiveProject && projectConnection === "connected";
 
@@ -5526,7 +5561,10 @@ export default function App() {
                             <span className="project-name-line">
                               <span className="project-name">{projectTitle}</span>
                             </span>
-                            <small className="project-path" dir="rtl" title={profile.projectPath}><bdi dir="auto">{profile.projectPath}</bdi></small>
+                            <small className="project-path" dir={pathHint ? "ltr" : "rtl"} title={profile.projectPath}>
+                              {pathHint && <bdi dir="auto" className="project-compact-path">{pathHint}</bdi>}
+                              <bdi dir="auto" className={pathHint ? "project-full-path" : undefined}>{profile.projectPath}</bdi>
+                            </small>
                           </span>
                         )}
                       </button>
