@@ -21,6 +21,7 @@ import { testDraftWhitespace } from "./test-draft-whitespace.mjs";
 import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
 import { testLocalizedShortcuts } from "./test-localized-shortcuts.mjs";
 import { testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
+import { testHistoryLimitRefresh } from "./test-history-limit-refresh.mjs";
 import { testModelSelection } from "./test-model-selection.mjs";
 import { testQuickCommands } from "./test-quick-commands.mjs";
 import { testProfileRemoval } from "./test-profile-removal.mjs";
@@ -59,6 +60,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "history-limit-refresh": testHistoryLimitRefresh,
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "mcp-runtime-status": testMcpRuntimeStatus,
   "narrow-chat-layout": testNarrowChatLayout,

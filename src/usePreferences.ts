@@ -15,7 +15,7 @@ async function requestPreferences(patch?: Patch) {
 
 // Keep the confirmed server snapshot separate from the edits still on screen.
 // Only one PATCH is in flight; keystrokes while it runs share the next write.
-export function usePreferences(defaults: AppPreferences) {
+export function usePreferences(defaults: AppPreferences, onPersisted?: (before: AppPreferences, after: AppPreferences) => void) {
   const [values, setValues] = useState(defaults);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
@@ -47,6 +47,7 @@ export function usePreferences(defaults: AppPreferences) {
   }
   async function drain() {
     await load();
+    const before = confirmed.current;
     while (keys(queued.current).length) {
       const patch = sending.current = queued.current;
       queued.current = {};
@@ -68,6 +69,9 @@ export function usePreferences(defaults: AppPreferences) {
       publish();
     }
     writes.current = null;
+    // Effects that read persisted preferences must follow the final confirmed
+    // state, not the optimistic value or each intermediate write in the queue.
+    if (confirmed.current !== before) onPersisted?.(before, confirmed.current);
   }
   function save(patch: Patch) {
     for (const key of keys(patch)) delete rejected.current[key];

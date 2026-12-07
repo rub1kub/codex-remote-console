@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.111 - 2026-12-08
+
+- Saving a new history limit refreshes the visible chat list automatically, without reopening the current conversation or changing its draft.
+
 ## 1.11.110 - 2026-12-08
 
 - The Git panel explains why Push is unavailable before the first commit. A stale push request for a branch with no commits is rejected before contacting a remote.

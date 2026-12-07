@@ -1262,7 +1262,10 @@ export default function App() {
   const threadOrderStore = useThreadOrders();
   const threadOrders = threadOrderStore.orders;
   const orderPhase = threadOrderStore.phases[selectedProfileId];
-  const preferenceStore = usePreferences(defaultPreferences);
+  const [historyListRevision, setHistoryListRevision] = useState(0);
+  const preferenceStore = usePreferences(defaultPreferences, (before, after) => {
+    if (before.historyLimit !== after.historyLimit) setHistoryListRevision(value => value + 1);
+  });
   const { values: preferences, current: preferencesRef, loaded: preferencesLoaded } = preferenceStore;
   const [isSettingsOpen, setSettingsOpen] = useState(false);
   const [cliStatus, setCliStatus] = useState<CodexCliStatus | null>(null);
@@ -1484,6 +1487,7 @@ export default function App() {
   const [forkNotice, setForkNotice] = useState<ForkNotice | null>(null);
   const listId = useRef(0);
   const indexRequest = useRef(0);
+  const listViewOwner = useRef("");
   const listScope = useRef<{ term: string; archived: boolean } | null>(null);
   const [listStatus, setListStatus] = useState<{ phase: "ready" | "loading" } | { phase: "error"; text: string }>({ phase: "ready" });
   const [searchIndex, setSearchIndex] = useState<CodexThread[]>([]);
@@ -1923,16 +1927,20 @@ export default function App() {
   }, [search]);
 
   useEffect(() => {
-    setSearchIndex([]);
-    setThreads([]);
-    indexRequest.current = 0;
-    listScope.current = null;
-    setListStatus({ phase: "ready" });
+    const owner = JSON.stringify([selectedProfileId, connection, showArchivedThreads]);
+    if (listViewOwner.current !== owner) {
+      listViewOwner.current = owner;
+      setSearchIndex([]);
+      setThreads([]);
+      indexRequest.current = 0;
+      listScope.current = null;
+      setListStatus({ phase: "ready" });
+    }
     if (connection === "connected") {
       send({ type: "listThreads", searchTerm: "", archived: showArchivedThreads });
       if (searchRef.current) send({ type: "listThreads", searchTerm: searchRef.current, archived: showArchivedThreads });
     }
-  }, [showArchivedThreads, connection, selectedProfileId]);
+  }, [showArchivedThreads, connection, selectedProfileId, historyListRevision]);
 
   useEffect(() => {
     if (selectedProfileId) {
@@ -4796,7 +4804,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.110";
+  const appVersion = "1.11.111";
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
     <div className="error-banner-actions">
