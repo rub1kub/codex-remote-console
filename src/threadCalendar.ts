@@ -7,21 +7,34 @@ function localCalendarDay(date: Date) {
 
 const today = () => localCalendarDay(new Date());
 
-function onReturn(notify: () => void) {
-  const check = () => { if (!document.hidden) notify(); };
+function observeCalendarDay(notify: () => void) {
+  let midnightTimer: number | undefined;
+  const check = () => {
+    window.clearTimeout(midnightTimer);
+    midnightTimer = undefined;
+    if (document.hidden) return;
+
+    const now = new Date();
+    const nextMidnight = new Date(now);
+    nextMidnight.setHours(24, 0, 0, 0);
+    // Let the local calendar handle 23- and 25-hour days; do not poll.
+    midnightTimer = window.setTimeout(check, nextMidnight.getTime() - now.getTime());
+    notify();
+  };
   window.addEventListener("focus", check);
   window.addEventListener("pageshow", check);
   document.addEventListener("visibilitychange", check);
+  check();
   return () => {
+    window.clearTimeout(midnightTimer);
     window.removeEventListener("focus", check);
     window.removeEventListener("pageshow", check);
     document.removeEventListener("visibilitychange", check);
   };
 }
 
-// Reads the current day on render and rechecks on wake, without a ticking clock.
 export function useLocalCalendarDay() {
-  return useSyncExternalStore(onReturn, today);
+  return useSyncExternalStore(observeCalendarDay, today);
 }
 
 export function threadDateGroup(updatedAt: number, currentDay: number) {

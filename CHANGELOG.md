@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.118 - 2026-12-08
+
+- Chat date groups update at local midnight without reloading the conversation or moving the draft cursor.
+
 ## 1.11.117 - 2026-12-08
 
 - Long chat errors wrap inside the banner and leave the Report and Close buttons visible in narrow windows.
