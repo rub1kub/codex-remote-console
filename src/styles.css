@@ -2432,6 +2432,7 @@ textarea:focus {
 
 .diff-lines {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   max-height: min(520px, 55vh);
   overflow: auto;
   padding: 8px 0;
@@ -2467,6 +2468,12 @@ textarea:focus {
 .diff-lines code.file {
   color: var(--ai-accent, #007aff);
   font-weight: 850;
+}
+
+.diff-lines code:is(.file, .diff-path),
+.diff-viewer .diff-status {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .approval-backdrop {

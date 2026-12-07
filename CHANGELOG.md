@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.126 - 2026-12-08
+
+- Diff shows readable filenames in Git status and patch headers, wraps long paths, and still copies the original patch.
+
 ## 1.11.125 - 2026-12-08
 
 - Replies keep Markdown substeps under their parent without changing the numbering of the main steps.

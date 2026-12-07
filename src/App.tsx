@@ -140,6 +140,7 @@ import { shellQuotePath } from "../server/shellQuote";
 import { MAX_QUICK_COMMANDS, uniqueQuickCommands } from "../server/quickCommands";
 import type { OrderChange, OrderSection } from "../server/threadOrder";
 import { ThreadReorderList } from "./ThreadReorderList";
+import { formatDiffLines, formatDiffStatus } from "./diffDisplay";
 import {
   completionDecisionForActiveTask,
   isTurnEventForActiveTask,
@@ -978,14 +979,6 @@ function parseReviewTarget(argument: string): ReviewTarget {
   return { type: "custom", instructions: clean };
 }
 
-function diffLineClass(line: string) {
-  if (line.startsWith("+") && !line.startsWith("+++")) return "add";
-  if (line.startsWith("-") && !line.startsWith("---")) return "del";
-  if (line.startsWith("@@")) return "hunk";
-  if (line.startsWith("diff --git")) return "file";
-  return "";
-}
-
 function threadToMessages(thread: CodexThread | null): ChatMessage[] {
   if (!thread?.turns) return [];
   // Attribute per-turn duration to each item by object identity:
@@ -1627,16 +1620,18 @@ export default function App() {
   const commandRunner = useProjectCommands(projectScope, quickCommands[0]);
   const healthPanel = useProjectInspection<ProjectHealth>(projectScope);
   const diffPanel = useProjectInspection<ProjectDiff>(projectScope);
-  const diffParts = useMemo(() => {
+  const { diffParts, diffStatus } = useMemo(() => {
     const patch = diffPanel.result?.diff ?? "";
     const indexStart = diffPanel.result?.indexDiffStart;
-    if (!patch || indexStart === undefined || !Number.isInteger(indexStart) || indexStart < 0 || indexStart > patch.length) {
-      return [{ id: "diff", title: "Diff", patch }];
-    }
-    return [
+    const split = patch && indexStart !== undefined && Number.isInteger(indexStart) && indexStart >= 0 && indexStart <= patch.length;
+    const parts = split ? [
       { id: "worktree", title: "Рабочее дерево", patch: patch.slice(0, indexStart) },
       { id: "index", title: "В индексе", patch: patch.slice(indexStart) }
-    ].filter(part => part.patch);
+    ].filter(part => part.patch) : [{ id: "diff", title: "Diff", patch }];
+    return {
+      diffParts: parts.map(part => ({ ...part, lines: part.patch ? formatDiffLines(part.patch) : [] })),
+      diffStatus: formatDiffStatus(diffPanel.result?.status ?? "")
+    };
   }, [diffPanel.result]);
   const diffHasUntracked = diffPanel.open && /^\?\? /m.test(diffPanel.result?.status ?? "");
   const showPatchScope = diffHasUntracked && !diffPanel.caption;
@@ -4905,7 +4900,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.125";
+  const appVersion = "1.11.126";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6902,7 +6897,7 @@ export default function App() {
               <div className="diff-viewer">
                 <section>
                   <h3>Статус</h3>
-                  <pre>{diffPanel.result?.status || "Изменений нет."}</pre>
+                  <pre className="diff-status">{diffStatus || "Изменений нет."}</pre>
                 </section>
                 {diffParts.map((part, i) => {
                   const mixed = diffParts.length > 1;
@@ -6922,13 +6917,11 @@ export default function App() {
                         {" "}Откройте новый файл отдельно, чтобы посмотреть его изменения.
                       </p>}
                       {(part.patch || !showPatchScope) && <div className="diff-lines">
-                        {(part.patch || (diffHasUntracked
+                        {part.patch ? part.lines.map((line, index) => (
+                          <code key={index} className={line.tone}>{line.text || " "}</code>
+                        )) : <code>{diffHasUntracked
                           ? "Файл вне индекса. Предпросмотр доступен для отдельного обычного файла до 120 000 байт и 2 000 строк."
-                          : "Diff пустой.")).split("\n").map((line, index) => (
-                          <code key={`${index}-${line.slice(0, 18)}`} className={diffLineClass(line)}>
-                            {line || " "}
-                          </code>
-                        ))}
+                          : "Diff пустой."}</code>}
                       </div>}
                     </section>
                   );

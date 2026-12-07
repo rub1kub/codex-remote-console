@@ -8,14 +8,17 @@ export async function testChangedFileSelection(page, base, dataDir, capture) {
   const projectPath = await mkdtemp(path.join(dataDir, "changed-files-"));
   const git = (...args) => execFileSync("git", args, { cwd: projectPath, encoding: "utf8" });
   const files = ["Первый вариант", "Второй [пример]"].map(dir => dir + "/сводки/Отчёт  проекта.md");
+  const oldLine = String.raw`-- "\320\237"`;
+  const bodyLine = "x".repeat(170);
   git("init", "--quiet");
+  git("config", "--local", "core.quotePath", "true");
   for (const file of files) {
     await mkdir(path.join(projectPath, path.dirname(file)), { recursive: true });
-    await writeFile(path.join(projectPath, file), "before\n");
+    await writeFile(path.join(projectPath, file), oldLine + "\n");
   }
   git("add", ".");
   git("-c", "user.name=QA", "-c", "user.email=qa@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "fixture");
-  for (const [i, file] of files.entries()) await writeFile(path.join(projectPath, file), "after-" + i + "\n");
+  for (const [i, file] of files.entries()) await writeFile(path.join(projectPath, file), `after-${i}\n${bodyLine}\n`);
   const res = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Изменения задачи", projectPath } });
   assert(res.ok()); const { profile } = await res.json();
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
@@ -48,18 +51,42 @@ export async function testChangedFileSelection(page, base, dataDir, capture) {
   await editor.fill("Проверить файлы"); await page.locator(".composer .send-button").click();
   const summary = page.locator(".file-summary-list"), dialog = page.getByRole("dialog", { name: "Изменения" });
   await summary.waitFor(); await editor.fill("Мой черновик");
-  async function check(button, file) {
+  async function check(button, file, narrow = false) {
     await button.press("Enter");
     const copy = dialog.getByRole("button", { name: "Копировать patch" }); await copy.waitFor();
     assert.deepEqual(requests.at(-1), [file], "a file button requested changes for other files");
     assert.equal(await dialog.locator(".modal-head p").textContent(), file);
-    assert.equal(await dialog.locator("pre").textContent(), git("--literal-pathspecs", "status", "--short", "--", file));
+    const rawStatus = git("--literal-pathspecs", "status", "--short", "--", file);
+    assert.match(rawStatus, /\\[23][0-7]{2}/, "The fixture did not produce octal-quoted paths");
+    assert.equal(await dialog.locator("pre").textContent(), ` M "${file}"\n`, "The displayed status hides the file name behind Git escapes");
+    const header = dialog.locator(".diff-lines code.file");
+    assert.equal(await header.textContent(), `diff --git "a/${file}" "b/${file}"`);
+    await dialog.getByText(`--- "a/${file}"`, { exact: true }).waitFor();
+    await dialog.getByText(`+++ "b/${file}"`, { exact: true }).waitFor();
+    await dialog.getByText("-" + oldLine, { exact: true }).waitFor();
+    if (narrow) {
+      const viewport = page.viewportSize();
+      await page.setViewportSize({ width: 540, height: 620 });
+      const geometry = await header.evaluate(el => {
+        const row = el.getBoundingClientRect(), container = el.parentElement;
+        const text = document.createRange(); text.selectNodeContents(el);
+        return { wraps: row.height > 1.5 * Number.parseFloat(getComputedStyle(el).lineHeight),
+          fits: [...text.getClientRects()].every(r => r.right <= container.getBoundingClientRect().right + 1),
+          horizontalScrollForBody: container.scrollWidth > container.clientWidth };
+      });
+      assert.deepEqual(geometry, { wraps: true, fits: true, horizontalScrollForBody: true },
+        "Long file headers must wrap without changing how the diff body scrolls");
+      await capture?.(dialog.locator(".diff-viewer"), "s150-readable-git-paths");
+      await page.setViewportSize(viewport);
+    }
     await copy.click(); await dialog.getByText("Скопировано").waitFor();
     assert.equal(await page.evaluate(() => window.copiedPatch), git("--literal-pathspecs", "diff", "--no-ext-diff", "--minimal", "--", file));
+    assert.equal(await readFile(path.join(projectPath, file), "utf8"), `after-${files.indexOf(file)}\n${bodyLine}\n`);
+    assert.equal(git("status", "--short", "--", file), rawStatus);
     await page.keyboard.press("Escape"); await dialog.waitFor({ state: "detached" });
     assert(await button.evaluate(el => el === document.activeElement)); assert.equal(await editor.inputValue(), "Мой черновик");
   }
-  await check(summary.getByTitle(files[1], { exact: true }), files[1]);
+  await check(summary.getByTitle(files[1], { exact: true }), files[1], true);
   await page.getByRole("button", { name: "Открыть детали задачи" }).click();
   const inspector = page.locator(".inspector-files");
   for (const surface of [summary, inspector]) for (const file of files) {
