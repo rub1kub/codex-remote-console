@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 import { testChat } from "./test-chat.mjs";
 import { testNestedMessageLists } from "./test-nested-message-lists.mjs";
 import { testControlStates } from "./test-control-states.mjs";
+import { testReducedTransparency } from "./test-reduced-transparency.mjs";
 import { testThreadDragScroll, testThreadOrder } from "./test-thread-order.mjs";
 import { testThreadCalendar } from "./test-thread-calendar.mjs";
 import { testThreadSelection } from "./test-thread-selection.mjs";
@@ -75,6 +76,7 @@ const focusedChecks = {
   "secret-status": (page, base) => testSecretStatus(page, base, capture),
   "profile-mode-validation": (page, base) => testProfileModeValidation(page, base, dataDir, capture),
   "narrow-chat-layout": testNarrowChatLayout,
+  "reduced-transparency": (page, base) => testReducedTransparency(page, base, capture),
   "thread-metadata-scope": testThreadMetadataScope,
   "thread-calendar": testThreadCalendar,
   "thread-selection": (page, base) => testThreadSelection(page, base, capture),

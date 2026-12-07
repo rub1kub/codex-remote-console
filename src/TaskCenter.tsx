@@ -58,7 +58,7 @@ const layerStyle: CSSProperties = {
   alignItems: "center",
   justifyContent: "center",
   padding: 18,
-  background: "rgba(8, 12, 10, 0.3)"
+  background: "var(--portal-overlay-bg, rgba(8, 12, 10, 0.3))"
 };
 
 const centerStyle: CSSProperties = {

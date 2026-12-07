@@ -3946,8 +3946,8 @@ textarea:focus {
   z-index: 4;
   place-items: center;
   padding: 20px;
-  background: rgba(22, 22, 25, 0.28);
-  backdrop-filter: blur(3px);
+  background: var(--portal-overlay-bg, rgba(22, 22, 25, 0.28));
+  backdrop-filter: var(--portal-overlay-filter, blur(3px));
 }
 
 .project-workbench-confirmation {
@@ -5110,7 +5110,7 @@ textarea:focus {
 }
 
 .theme-dark .task-center-layer {
-  background: rgba(3, 3, 5, 0.62) !important;
+  background: var(--portal-overlay-bg, rgba(3, 3, 5, 0.62)) !important;
 }
 
 .theme-dark .task-status-main span {

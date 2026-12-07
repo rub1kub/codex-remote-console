@@ -2084,8 +2084,8 @@ html.theme-snap *::after {
 .app-portal.command-studio .task-center-layer,
 .app-portal.command-studio .terminal-layer,
 .app-portal.command-studio .command-backdrop {
-  background: rgba(16, 20, 25, 0.34);
-  backdrop-filter: blur(10px) saturate(120%);
+  background: var(--portal-overlay-bg, rgba(16, 20, 25, 0.34));
+  backdrop-filter: var(--portal-overlay-filter, blur(10px) saturate(120%));
 }
 
 .app-portal.command-studio .profile-modal,
@@ -2918,14 +2918,27 @@ html.theme-snap *::after {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .command-studio .window-titlebar,
-  .command-studio .sidebar,
-  .command-studio .chat-header,
-  .command-studio .composer,
-  .command-studio .response-inspector,
-  .app-portal.command-studio .settings-drawer {
+  .app-portal.command-studio {
+    --portal-overlay-bg: var(--app-bg);
+    --portal-overlay-filter: none;
+  }
+
+  .command-studio :is(.window-titlebar, .sidebar, .chat-header, .composer, .composer-box, .response-inspector,
+    .bootstrap-card, .composer-popover, .composer-suggest, .thread-context-menu),
+  .app-portal.command-studio :is(.settings-drawer, .command-modal, .terminal-drawer, .terminal-head,
+    .task-center-head, .project-workbench-head),
+  .app-portal.command-studio .settings-drawer > .modal-head {
     background: var(--surface-3);
     backdrop-filter: none;
+  }
+
+  .command-studio .composer::before {
+    content: none;
+  }
+
+  /* The terminal is not modal; keep the rest of the window visible. */
+  .app-portal.command-studio .terminal-layer {
+    background: transparent;
   }
 }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.130 - 2026-12-08
+
+- Reduce Transparency now removes blur behind the editor, settings, and modal panels.
+
 ## 1.11.129 - 2026-12-08
 
 - Terminal output resets text styles independently and no longer mistakes extended color values for basic colors.

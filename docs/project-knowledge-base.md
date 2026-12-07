@@ -1799,7 +1799,11 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 - `html.theme-snap` временно отключает transitions при смене темы, чтобы
   избежать каскадного мерцания.
 - Есть `prefers-reduced-motion`.
-- Есть `prefers-reduced-transparency`.
+- При [`prefers-reduced-transparency: reduce`](https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-transparency)
+  у поля ввода и панелей непрозрачный фон без `backdrop-filter`.
+  Модальные подложки тоже сплошные; немодальный терминал оставляет чат
+  видимым за панелью. `node scripts/test-ui.mjs --only=reduced-transparency`
+  проверяет эмуляцию Chromium в светлой и тёмной темах и возврат обычных стилей.
 - Есть `prefers-contrast: more`.
 - История чата — фокусируемая с клавиатуры область, когда есть сообщения.
   «К последнему сообщению» переводит фокус в эту область перед скрытием
