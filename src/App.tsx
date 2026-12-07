@@ -4835,7 +4835,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.114";
+  const appVersion = "1.11.115";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5940,9 +5940,14 @@ export default function App() {
             </>
           )}
         </div>
-        {!followingOutput && messages.length > 0 && <button className="follow-output" onClick={() => {
-          followingRef.current = true; setFollowingOutput(true);
-          if (transcriptRef.current) transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
+        {!followingOutput && messages.length > 0 && <button type="button" className="follow-output" onClick={() => {
+          followingRef.current = true;
+          const transcript = transcriptRef.current;
+          if (transcript) {
+            transcript.focus({ preventScroll: true });
+            transcript.scrollTop = transcript.scrollHeight;
+          }
+          setFollowingOutput(true);
         }}><ArrowDown size={14} />К последнему сообщению</button>}
 
         {showTaskStatus && (

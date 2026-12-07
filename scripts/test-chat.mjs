@@ -6,7 +6,7 @@ import { testProjectCommandPanel, testProjectInspectionPanels } from "./test-pro
 
 // Exercise the shipped renderer with an explicitly scheduled transport.
 // No saved projects, real credentials or model turns are involved.
-export async function testChat(page, url, capture) {
+export async function testChat(page, url, capture, { stopAfterFollow = false } = {}) {
   const profiles = ["Alpha", "Beta"].map(name => ({
     id: name, name, mode: "local", projectPath: "/fixture/" + name, codexBin: "codex",
     approvalPolicy: "on-request", sandboxMode: "read-only", sshTarget: ""
@@ -127,11 +127,16 @@ export async function testChat(page, url, capture) {
   await page.getByText("План · 0/1").click();
   await page.getByText("Check fixtures").waitFor();
   const top = await transcript.evaluate(el => { el.scrollTop = 40; return el.scrollTop; });
-  await page.getByRole("button", { name: "К последнему сообщению" }).waitFor();
+  const latest = page.getByRole("button", { name: "К последнему сообщению" });
+  await latest.waitFor();
   emit({ type: "notification", message: { method: "item/agentMessage/delta", params: { threadId: "B", turnId: "step", itemId: "live", delta: "New stream" } } });
   await transcript.getByText("New stream", { exact: true }).waitFor({ state: "attached" });
   assert.equal(await transcript.evaluate(el => el.scrollTop), top);
-  await page.getByRole("button", { name: "К последнему сообщению" }).click();
+  await latest.press("Enter");
+  await latest.waitFor({ state: "detached" });
+  const focusInHistory = () => transcript.evaluate(el => document.activeElement === el);
+  assert(await focusInHistory(), "jumping to the latest message lost keyboard focus");
+  assert(await tail() <= 1, "the latest message is not at the bottom after the jump");
   for (const end of ["Tail one", "Tail two"]) {
     emit({ type: "notification", message: { method: "item/agentMessage/delta", params: {
       threadId: "B", turnId: "step", itemId: "live", delta: "\n\n" + "Longer reply. ".repeat(55) + end
@@ -139,6 +144,13 @@ export async function testChat(page, url, capture) {
     await transcript.getByText(new RegExp(end + "$")).last().waitFor({ state: "attached" });
     assert(await tail() <= 1, "following output lost the bottom after a streaming update");
   }
+  assert(await focusInHistory(), "streaming again moved keyboard focus out of the transcript");
+  assert.equal(await composer.inputValue(), "Only in B");
+  await page.keyboard.press("PageUp");
+  await latest.waitFor();
+  await page.keyboard.press("End");
+  await latest.waitFor({ state: "detached" });
+  if (stopAfterFollow) return;
   const steer = page.getByRole("button", { name: "Уточнить", exact: true });
   await checkControl(page, page.locator(".send-button.queue"), "queue", 3);
   await checkControl(page, page.locator(".send-button.stop"), "stop", 3);

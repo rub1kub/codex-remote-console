@@ -61,6 +61,7 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "chat-follow": (page, base) => testChat(page, base, capture, { stopAfterFollow: true }),
   "history-limit-refresh": testHistoryLimitRefresh,
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "mcp-runtime-status": testMcpRuntimeStatus,
@@ -422,5 +423,7 @@ async function runFull() {
   const removal = await browser.newPage({ viewport: { width: 860, height: 620 } });
   await testProfileRemoval(removal, baseUrl);
   await removal.close();
-  for (const check of Object.values(focusedChecks)) await runFocused(check);
+  for (const [name, check] of Object.entries(focusedChecks)) {
+    if (name !== "chat-follow") await runFocused(check); // testChat above already checks following output.
+  }
 }

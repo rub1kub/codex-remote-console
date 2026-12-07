@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.115 - 2026-12-08
+
+- Jumping to the latest message keeps keyboard focus in the chat history, so Page Up and End still work.
+
 ## 1.11.114 - 2026-12-08
 
 - Save a local project even after entering an invalid SSH port. In SSH mode, errors appear next to the address or port and move keyboard focus to that field.
