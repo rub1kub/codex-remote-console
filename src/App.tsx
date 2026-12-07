@@ -594,9 +594,9 @@ function sanitizeTerminalChunk(text: string) {
   return text
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
     .replace(/\x1b[P^_][^\x1b]*\x1b\\/g, "")
-    .replace(/\x1b\[(?![0-9;]*m)[0-9;?]*[a-zA-Z]/g, "")
+    .replace(/\x1b\[(?![0-9;:]*m)[0-9;:?]*[a-zA-Z]/g, "")
     .replace(/\x1b[()][A-Za-z0-9]/g, "")
-    .replace(/\x1b(?!\[[0-9;]*m)/g, "")
+    .replace(/\x1b(?!\[[0-9;:]*m)/g, "")
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f]/g, "");
 }
 
@@ -606,23 +606,48 @@ const ANSI_STYLE_CODES: Record<number, string> = {
   3: "ansi-italic",
   4: "ansi-underline"
 };
+const ANSI_STYLE_RESETS: Record<number, readonly string[]> = {
+  22: [ANSI_STYLE_CODES[1], ANSI_STYLE_CODES[2]],
+  23: [ANSI_STYLE_CODES[3]],
+  24: [ANSI_STYLE_CODES[4]]
+};
 
-function ansiClassesFor(params: number[], current: Set<string>) {
-  for (const code of params.length ? params : [0]) {
+function clearAnsiForeground(current: Set<string>) {
+  for (const name of current) if (name.startsWith("ansi-fg-")) current.delete(name);
+}
+
+function applyTerminalSgr(parameters: string, current: Set<string>) {
+  const params = parameters.split(";");
+  for (let index = 0; index < params.length; index += 1) {
+    const parameter = params[index];
+    const colon = parameter.indexOf(":");
+    const code = Number(colon < 0 ? parameter : parameter.slice(0, colon));
+    if (code === 38 || code === 48 || code === 58) {
+      // Extended colors aren't rendered. Consume the whole color operand so
+      // a palette index or an RGB value cannot act as another SGR command.
+      if (colon < 0) {
+        const mode = Number(params[index + 1]);
+        const extra = mode === 5 ? 2 : mode === 2 ? 4 : 0;
+        if (!extra || index + extra >= params.length) break;
+        index += extra;
+      }
+      if (code === 38) clearAnsiForeground(current);
+      continue;
+    }
+    if (colon >= 0) continue;
     if (code === 0) {
       current.clear();
     } else if (ANSI_STYLE_CODES[code]) {
       current.add(ANSI_STYLE_CODES[code]);
+    } else if (ANSI_STYLE_RESETS[code]) {
+      for (const name of ANSI_STYLE_RESETS[code]) current.delete(name);
     } else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97)) {
-      [...current].filter((item) => item.startsWith("ansi-fg-")).forEach((item) => current.delete(item));
+      clearAnsiForeground(current);
       current.add(`ansi-fg-${code}`);
     } else if (code === 39) {
-      [...current].filter((item) => item.startsWith("ansi-fg-")).forEach((item) => current.delete(item));
+      clearAnsiForeground(current);
     }
-    // 38;5;n / 38;2;r;g;b extended colors and background codes are consumed
-    // silently: readable defaults beat approximating a 256-color palette here.
   }
-  return current;
 }
 
 // Renders the sanitized buffer as spans. A bare \r inside a line emulates the
@@ -639,14 +664,11 @@ function renderTerminalOutput(buffer: string): ReactNode[] {
     const line = withoutLineEnding.includes("\r")
       ? withoutLineEnding.slice(withoutLineEnding.lastIndexOf("\r") + 1)
       : withoutLineEnding;
-    const parts = line.split(/(\x1b\[[0-9;]*m)/);
+    const parts = line.split(/(\x1b\[[0-9;:]*m)/);
     for (const part of parts) {
-      const sgr = part.match(/^\x1b\[([0-9;]*)m$/);
+      const sgr = part.match(/^\x1b\[([0-9;:]*)m$/);
       if (sgr) {
-        ansiClassesFor(
-          sgr[1] ? sgr[1].split(";").map((value) => Number(value) || 0) : [],
-          style
-        );
+        applyTerminalSgr(sgr[1], style);
         continue;
       }
       if (!part) continue;
@@ -4907,7 +4929,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.128";
+  const appVersion = "1.11.129";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
