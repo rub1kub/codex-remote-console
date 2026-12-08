@@ -1136,6 +1136,10 @@ html.theme-snap *::after {
   backdrop-filter: blur(22px) saturate(145%);
 }
 
+.command-studio .bootstrap-actions .primary-button > svg {
+  color: inherit;
+}
+
 /* Conversation */
 
 .command-studio .history-earlier, .command-studio .follow-output, .command-studio .steer-button {

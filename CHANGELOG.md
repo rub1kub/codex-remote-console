@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.132 - 2026-12-08
+
+- An invalid Codex command opens the project setting that needs fixing.
+
 ## 1.11.131 - 2026-12-08
 
 - The draft box grows to show several lines at once. Longer drafts scroll inside it.

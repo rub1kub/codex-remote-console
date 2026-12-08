@@ -1281,6 +1281,8 @@ export default function App() {
   const [isProfileOpen, setProfileOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<CodexProfile | null>(null);
   const [draft, setDraft] = useState<ProfileDraft>(emptyDraft);
+  const codexCommandInput = useRef<HTMLInputElement>(null);
+  const focusCodexCommandOnOpen = useRef(false);
   const quickCommandsInput = useRef<HTMLTextAreaElement>(null);
   const quickCommandCount = useMemo(() => uniqueQuickCommands(draft.quickCommands ?? []).length, [draft.quickCommands]);
   const tooManyQuickCommands = quickCommandCount > MAX_QUICK_COMMANDS;
@@ -1297,6 +1299,14 @@ export default function App() {
   useLayoutEffect(() => {
     if (profileSaveError) profileFooterRef.current?.scrollIntoView({ block: "nearest" });
   }, [profileSaveError]);
+  useLayoutEffect(() => {
+    if (!isProfileOpen || !focusCodexCommandOnOpen.current) return;
+    focusCodexCommandOnOpen.current = false;
+    const field = codexCommandInput.current;
+    const details = field?.closest("details");
+    if (details) details.open = true;
+    field?.focus();
+  }, [isProfileOpen]);
   useLayoutEffect(() => {
     if (!profileSshError) return;
     const input = (profileSshError.field === "sshTarget" ? sshTargetInput : sshPortInput).current;
@@ -4772,6 +4782,13 @@ export default function App() {
     setProfileOpen(true);
   }
 
+  function editCodexCommand() {
+    if (!selectedProfile) return;
+    if (isSettingsOpen) closeSettings();
+    focusCodexCommandOnOpen.current = true;
+    openProfile(selectedProfile);
+  }
+
   function closeProfileEditor() {
     setProfileSaveError("");
     setProfileSshError(null);
@@ -4817,6 +4834,10 @@ export default function App() {
       if (!response.ok || !data.profile) throw new Error(data.error || "Не удалось сохранить профиль.");
       const profile = data.profile;
       setError("");
+      if (editingProfile?.id === cliProfileId && editingProfile.codexBin !== profile.codexBin) {
+        setCliStatus(null);
+        setCliPhase("idle");
+      }
       if (profile.mode === "ssh" && password) {
         try {
           if (!await storeEnteredPassword(profile, password)) {
@@ -4925,17 +4946,20 @@ export default function App() {
   const sendButtonLabel = readingFiles ? "Читаю вложения…" : isBusy ? "В очередь" : "Отправить";
   const isCliWorking = cliPhase === "checking" || cliPhase === "updating";
   const isCodexMissing = Boolean(selectedCliStatus?.missing);
+  const needsCodexCommand = isCodexMissing && (selectedProfile?.codexBin || "codex") !== "codex";
   const isCodexBroken = Boolean(selectedCliStatus?.broken);
   const cliVersionLabel = isCodexBroken
     ? "повреждена"
-    : isCodexMissing
-      ? "не установлен"
-      : selectedCliStatus?.installed || "не проверено";
-  const canInstallOrUpdateCodex =
+    : needsCodexCommand ? "команда не найдена"
+    : isCodexMissing ? "не установлен"
+    : selectedCliStatus?.installed || "не проверено";
+  const canRunCodexAction =
     Boolean(selectedProfileId) &&
     !isCliWorking &&
     Boolean(isCodexMissing || isCodexBroken || selectedCliStatus?.updateAvailable);
-  const codexActionLabel = isCodexBroken ? "Восстановить" : isCodexMissing ? "Установить" : "Обновить";
+  const codexActionLabel = needsCodexCommand ? "Изменить команду Codex"
+    : isCodexBroken ? "Восстановить" : isCodexMissing ? "Установить" : "Обновить";
+  const runCodexAction = needsCodexCommand ? editCodexCommand : updateCodexCli;
   const showCodexBootstrap =
     Boolean(selectedProfile) &&
     connection !== "connected" &&
@@ -4967,7 +4991,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.131";
+  const appVersion = "1.11.132";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5902,12 +5926,12 @@ export default function App() {
           ) : showCodexBootstrap ? (
             <div className="bootstrap-card">
               <Terminal size={28} />
-              <h2>{isCodexBroken ? "Codex нужно восстановить" : "Codex не установлен"}</h2>
+              <h2>{needsCodexCommand ? "Команда Codex не найдена" : isCodexBroken ? "Codex нужно восстановить" : "Codex не установлен"}</h2>
               <p>{selectedCliStatus?.message || "Установите Codex CLI на выбранном проекте и подключитесь снова."}</p>
               <div className="bootstrap-actions">
-                <button type="button" className="primary-button" onClick={updateCodexCli} disabled={isCliWorking}>
-                  {cliPhase === "updating" ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
-                  {isCodexBroken ? "Восстановить Codex" : "Установить Codex"}
+                <button type="button" className="primary-button" onClick={runCodexAction} disabled={isCliWorking}>
+                  {needsCodexCommand ? <Pencil size={15} /> : cliPhase === "updating" ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
+                  {needsCodexCommand ? codexActionLabel : `${codexActionLabel} Codex`}
                 </button>
                 <button type="button" className="secondary-button" onClick={checkCodexCli} disabled={isCliWorking}>
                   {cliPhase === "checking" ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
@@ -6718,6 +6742,7 @@ export default function App() {
                 <label>
                   Команда Codex
                   <input
+                    ref={codexCommandInput}
                     value={draft.codexBin}
                     onChange={(event) => updateDraft({ codexBin: event.target.value })}
                     placeholder="codex"
@@ -8013,10 +8038,10 @@ export default function App() {
                 </button>
                 <button
                   className="primary-button"
-                  onClick={updateCodexCli}
-                  disabled={!canInstallOrUpdateCodex}
+                  onClick={runCodexAction}
+                  disabled={!canRunCodexAction}
                 >
-                  {cliPhase === "updating" ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
+                  {needsCodexCommand ? <Pencil size={15} /> : cliPhase === "updating" ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
                   {codexActionLabel}
                 </button>
               </div>

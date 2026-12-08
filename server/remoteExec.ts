@@ -116,11 +116,20 @@ function getCodexInstallCommand(
   return profile.updateCommand || preferences.defaultUpdateCommand;
 }
 
+const codexCommandHint = "Проверьте поле «Команда Codex» в параметрах проекта.";
+
+function hasCustomCodexCommand(profile: CodexProfile) {
+  return (profile.codexBin || "codex") !== "codex";
+}
+
 function codexMissingMessage(profile: CodexProfile) {
   const target =
     profile.mode === "local"
       ? "на этом компьютере"
       : `на сервере ${profile.sshTarget}`;
+  if (hasCustomCodexCommand(profile)) {
+    return `Codex CLI не найден ${target} по команде из профиля. ${codexCommandHint}`;
+  }
   return `Codex CLI не найден ${target}. Откройте Настройки -> Codex, нажмите "Установить" и подключитесь к проекту снова.`;
 }
 
@@ -584,6 +593,7 @@ const projectConfinementPrelude = [
 
 function projectHealthCommand(profile: CodexProfile) {
   const codexBin = shellQuotePath(profile.codexBin || "codex");
+  const missingCli = hasCustomCodexCommand(profile) ? codexCommandHint : "не установлен или не в PATH";
   return [
     "set +e",
     ...projectConfinementPrelude,
@@ -601,7 +611,7 @@ function projectHealthCommand(profile: CodexProfile) {
     'DISK_AVAILABLE_KB="$(df -Pk "$PROJECT_ROOT" 2>/dev/null | awk \'NR==2 {print $4}\')"; DISK_USED_PERCENT="$(df -Pk "$PROJECT_ROOT" 2>/dev/null | awk \'NR==2 {print $5}\')"; if [ -z "$DISK_AVAILABLE_KB" ]; then diag disk info "Диск" "не удалось определить свободное место"; elif [ "$DISK_AVAILABLE_KB" -lt 1048576 ]; then DISK_AVAILABLE_MB=$((DISK_AVAILABLE_KB / 1024)); diag disk warn "Диск" "свободно ${DISK_AVAILABLE_MB} МБ, занято ${DISK_USED_PERCENT}"; else DISK_AVAILABLE_GB=$((DISK_AVAILABLE_KB / 1048576)); diag disk ok "Диск" "свободно ${DISK_AVAILABLE_GB} ГБ, занято ${DISK_USED_PERCENT}"; fi',
     'ROOT_COUNT="$(find . -maxdepth 1 -mindepth 1 -not -path "./.git" 2>/dev/null | wc -l | tr -d " ")"; if [ "${ROOT_COUNT:-0}" -gt 0 ]; then diag file-tree ok "Файлы" "найдено ${ROOT_COUNT} элементов в корне"; else diag file-tree warn "Файлы" "корень проекта пуст или недоступен"; fi',
     `CODEX_PATH="$(command -v ${codexBin} 2>/dev/null)"`,
-    'if [ -z "$CODEX_PATH" ]; then diag codex fail "Codex CLI" "не установлен или не в PATH"',
+    `if [ -z "$CODEX_PATH" ]; then diag codex fail "Codex CLI" ${shellQuote(missingCli)}`,
     `elif CODEX_VERSION="$(${codexBin} --version 2>/dev/null)"; then`,
     '  CODEX_VERSION="$(printf "%s\\n" "$CODEX_VERSION" | head -n 1)"; diag codex ok "Codex CLI" "${CODEX_VERSION:-найден} ${CODEX_PATH}"',
     'else diag codex fail "Codex CLI" "команда --version завершилась с ошибкой (код $?)"; fi',
