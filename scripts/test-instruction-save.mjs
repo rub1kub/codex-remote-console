@@ -118,3 +118,89 @@ export async function testInstructionSave(page, base, dataDir) {
   assert.equal(await readFile(file, "utf8"), "Явное создание\n");
   assert.equal(await readFile(backup, "utf8"), "Другая ревизия");
 }
+
+export async function testInstructionTabResume(page, base, dataDir, capture) {
+  page.setDefaultTimeout(5000);
+  const projectPath = await mkdtemp(path.join(dataDir, "instruction-tab-"));
+  const response = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Вкладки QA", projectPath } });
+  assert(response.ok());
+  const { profile } = await response.json();
+  const content = Array.from({ length: 55 }, (_, i) => `line-${String(i + 1).padStart(2, "0")} QA instruction fixture`).join("\n");
+  const setup = await page.request.put(base + "/api/project/instructions", {
+    data: { profileId: profile.id, content, expectedRevision: "missing" },
+  });
+  assert(setup.ok());
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: {
+    animations: false, theme: "dark", autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  await page.route("**/api/project/git/**", r => r.fulfill({ status: 503, json: { error: "Git отключён на стенде" } }));
+  await page.route("**/api/project/runtime", r => r.fulfill({ status: 503, json: { error: "Процессы отключены на стенде" } }));
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+  }));
+  let writes = 0;
+  await page.route("**/api/project/instructions", r => {
+    if (r.request().method() !== "PUT") return r.continue();
+    writes++;
+    return r.fulfill({ status: 500, json: { error: "Неожиданное сохранение" } });
+  });
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  await page.keyboard.press("Control+Shift+g");
+  const git = page.getByRole("tab", { name: "Git", exact: true });
+  const runtime = page.getByRole("tab", { name: "Сервер", exact: true });
+  const instructions = page.getByRole("tab", { name: /Инструкции/ });
+  const editor = page.getByLabel("Содержимое AGENTS.md");
+  const dirty = page.getByText("Не сохранено", { exact: true });
+  const view = () => editor.evaluate(el => ({ start: el.selectionStart, end: el.selectionEnd,
+    direction: el.selectionDirection, top: el.scrollTop, focused: el === document.activeElement }));
+  const draft = content + " ZYX";
+  async function selectMarker() {
+    await editor.fill(draft);
+    await editor.press("End");
+    for (let i = 0; i < 3; i++) await editor.press("Shift+ArrowLeft");
+    const state = await view();
+    assert.equal(state.start, draft.length - 3);
+    assert.equal(state.end, draft.length);
+    assert(state.top > 0);
+    return state;
+  }
+  await instructions.click();
+  await editor.waitFor();
+  assert.equal(await editor.inputValue(), content);
+  const before = await selectMarker();
+  const issues = [];
+
+  await git.click();
+  await instructions.click();
+  await dirty.waitFor();
+  assert.equal(await editor.inputValue(), draft);
+  await page.keyboard.press("Tab"); await page.keyboard.press("Tab");
+  const after = await view();
+  assert(after.focused, "Tab did not enter the Instructions editor");
+  if (after.start !== before.start || after.end !== before.end || after.direction !== before.direction) {
+    issues.push(`Tab switch lost selection (${before.start}–${before.end} → ${after.start}–${after.end})`);
+  }
+  if (Math.abs(after.top - before.top) > 2) issues.push(`Tab switch lost editor scroll (${before.top} → ${after.top})`);
+  await page.keyboard.type("q");
+  if (await editor.inputValue() !== content + " q") issues.push("Typing did not replace the selected marker");
+  if (capture) await capture(page, issues.length ? "s244-instructions-before" : "s244-instructions-fixed");
+
+  const retry = await selectMarker();
+  await runtime.click();
+  await page.keyboard.press("Escape");
+  const confirmation = page.getByRole("alertdialog");
+  await confirmation.getByRole("button", { name: "Продолжить редактирование" }).press("Enter");
+  await confirmation.waitFor({ state: "detached" });
+  await dirty.waitFor();
+  const restored = await view();
+  if (!restored.focused || restored.start !== retry.start || restored.end !== retry.end || Math.abs(restored.top - retry.top) > 2) {
+    issues.push("Continue editing from another tab lost the selection or scroll position");
+  }
+  assert.equal(writes, 0);
+  assert.equal(await readFile(path.join(projectPath, "AGENTS.md"), "utf8"), content);
+  assert.deepEqual(issues, []);
+}

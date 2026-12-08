@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.187 - 2026-12-08
+
+- Keep the selection and scroll position in AGENTS.md when switching project tabs.
+
 ## 1.11.186 - 2026-12-08
 
 - Keep `@` suggestions inside the window and show which folder each file comes from. Press Escape to return to the draft.

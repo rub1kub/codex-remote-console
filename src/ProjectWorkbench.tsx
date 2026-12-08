@@ -43,6 +43,8 @@ export type ProjectWorkbenchProps = {
 type WorkbenchTab = "git" | "runtime" | "instructions";
 type Feedback = { tone: "error" | "success"; message: string };
 type GitAction = "stage" | "unstage" | "commit" | "push" | null;
+type InstructionsView = Pick<HTMLTextAreaElement, "value" | "selectionStart" | "selectionEnd" |
+  "selectionDirection" | "scrollTop" | "scrollLeft"> & { owner: string };
 
 type GitStatusEntry = {
   path: string;
@@ -351,6 +353,7 @@ export function ProjectWorkbench({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const pushButtonRef = useRef<HTMLButtonElement>(null);
   const instructionsEditorRef = useRef<HTMLTextAreaElement>(null);
+  const instructionsView = useRef<InstructionsView | null>(null);
   const confirmationReturn = useRef<HTMLElement | "editor" | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -452,6 +455,7 @@ export function ProjectWorkbench({
       );
       const nextFile = requiredPayload(response.file, "В ответе отсутствует файл AGENTS.md.");
       if (requestIdentityRef.current !== identity || signal?.aborted) return;
+      instructionsView.current = null;
       setAgentsFile(nextFile);
       setAgentsContent(nextFile.content);
       setInstructionConflict(null);
@@ -489,9 +493,23 @@ export function ProjectWorkbench({
     setInstructionsLoading(false);
     setInstructionsSaving(false);
     setInstructionConflict(null);
+    instructionsView.current = null;
     confirmationReturn.current = null;
     setConfirmation(null);
   }, [requestIdentity]);
+
+  const restoreInstructionsView = useCallback((editor: HTMLTextAreaElement) => {
+    const saved = instructionsView.current;
+    if (!saved || saved.owner !== requestIdentity || saved.value !== editor.value) return;
+    editor.setSelectionRange(saved.selectionStart, saved.selectionEnd, saved.selectionDirection);
+    editor.scrollTop = saved.scrollTop;
+    editor.scrollLeft = saved.scrollLeft;
+  }, [requestIdentity]);
+
+  useLayoutEffect(() => {
+    const editor = instructionsEditorRef.current;
+    if (open && activeTab === "instructions" && editor) restoreInstructionsView(editor);
+  }, [activeTab, open, restoreInstructionsView]);
 
   useLayoutEffect(() => {
     if (confirmation || !open || !confirmationReturn.current) return;
@@ -570,6 +588,11 @@ export function ProjectWorkbench({
   }
 
   function selectTab(tab: WorkbenchTab) {
+    const editor = instructionsEditorRef.current;
+    if (activeTab === "instructions" && tab !== activeTab && editor) {
+      const { value, selectionStart, selectionEnd, selectionDirection, scrollTop, scrollLeft } = editor;
+      instructionsView.current = { owner: requestIdentity, value, selectionStart, selectionEnd, selectionDirection, scrollTop, scrollLeft };
+    }
     setActiveTab(tab);
     setPushConfirmation(null);
   }
@@ -1316,6 +1339,12 @@ export function ProjectWorkbench({
                     aria-busy={instructionsLoading || instructionsSaving}
                     spellCheck={false}
                     aria-label="Содержимое AGENTS.md"
+                    onFocus={event => {
+                      // Keyboard focus can collapse a selection set before focus.
+                      restoreInstructionsView(event.currentTarget);
+                      instructionsView.current = null;
+                    }}
+                    onPointerDown={() => { instructionsView.current = null; }}
                     onChange={(event) => {
                       setAgentsContent(event.target.value);
                       setInstructionConflict(null);
@@ -1349,6 +1378,7 @@ export function ProjectWorkbench({
                       className="secondary-button"
                       disabled={!agentsDirty || instructionsSaving || instructionsLoading}
                       onClick={() => {
+                        instructionsView.current = null;
                         setAgentsContent(agentsFile.content);
                         setInstructionConflict(null);
                         setTabFeedback("instructions", null);
