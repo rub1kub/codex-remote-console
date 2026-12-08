@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { chromium } from "playwright";
 import { testChat } from "./test-chat.mjs";
+import { testProjectCommandOutput } from "./test-project-panels.mjs";
 import { testChatCopy } from "./test-chat-copy.mjs";
 import { testNestedMessageLists } from "./test-nested-message-lists.mjs";
 import { testAccentContrast, testControlStates } from "./test-control-states.mjs";
@@ -85,6 +86,7 @@ const focusedChecks = {
   "control-states": (page, base) => testControlStates(page, base, capture),
   "accent-contrast": (page, base) => testAccentContrast(page, base, capture),
   "chat-follow": (page, base) => testChat(page, base, capture, { stopAfterFollow: true }),
+  "command-output": (page, base) => testProjectCommandOutput(page, base, capture),
   "chat-copy": (page, base) => testChatCopy(page, base, capture),
   "nested-message-lists": (page, base) => testNestedMessageLists(page, base, capture),
   "thread-drag-scroll": (page, base) => testThreadDragScroll(page, base, capture),

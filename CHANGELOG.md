@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.178 - 2026-12-08
+
+- Make project command output scrollable by keyboard and keep the command summary readable in dark mode.
+
 ## 1.11.177 - 2026-12-08
 
 - Keep the last line of the reply and its copy button visible at high zoom with a long draft and the completion status showing.

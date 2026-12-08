@@ -5294,7 +5294,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.177";
+  const appVersion = "1.11.178";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7524,7 +7524,9 @@ export default function App() {
                   <span>exit code</span>
                   <strong>{commandRunner.result.exitCode ?? "--"}</strong>
                 </div>
-                <pre>{[commandRunner.result.stdout, commandRunner.result.stderr].filter(Boolean).join("\n") || "Команда завершилась без вывода."}</pre>
+                <pre role="region" aria-label="Вывод команды" tabIndex={0}>
+                  {[commandRunner.result.stdout, commandRunner.result.stderr].filter(Boolean).join("\n") || "Команда завершилась без вывода."}
+                </pre>
               </div>
             )}
           </section>
