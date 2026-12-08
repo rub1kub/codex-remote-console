@@ -74,3 +74,78 @@ export async function testMatchPreview(page, base, dataDir) {
   await writeFile(target, lines.join("\n") + "\n");
   await row(10).click(); await fallback.getByText("Строка 10 изменилась после поиска.").waitFor();
 }
+
+export async function testMatchForcedColors(page, base, dataDir, capture) {
+  page.setDefaultTimeout(4500);
+  await page.setViewportSize({ width: 574, height: 414 }); // 860×620 at 150%.
+  await page.emulateMedia({ forcedColors: "none" });
+  const projectPath = await mkdtemp(path.join(dataDir, "match-contrast-"));
+  await writeFile(path.join(projectPath, "Тест.txt"), "Вводная строка\nА: delta начало\nПромежуток\nБ: delta итог\n");
+  const saved = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Контраст QA", projectPath } });
+  assert(saved.ok());
+  const { profile } = await saved.json();
+  await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
+    animations: false, autoRefreshHistory: false, autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  const sends = [];
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw);
+    const emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+    if (request.type === "sendMessage") sends.push(request.type);
+  }));
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  const editor = page.locator(".composer textarea"), draft = "Черновик вне поиска по файлам";
+  await editor.fill(draft);
+  await page.keyboard.press("Control+k");
+  await page.getByPlaceholder("Что сделать?").fill("Файлы проекта");
+  await page.locator(".command-item").filter({ hasText: "Файлы проекта" }).press("Enter");
+  const panel = page.getByRole("dialog", { name: "Файлы проекта", exact: true });
+  await panel.getByRole("button", { name: "Содержимое", exact: true }).click();
+  const search = panel.getByPlaceholder("Поиск по содержимому (как grep)");
+  await search.fill("delta"); await search.press("Enter");
+  const first = panel.getByRole("button", { name: /delta начало/ }), second = panel.getByRole("button", { name: /delta итог/ });
+  await first.press("Enter");
+  const active = panel.locator(".preview-line.active");
+  await active.waitFor();
+  assert.equal(await active.getAttribute("data-line"), "2");
+  assert.equal(await first.getAttribute("aria-current"), "location");
+  assert.equal(await first.locator("mark").textContent(), "delta");
+  await page.keyboard.press("Tab");
+  const focused = locator => locator.evaluate(el => el === document.activeElement && el.matches(":focus-visible"));
+  assert(await focused(second), "Tab did not reach the other result");
+  const rowMarker = locator => locator.evaluate(el => getComputedStyle(el, "::after").borderTopStyle);
+  const lineMarker = locator => locator.evaluate(el => getComputedStyle(el).outlineStyle);
+  assert.equal(await rowMarker(first), "none", "The high-contrast marker should not affect the normal palette");
+  assert.equal(await lineMarker(active), "none");
+  await capture?.(page.locator("body"), "s197-01-match-normal");
+
+  await page.emulateMedia({ forcedColors: "active" });
+  assert(await page.evaluate(() => matchMedia("(forced-colors: active)").matches));
+  assert(await focused(second), "Changing the palette moved keyboard focus");
+  const selectionStyle = await rowMarker(first);
+  const previewStyle = await lineMarker(active);
+  await capture?.(page.locator("body"), selectionStyle === "dashed" ? "s197-03-match-forced-fixed" : "s197-02-match-forced-before");
+  assert.deepEqual([selectionStyle, previewStyle], ["dashed", "dashed"], "Forced colors hid the opened result or its preview line");
+  const modes = panel.locator(".file-search-mode");
+  const mode = modes.getByRole("button", { name: "Содержимое", exact: true });
+  const otherMode = modes.getByRole("button", { name: "Файлы", exact: true });
+  assert.equal(await mode.getAttribute("aria-pressed"), "true");
+  assert.equal(await otherMode.getAttribute("aria-pressed"), "false");
+  assert.deepEqual([await rowMarker(mode), await rowMarker(otherMode)], ["dashed", "none"], "Forced colors hid the current search mode");
+  assert.equal(await second.evaluate(el => getComputedStyle(el).outlineStyle), "solid", "Keyboard focus looks like selection");
+  assert.equal(await first.locator("mark").textContent(), "delta");
+  await page.keyboard.press("Enter");
+  await panel.locator('.preview-line.active[data-line="4"]').waitFor();
+  assert.equal(await second.getAttribute("aria-current"), "location");
+  assert.equal(await rowMarker(first), "none");
+  assert.equal(await rowMarker(second), "dashed");
+  assert(await focused(second) && await second.evaluate(el => getComputedStyle(el).outlineStyle === "solid"),
+    "A focused result should display both its keyboard focus and the selected state");
+  await page.keyboard.press("Escape"); await panel.waitFor({ state: "detached" });
+  assert.equal(await editor.inputValue(), draft);
+  assert.deepEqual(sends, []);
+}

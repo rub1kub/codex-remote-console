@@ -5154,7 +5154,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.161";
+  const appVersion = "1.11.162";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7412,6 +7412,7 @@ export default function App() {
                   <button
                     type="button"
                     className={filePanel.mode !== "content" ? "active" : ""}
+                    aria-pressed={filePanel.mode !== "content"}
                     onClick={() => setFilePanel((current) => ({ ...current, mode: "files" }))}
                   >
                     Файлы
@@ -7419,6 +7420,7 @@ export default function App() {
                   <button
                     type="button"
                     className={filePanel.mode === "content" ? "active" : ""}
+                    aria-pressed={filePanel.mode === "content"}
                     onClick={() => setFilePanel((current) => ({ ...current, mode: "content" }))}
                   >
                     Содержимое

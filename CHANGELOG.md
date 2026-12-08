@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.162 - 2026-12-08
+
+- The Files panel keeps the current search mode, opened result, and preview line visible in forced-colors mode.
+
 ## 1.11.161 - 2026-12-08
 
 - Stopping automatic reconnection returns focus to the current project. Holding Enter won't reconnect it again.

@@ -1855,6 +1855,9 @@ redesign.css с меньшей специфичностью — проверят
 В [системной палитре `forced-colors`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/forced-colors)
 текущий чат получает пунктирный контур, а клавиатурный фокус — сплошной.
 Кнопка текущего чата имеет `aria-current`. Проверка: `node scripts/test-ui.mjs --only=thread-selection`.
+В «Файлах проекта» пунктиром остаются видны активный режим поиска,
+открытое совпадение и его строка предпросмотра; сплошной контур
+показывает клавиатурный фокус. Проверка: `--only=match-forced-colors`.
 
 ### Design tokens
 

@@ -800,6 +800,24 @@ html.theme-snap *::after {
     outline: 2px solid ButtonText;
     outline-offset: -2px;
   }
+
+  .app-portal.command-studio :is(.content-match-row[aria-current="location"], .file-search-mode button[aria-pressed="true"]) {
+    position: relative;
+  }
+
+  .app-portal.command-studio :is(.content-match-row[aria-current="location"], .file-search-mode button[aria-pressed="true"])::after {
+    position: absolute;
+    inset: 1px;
+    border: 1px dashed Highlight;
+    border-radius: inherit;
+    pointer-events: none;
+    content: "";
+  }
+
+  .app-portal.command-studio .preview-line.active {
+    outline: 1px dashed Highlight;
+    outline-offset: -1px;
+  }
 }
 
 .command-studio .thread-main {
