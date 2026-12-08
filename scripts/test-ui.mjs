@@ -35,7 +35,7 @@ import { testProfileRemoval } from "./test-profile-removal.mjs";
 import { testProfileModeValidation, testProfileSave } from "./test-profile-save.mjs";
 import { testProfileLiveTarget } from "./test-profile-live-target.mjs";
 import { testProfileTransfer } from "./test-profile-transfer.mjs";
-import { testFileMentions } from "./test-file-mentions.mjs";
+import { testFileMentionPopup, testFileMentions } from "./test-file-mentions.mjs";
 import { testJournalReport, testJournalScroll } from "./test-journal-report.mjs";
 import { testSidebarMotion, testSidebarWidth } from "./test-sidebar-width.mjs";
 import { testInspectorLayout, testNarrowChatLayout } from "./test-narrow-chat-layout.mjs";
@@ -144,6 +144,7 @@ const focusedChecks = {
   "profile-transfer": (page, base) => testProfileTransfer(page, base, capture),
   "journal-report": (page, base) => testJournalReport(page, base, capture), "journal-scroll": testJournalScroll,
   "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
+  "file-mention-popup": (page, base) => testFileMentionPopup(page, base, capture),
   "sidebar-motion": testSidebarMotion,
   "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput,
   "connect-cancellation": (page, base) => testConnectCancellation(page, base, dataDir, capture),

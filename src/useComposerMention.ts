@@ -25,9 +25,13 @@ function same(a: Mention | null, b: Mention | null) {
 export function useComposerMention(ref: RefObject<HTMLTextAreaElement>, owner: string, value: string, setValue: (text: string) => void) {
   const [tracked, setTracked] = useState<Mention | null>(null);
   const mention = tracked?.owner === owner ? tracked : null;
+  const dismissed = useRef<Mention | null>(null);
   const restore = useRef<{ owner: string; value: string; caret: number } | null>(null);
   const refresh = useCallback(() => {
-    const next = ref.current ? atCaret(ref.current, owner) : null;
+    let next = ref.current ? atCaret(ref.current, owner) : null;
+    // Focus and selection events can report the same token again after Escape.
+    if (same(dismissed.current, next)) next = null;
+    else dismissed.current = null;
     setTracked(previous => same(previous, next) ? previous : next);
   }, [ref, owner]);
 
@@ -51,5 +55,17 @@ export function useComposerMention(ref: RefObject<HTMLTextAreaElement>, owner: s
     restore.current = { owner, value: next, caret: mention.start };
     setValue(next);
   }
-  return { mention, choose, refresh };
+
+  function dismiss() {
+    if (!mention) return;
+    dismissed.current = mention;
+    setTracked(null);
+    const editor = ref.current;
+    if (editor && editor !== editor.ownerDocument.activeElement && editor.value === value) {
+      editor.focus({ preventScroll: true });
+      editor.setSelectionRange(mention.end, mention.end);
+    }
+  }
+
+  return { mention, choose, dismiss, refresh };
 }

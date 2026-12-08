@@ -1485,6 +1485,7 @@ export default function App() {
   const appUpdate = appUpdates[preferences.appUpdateChannel] || { loading: false };
   const [isJournalOpen, setJournalOpen] = useState(false);
   const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
+  const composerBoxRef = useRef<HTMLDivElement>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const slashSuggestionsRef = useRef<HTMLDivElement>(null);
   const [dismissedSlash, setDismissedSlash] = useState<{ owner: string; text: string } | null>(null);
@@ -1496,7 +1497,8 @@ export default function App() {
   const skillMentionQuery = mentions.mention?.kind === "skill" ? mentions.mention.query : null;
   const fileMentionQuery = mentions.mention?.kind === "file" ? mentions.mention.query : undefined;
   const skillCatalog = useSkillCatalog();
-  const skillPickerOpen = skillMentionQuery !== null && connection === "connected" && Boolean(selectedProfileId);
+  const mentionPickerOpen = Boolean(mentions.mention && selectedProfileId && connection === "connected");
+  const skillPickerOpen = mentionPickerOpen && skillMentionQuery !== null;
   const catalog = skillCatalog.state;
   const skills = catalog.phase === "ready" && catalog.profile === selectedProfileId ? catalog.skills : null;
   // Files are drafts too, but must not be written to browser storage.
@@ -5173,6 +5175,7 @@ export default function App() {
         .slice(0, 8)
     : [];
   const slashSuggestionsOpen = visibleSlashCommands.length > 0;
+  const composerSuggestionsOpen = slashSuggestionsOpen || mentionPickerOpen;
   const isSlashControl = useCallback((target: EventTarget | null) => target instanceof Node &&
     (target === composerInputRef.current || Boolean(slashSuggestionsRef.current?.contains(target))), []);
 
@@ -5186,10 +5189,9 @@ export default function App() {
   }, [slashSuggestionsOpen, isSlashControl, composerKey, input]);
 
   useLayoutEffect(() => {
-    const menu = slashSuggestionsRef.current;
-    const anchor = menu?.parentElement;
-    if (!menu || !anchor || !slashSuggestionsOpen) return;
-    const fit = () => menu.style.setProperty("--slash-above-composer", `${anchor.getBoundingClientRect().top}px`);
+    const anchor = composerBoxRef.current;
+    if (!anchor || !composerSuggestionsOpen) return;
+    const fit = () => anchor.style.setProperty("--suggest-above-composer", `${anchor.getBoundingClientRect().top}px`);
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(anchor);
@@ -5197,8 +5199,19 @@ export default function App() {
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", fit);
+      anchor.style.removeProperty("--suggest-above-composer");
     };
-  }, [slashSuggestionsOpen]);
+  }, [composerSuggestionsOpen]);
+
+  function dismissMentionOnEscape(event: React.KeyboardEvent<HTMLDivElement>) {
+    const target = event.target;
+    if (!mentionPickerOpen || event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing ||
+        event.nativeEvent.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        (target !== composerInputRef.current && !(target instanceof Element && target.closest(".mention-suggest")))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    mentions.dismiss();
+  }
 
   function dismissSlashOnBlur(event: React.FocusEvent<HTMLElement>) {
     if (slashSuggestionsOpen && !isSlashControl(event.relatedTarget)) setDismissedSlash({ owner: composerKey, text: input });
@@ -5300,7 +5313,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.185";
+const appVersion = "1.11.186";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
@@ -6509,7 +6522,9 @@ export default function App() {
 
         <form className={`composer ${isBusy ? "working" : ""}`} onSubmit={submit}>
           <div
+            ref={composerBoxRef}
             className="composer-box"
+            onKeyDown={dismissMentionOnEscape}
             onDragOver={(event) => {
               if (!isComposerTextDrop(event.target, event.dataTransfer)) event.preventDefault();
             }}

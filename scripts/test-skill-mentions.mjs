@@ -58,6 +58,12 @@ export async function testSkillMentions(page, base) {
   await picker.getByRole("button", { name: "check Beta" }).waitFor();
   await editor.press("Shift+Tab");
   assert(await picker.getByRole("button", { name: "check Beta" }).evaluate(el => el === document.activeElement));
+  await page.keyboard.press("Escape"); await picker.waitFor({ state: "detached" });
+  assert(await editor.evaluate(el => el === document.activeElement));
+  assert.equal(await editor.evaluate(el => el.selectionStart), 8 + "@skill:check".length);
+  await page.keyboard.press("Backspace"); await page.keyboard.insertText("k");
+  await picker.getByRole("button", { name: "check Beta" }).waitFor();
+  await editor.press("Shift+Tab");
   await page.keyboard.press("Enter");
   assert(await editor.evaluate(el => el === document.activeElement));
   assert.equal(await editor.inputValue(), "Проверь  дальше");

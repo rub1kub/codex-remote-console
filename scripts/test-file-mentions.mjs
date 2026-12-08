@@ -46,9 +46,11 @@ export async function testFileMentions(page, base) {
   await chooseProject("Alpha");
   await composer.fill("@older"); await pending("Alpha:older");
   await composer.fill("@fresh"); await pending("Alpha:fresh");
-  await reply("Alpha:fresh", ["a/fresh.txt"]); await picker.getByText("a/fresh.txt").waitFor();
+  const fresh = picker.getByRole("button", { name: "a/fresh.txt", exact: true });
+  await reply("Alpha:fresh", ["a/fresh.txt"]); await fresh.waitFor();
   assert(await aborted("Alpha:older")); await reply("Alpha:older", ["a/wrong.txt"]);
-  assert.deepEqual(await picker.getByRole("button").allTextContents(), ["a/fresh.txt"]);
+  assert.equal(await picker.getByRole("button").count(), 1);
+  assert.equal(await fresh.getAttribute("title"), "a/fresh.txt");
   await composer.fill("@same"); await pending("Alpha:same");
   await chooseProject("Beta"); await composer.fill("Проверь @same"); await pending("Beta:same");
   await reply("Beta:same", [], 403); await picker.getByText("Не удалось найти файлы.").waitFor();
@@ -101,4 +103,100 @@ export async function testFileMentions(page, base) {
   await page.getByRole("alert").filter({ hasText: "Тест получил вложение" }).waitFor({ timeout: 5000 });
   assert.deepEqual(submitted.input.filter(i => i.type === "mention").map(i => [i.name, i.path]),
     [["final.txt", "b/final.txt"], ["отчёт.md", paths[1]]]);
+}
+
+export async function testFileMentionPopup(page, base, capture) {
+  page.setDefaultTimeout(4500);
+  await page.setViewportSize({ width: 430, height: 310 }); // 860×620 at 200%.
+  const profile = { id: "file-mention-ui", name: "Отчёты", projectPath: "/fixture/reports", mode: "local" };
+  const shared = "reports/shared-customer-delivery-workspace/quarterly-summaries";
+  const north = `${shared}/north/report.md`, south = `${shared}/south/report.md`;
+  const paths = [north, ...Array.from({ length: 12 }, (_, i) => `${shared}/section-${i}/report.md`), south];
+  const sent = [], issues = [];
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: {
+    animations: false, enterToSend: true, theme: "dark", autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  await page.route("**/api/project/files", r => r.fulfill({ json: {
+    files: paths.map(path => ({ path, label: "report.md" })),
+  } }));
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+    if (request.type === "sendMessage") sent.push(request);
+  }));
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  await page.getByRole("button", { name: "Отчёты. Подключено" }).waitFor();
+  const editor = page.locator(".composer textarea"), menu = page.locator(".mention-suggest");
+  const first = menu.getByRole("button", { name: north, exact: true });
+  const last = menu.getByRole("button", { name: south, exact: true });
+  const focused = locator => locator.evaluate(el => el === document.activeElement);
+  const before = "Проверь ", after = " и сравни", draft = before + "@report" + after;
+  const caret = before.length + "@report".length;
+  const open = async () => {
+    await editor.fill(before + after);
+    await editor.evaluate((el, pos) => el.setSelectionRange(pos, pos), before.length);
+    await page.keyboard.insertText("@report");
+    await last.waitFor();
+    assert.equal(await menu.getByRole("button").count(), paths.length);
+  };
+  const canRead = (button, label) => button.evaluate((el, text) => {
+    const panel = el.closest(".mention-suggest"), box = panel.getBoundingClientRect();
+    const row = el.getBoundingClientRect(), left = Math.max(box.left, row.left, 0), right = Math.min(box.left + panel.clientWidth, row.right, innerWidth);
+    const top = Math.max(box.top, row.top, 0), bottom = Math.min(box.top + panel.clientHeight, row.bottom, innerHeight);
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walker.nextNode());) {
+      const start = node.nodeValue.indexOf(text);
+      if (start < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, start); range.setEnd(node, start + text.length);
+      const rects = [...range.getClientRects()];
+      if (rects.length && rects.every(rect => rect.left >= left - 0.5 && rect.right <= right + 0.5 &&
+        rect.top >= top - 0.5 && rect.bottom <= bottom + 0.5 && rect.width > 0)) return true;
+    }
+    return false;
+  }, label);
+  const escape = async location => {
+    await page.keyboard.press("Escape");
+    if (await menu.count()) issues.push(`Escape from ${location} left suggestions open`);
+    if (!(await focused(editor))) issues.push(`Escape from ${location} did not return to the editor`);
+    assert.equal(await editor.inputValue(), draft);
+    assert.equal(await editor.evaluate(el => el.selectionStart), caret);
+    assert.equal(await editor.evaluate(el => el.selectionEnd), caret);
+  };
+
+  await open();
+  const bounds = await menu.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom, height: innerHeight, scrolls: el.scrollHeight > el.clientHeight };
+  });
+  if (bounds.top < 6 || bounds.bottom > bounds.height || !bounds.scrolls) issues.push(`Suggestions do not fit: ${JSON.stringify(bounds)}`);
+  if (!(await canRead(first, "north"))) issues.push("The first folder cannot be read before selection");
+  if (capture) await capture(page, issues.length ? "s243-mentions-before" : "s243-mentions-fixed");
+  await escape("the editor");
+  await page.keyboard.insertText("s");
+  assert.equal(await editor.inputValue(), before + "@reports" + after);
+  await menu.getByRole("button", { name: south, exact: true }).waitFor();
+
+  await open();
+  await page.keyboard.press("Shift+Tab");
+  assert(await focused(last), "The last result is not keyboard reachable");
+  if (!(await canRead(last, "south"))) issues.push("The focused last folder cannot be read before selection");
+  await escape("a result");
+  assert.equal(await page.locator(".attachment-chip").count(), 0);
+  await page.keyboard.insertText("s");
+  if (await editor.inputValue() !== before + "@reports" + after) issues.push("The next character did not reach the draft");
+
+  await open();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: `Убрать вложение: ${south}`, exact: true }).waitFor();
+  assert(await focused(editor));
+  assert.equal(await editor.inputValue(), before + after);
+  assert.equal(await editor.evaluate(el => el.selectionStart), before.length);
+  await menu.waitFor({ state: "detached" });
+  assert.deepEqual(sent, []);
+  assert.deepEqual(issues, []);
 }

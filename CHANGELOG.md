@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.186 - 2026-12-08
+
+- Keep `@` suggestions inside the window and show which folder each file comes from. Press Escape to return to the draft.
+
 ## 1.11.185 - 2026-12-08
 
 - Refresh account limits in Settings as Codex reports changes, without reconnecting.

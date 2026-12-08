@@ -1927,6 +1927,27 @@ html.theme-snap *::after {
   animation: popoverIn 160ms var(--ease-out) both;
 }
 
+.command-studio .file-mention-suggest .file-mention-label {
+  display: grid;
+  gap: 2px;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.command-studio .file-mention-label strong {
+  font-weight: 650;
+}
+
+.command-studio .file-mention-label small {
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.command-studio .file-mention-suggest button:focus-visible {
+  outline-offset: -2px;
+}
+
 .command-studio .skill-suggest button span {
   display: flex;
   flex-direction: column;

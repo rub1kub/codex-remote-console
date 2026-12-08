@@ -1884,8 +1884,10 @@ textarea:focus {
   z-index: var(--z-popover);
   display: grid;
   gap: 3px;
-  max-height: 260px;
+  /* The 8 px gap above the composer plus 8 px at the window edge. */
+  max-height: min(260px, max(0px, calc(var(--suggest-above-composer, 100vh) - 16px)));
   overflow: auto;
+  overscroll-behavior-y: contain;
   padding: 6px;
   border: 1px solid #dadade;
   border-radius: 12px;
@@ -1907,11 +1909,6 @@ textarea:focus {
   color: #2c2c2e;
   cursor: pointer;
   text-align: left;
-}
-
-.slash-suggest {
-  /* The 8 px gap above the composer plus 8 px at the window edge. */
-  max-height: min(260px, max(0px, calc(var(--slash-above-composer, 100vh) - 16px)));
 }
 
 .composer-suggest button:hover {
