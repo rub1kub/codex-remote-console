@@ -104,6 +104,20 @@ export async function testModelMenuZoom(page, url, capture) {
   const found = [first, last].every(x => x.fitsRow && x.readable && x.menuFits && x.focusVisible && x.overflow === 0);
   await capture?.(page.locator(".app-shell"), `s219-model-menu-250-${found ? "fixed" : "before"}`);
   assert(found, `Long model names or focus were clipped or crossed row boundaries: ${JSON.stringify({ first, last })}`);
+
+  async function resizeMenu(width, height) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    return measure(option(south));
+  }
+  const normal = await resizeMenu(860, 620);
+  await capture?.(page.locator(".app-shell"), `s220-model-menu-after-zoom-${normal.readable ? "fixed" : "before"}`);
+  assert(normal.readable && normal.menuFits && normal.focusVisible && normal.overflow === 0,
+    `The focused row was not visible after returning to 100%: ${JSON.stringify(normal)}`);
+  const compact = await resizeMenu(344, 248);
+  assert(compact.readable && compact.focusVisible && compact.overflow === 0,
+    `The focused row was not visible after returning to 250%: ${JSON.stringify(compact)}`);
+
   await page.keyboard.press("Escape");
   await popover.waitFor({ state: "detached" });
   assert(await focused(picker));
@@ -121,10 +135,19 @@ export async function testModelMenuZoom(page, url, capture) {
   assert.deepEqual(writes, ["zoom-14"]);
   assert.deepEqual(sends, []);
   assert.equal(await composer.inputValue(), draft);
+
   await picker.press("Enter");
   await popover.getByRole("button", { name: "Закрыть выбор модели", exact: true }).click();
   await popover.waitFor({ state: "detached" });
   assert(await focused(picker));
+  assert.deepEqual(writes, ["zoom-14"]);
+
+  await page.setViewportSize({ width: 860, height: 620 });
+  await picker.press("Enter");
+  await disclosure.getByText(south, { exact: true }).waitFor();
+  assert(await disclosure.locator(".popover-disclosure-title span").evaluate(label => label.clientWidth >= label.scrollWidth - 1),
+    "The selected long model name covers the Model label");
+  await page.keyboard.press("Escape");
   assert.deepEqual(writes, ["zoom-14"]);
 }
 

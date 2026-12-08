@@ -1769,6 +1769,37 @@ export default function App() {
       : null;
     (fallback ?? composerSettingsButtonRef.current)?.focus();
   }, [availableModels]);
+  useEffect(() => {
+    if (!isComposerMenuOpen) return;
+    const menu = composerSettingsPopoverRef.current;
+    const view = menu?.ownerDocument.defaultView;
+    if (!menu || !view) return;
+    let frame = 0;
+    const keepModelOptionVisible = () => {
+      if (frame) return;
+      frame = view.requestAnimationFrame(() => {
+        frame = 0;
+        const focused = menu.ownerDocument.activeElement;
+        if (!(focused instanceof HTMLElement) || !menu.contains(focused) || !focused.getClientRects().length) return;
+        // Zoom can switch from the compact scroller to two nested desktop ones.
+        // Reveal the row only inside this menu, starting with the innermost scroller.
+        for (let box = focused.parentElement; box && menu.contains(box); box = box.parentElement) {
+          if (!box.clientHeight || box.scrollHeight <= box.clientHeight || !/^(auto|scroll)$/.test(view.getComputedStyle(box).overflowY)) continue;
+          const row = focused.getBoundingClientRect();
+          const edge = box.getBoundingClientRect().top + box.clientTop;
+          const padding = Math.min(4, Math.max(0, (box.clientHeight - row.height) / 2));
+          const top = edge + padding, bottom = edge + box.clientHeight - padding;
+          if (row.height >= box.clientHeight || row.top < top) box.scrollTop += row.top - top;
+          else if (row.bottom > bottom) box.scrollTop += row.bottom - bottom;
+        }
+      });
+    };
+    view.addEventListener("resize", keepModelOptionVisible);
+    return () => {
+      view.removeEventListener("resize", keepModelOptionVisible);
+      if (frame) view.cancelAnimationFrame(frame);
+    };
+  }, [isComposerMenuOpen]);
   const approvalRequest = approvalRequests[0] ?? null;
   const commandApprovalReason = approvalRequest?.method === "item/commandExecution/requestApproval" ? approvalRequest.params?.reason : undefined;
 
@@ -5231,7 +5262,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.167";
+  const appVersion = "1.11.168";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.168 - 2026-12-08
+
+- The focused model stays visible when zoom changes, and long selections no longer hide the Model label.
+
 ## 1.11.167 - 2026-12-08
 
 - Long model names wrap without overlapping. At high zoom in a short window, the picker stays on screen and scrolls as one list.

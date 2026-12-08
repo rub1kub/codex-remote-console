@@ -1973,6 +1973,11 @@ html.theme-snap *::after {
 .command-studio .popover-current {
   color: var(--text-2);
   font-weight: 700;
+  text-align: end;
+}
+
+.command-studio .settings-popover .popover-disclosure {
+  grid-template-columns: max-content minmax(0, 1fr) 16px;
 }
 
 .command-studio .settings-popover-compact-head { display: none; }
