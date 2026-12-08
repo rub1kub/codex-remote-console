@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.164 - 2026-12-08
+
+- An open work-steps group keeps its keyboard focus when new steps and the reply arrive. Assistive technology can tell whether the group is open or closed.
+
 ## 1.11.163 - 2026-12-08
 
 - The Files panel puts the preview below the file list when zoom or window size leaves too little room for both side by side.

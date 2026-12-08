@@ -48,6 +48,7 @@ import { testSkillMentions } from "./test-skill-mentions.mjs";
 import { testInstructionSave } from "./test-instruction-save.mjs";
 import { testMatchForcedColors, testMatchPreview } from "./test-match-preview.mjs";
 import { testChatRunMetrics } from "./test-chat-run-metrics.mjs";
+import { testChatSteps } from "./test-chat-steps.mjs";
 import { testChatCompaction } from "./test-chat-compaction.mjs";
 import { testChatSearch } from "./test-chat-search.mjs";
 import { testDiffCopy } from "./test-diff-copy.mjs";
@@ -136,6 +137,7 @@ const focusedChecks = {
   "match-preview": (page, base) => testMatchPreview(page, base, dataDir),
   "match-forced-colors": (page, base) => testMatchForcedColors(page, base, dataDir, capture),
   "chat-run-metrics": testChatRunMetrics, "chat-compaction": testChatCompaction, "profile-save": testProfileSave, "chat-search": testChatSearch,
+  "chat-steps": (page, base) => testChatSteps(page, base, capture),
   "diff-copy": (page, base) => testDiffCopy(page, base, dataDir),
   "git-rename": (page, base) => testGitRename(page, base, dataDir),
   "file-copy": (page, base) => testFileCopy(page, base, dataDir), "app-updates": testAppUpdates,

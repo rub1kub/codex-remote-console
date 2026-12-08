@@ -799,12 +799,14 @@ function extractTokenStats(value: unknown, depth = 0): TaskTokenStats | null {
   return null;
 }
 
+const planMessageTitle = "План";
+
 function activityLabelForMessage(message?: ChatMessage) {
   if (!message) return "Готовлю задачу";
   if (message.role === "tool") {
     return message.title?.startsWith("Изменения") ? "Обновляю файлы" : "Выполняю команду";
   }
-  if (message.title === "План") return "Планирую шаги";
+  if (message.title === planMessageTitle) return "Планирую шаги";
   if (message.role === "assistant") return "Пишу ответ";
   return "Работаю";
 }
@@ -904,7 +906,7 @@ function itemToMessage(item: ThreadItem): ChatMessage | null {
   }
 
   if (item.type === "plan") {
-    return { id: item.id, role: "assistant", title: "План", text: item.text || "" };
+    return { id: item.id, role: "assistant", title: planMessageTitle, text: item.text || "" };
   }
 
   if (item.type === "commandExecution") {
@@ -1077,13 +1079,18 @@ type TurnDisplay = {
   files: FileSummary[];
 };
 
+function isWorkStep(message: ChatMessage) {
+  return message.role === "tool" || message.title === planMessageTitle;
+}
+
 function buildStepGroupId(messages: ChatMessage[]) {
-  return `steps-${messages[0]?.id ?? "empty"}-${messages[messages.length - 1]?.id ?? "empty"}`;
+  // Appending a step must not remount the disclosure or forget that it is open.
+  return `steps-${messages[0].id}`;
 }
 
 function collapseAssistantSegment(segment: ChatMessage[]): MessageDisplayItem[] {
   if (segment.length <= 1) {
-    if (segment[0]?.role === "tool") {
+    if (segment[0] && isWorkStep(segment[0])) {
       return [{ type: "steps", id: buildStepGroupId(segment), messages: segment }];
     }
     return segment.map((message): MessageDisplayItem => ({ type: "message", message }));
@@ -1091,7 +1098,9 @@ function collapseAssistantSegment(segment: ChatMessage[]): MessageDisplayItem[] 
 
   let finalAssistantIndex = -1;
   for (let index = segment.length - 1; index >= 0; index -= 1) {
-    if (segment[index].role === "assistant" && segment[index].text.trim()) {
+    const message = segment[index];
+    // A structured plan is a step even before the first answer text arrives.
+    if (message.role === "assistant" && !isWorkStep(message) && message.text.trim()) {
       finalAssistantIndex = index;
       break;
     }
@@ -1222,7 +1231,6 @@ function previewText(text: string) {
 function stepLabelOf(message: ChatMessage) {
   if (message.title?.startsWith("Команда")) return "Команда";
   if (message.title === "Изменения файлов") return "Файлы";
-  if (message.title === "План") return "План";
   return message.title || messageRoleLabel[message.role];
 }
 
@@ -4067,7 +4075,7 @@ export default function App() {
       setMessages((current) =>
         upsertMessage(
           current,
-          { id: params.itemId, role: "assistant", title: "План", text: params.delta || "" },
+          { id: params.itemId, role: "assistant", title: planMessageTitle, text: params.delta || "" },
           true
         )
       );
@@ -5154,7 +5162,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.163";
+  const appVersion = "1.11.164";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6228,6 +6236,7 @@ export default function App() {
                             <button
                               type="button"
                               className="steps-toggle"
+                              aria-expanded={isOpen}
                               onClick={() =>
                                 setOpenStepGroups((current) => ({
                                   ...current,
