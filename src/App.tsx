@@ -3736,8 +3736,11 @@ export default function App() {
       const operation = message.archived ? "archiveThread" : message.restored ? "unarchiveThread" : null;
       if (!operation && !deletions.settle(message.threadId, message.viewId)) return;
       if (!message.restored) rememberProjectThread(selectedProfileIdRef.current, null, message.threadId);
-      if (operation) setError(current => typeof current !== "string" &&
-        current.operation === operation && current.threadId === message.threadId ? "" : current);
+      if (operation) {
+        moveFocusOffRemovedThreadRow(message.threadId);
+        setError(current => typeof current !== "string" &&
+          current.operation === operation && current.threadId === message.threadId ? "" : current);
+      }
       setSearchIndex(current => current.filter(t => t.id !== message.threadId));
       setThreads(current => current.filter(t => t.id !== message.threadId));
       if (activeThreadRef.current?.id === message.threadId) {
@@ -4746,6 +4749,18 @@ export default function App() {
     addLog("Восстанавливаю чат из архива");
   }
 
+  function moveFocusOffRemovedThreadRow(threadId: string) {
+    const from = document.activeElement?.closest<HTMLElement>(".thread-list .thread-row");
+    if (!from || from.dataset.threadId !== threadId) return;
+    const openers = Array.from(from.closest(".thread-list")?.querySelectorAll<HTMLButtonElement>(".thread-main") ?? []);
+    const index = openers.findIndex(button => from.contains(button));
+    if (index < 0) return;
+    const enabled = (button: HTMLButtonElement) => !button.disabled;
+    const target = openers.slice(index + 1).find(enabled) ?? openers.slice(0, index).reverse().find(enabled);
+    const searchInput = chatSearchRef.current;
+    (target ?? (searchInput && !searchInput.disabled ? searchInput : null))?.focus();
+  }
+
   function forkChat(source: ForkSource) {
     if (pendingFork.current || connectionRef.current !== "connected" || wsRef.current?.readyState !== WebSocket.OPEN) return;
     const id = ++viewSequence.current;
@@ -5279,7 +5294,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.175";
+  const appVersion = "1.11.176";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>

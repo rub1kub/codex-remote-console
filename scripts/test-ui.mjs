@@ -120,7 +120,7 @@ const focusedChecks = {
   "task-card-context": (page, base) => testTaskCardContext(page, base, capture),
   "slash-suggestions": testSlashSuggestions,
   "settings-exit": testSettingsExit,
-  "archived-task-chat": testArchivedTaskChat,
+  "archived-task-chat": (page, base) => testArchivedTaskChat(page, base, capture),
   "cli-command-path": (page, base) => testCliCommandPath(page, base, dataDir),
   "cli-diagnostics": (page, base) => testCliDiagnostics(page, base, dataDir),
   "cli-command-recovery": (page, base) => testCliCommandRecovery(page, base, dataDir, capture),

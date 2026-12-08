@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.176 - 2026-12-08
+
+- Keep keyboard focus in the chat list when archiving or restoring the focused chat removes its row.
+
 ## 1.11.175 - 2026-12-08
 
 - Keep keyboard focus on Refresh while the server snapshot loads. Show the snapshot time below its heading.
