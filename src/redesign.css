@@ -2573,6 +2573,13 @@ html.theme-snap *::after {
   overflow-wrap: anywhere;
 }
 
+.app-portal.command-studio .profile-transfer-card .secondary-button[aria-disabled="true"] {
+  border-color: var(--line);
+  background: var(--surface-1);
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
 .app-portal.command-studio .project-workbench-select-all {
   color: var(--text-1);
   white-space: nowrap;

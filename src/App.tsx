@@ -1668,6 +1668,7 @@ export default function App() {
     return () => { cancelled = true; };
   }, [templatesPanel.open, composerKey]);
   const profileImportRef = useRef<HTMLInputElement | null>(null);
+  const profileTransferActionsRef = useRef<HTMLDivElement>(null);
   const profileTransfer = useProfileTransfer(loadProfiles, addLog);
   const didCheckAppUpdateRef = useRef(false);
   const workspaceStateRef = useRef(workspaceState);
@@ -1680,6 +1681,19 @@ export default function App() {
   }, [isCommandOpen]);
   useLayoutEffect(() => { liveCallbacks.current = { handleServerMessage, connectProject }; });
   const settingsBodyRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const body = settingsBodyRef.current;
+    const button = body?.ownerDocument.activeElement;
+    if (!profileTransfer.notice || !body || !(button instanceof HTMLButtonElement) ||
+        !profileTransferActionsRef.current?.contains(button)) return;
+    // A wrapping status can push the focused transfer button below the drawer.
+    // Reveal it without moving focus or scrolling any other surface.
+    const top = body.getBoundingClientRect().top + body.clientTop;
+    const { top: start, bottom: end } = button.getBoundingClientRect();
+    const bottom = top + body.clientHeight;
+    if (end > bottom - 4) body.scrollTop += end - bottom + 4;
+    else if (start < top + 4) body.scrollTop += start - top - 4;
+  }, [profileTransfer.notice]);
   const themeSnapTimerRef = useRef<number | null>(null);
   const activeWorkspaceTaskIdRef = useRef("");
   const activeReview = useRef<{ id: string; key: string; stopping: boolean } | null>(null);
@@ -5262,7 +5276,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.169";
+  const appVersion = "1.11.170";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -8555,12 +8569,14 @@ export default function App() {
                   className={profileTransfer.notice.kind === "alert" ? "profile-save-error" : "transfer-status"}>
                   {profileTransfer.notice.text}
                 </p>}
-                <div>
-                  <button type="button" className="secondary-button" disabled={profileTransfer.busy} onClick={() => void profileTransfer.exportFile()}>
+                <div ref={profileTransferActionsRef}>
+                  <button type="button" className="secondary-button" aria-disabled={profileTransfer.busy || undefined}
+                    onClick={() => { if (!profileTransfer.busy) void profileTransfer.exportFile(); }}>
                     <Download size={14} />
                     Экспорт
                   </button>
-                  <button type="button" className="secondary-button" disabled={profileTransfer.busy} onClick={() => profileImportRef.current?.click()}>
+                  <button type="button" className="secondary-button" aria-disabled={profileTransfer.busy || undefined}
+                    onClick={() => { if (!profileTransfer.busy) profileImportRef.current?.click(); }}>
                     <Upload size={14} />
                     Импорт
                   </button>

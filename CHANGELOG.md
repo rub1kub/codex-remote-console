@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.170 - 2026-12-08
+
+- Project import and export buttons keep keyboard focus while a transfer is in progress.
+
 ## 1.11.169 - 2026-12-08
 
 - Tab focuses the Git patch so you can read long lines and scroll through changes with the keyboard.

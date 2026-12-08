@@ -127,7 +127,7 @@ const focusedChecks = {
   "model-selection": testModelSelection,
   "model-catalog-focus": testModelCatalogFocus,
   "model-menu-zoom": (page, base) => testModelMenuZoom(page, base, capture),
-  "profile-transfer": testProfileTransfer,
+  "profile-transfer": (page, base) => testProfileTransfer(page, base, capture),
   "journal-report": (page, base) => testJournalReport(page, base, capture), "journal-scroll": testJournalScroll,
   "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
   "sidebar-motion": testSidebarMotion,

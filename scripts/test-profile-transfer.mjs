@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 
 // Called only by test-ui's temporary loopback backend. The WebSocket is fake:
 // importing a synthetic profile must never connect to its project directory.
-export async function testProfileTransfer(page, url) {
+export async function testProfileTransfer(page, url, capture) {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   const project = name => ({ name, mode: "local", projectPath: "/fixture/" + name });
   const original = await page.request.post(url + "/api/profiles", { data: project("TransferAlpha") });
   assert.equal(original.status(), 201);
   const { profile } = await original.json();
   await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
-  let emit, writes = 0, release;
-  const gate = new Promise(resolve => { release = resolve; });
+  let emit, writes = 0, releaseFailure, releaseSuccess;
+  const failureGate = new Promise(resolve => { releaseFailure = resolve; });
+  const successGate = new Promise(resolve => { releaseSuccess = resolve; });
   await page.routeWebSocket("**/ws", socket => {
     emit = value => socket.send(JSON.stringify(value));
     socket.onMessage(raw => {
@@ -20,9 +22,10 @@ export async function testProfileTransfer(page, url) {
   });
   await page.route("**/api/profiles/import", async route => {
     if (++writes === 1) {
-      await gate;
+      await failureGate;
       return route.fulfill({ status: 403, json: { error: "Тестовый отказ импорта" } });
     }
+    if (writes === 2) await successGate;
     return route.continue();
   });
   await page.goto(url);
@@ -31,30 +34,74 @@ export async function testProfileTransfer(page, url) {
   await connected.waitFor();
   const draft = page.locator(".composer textarea");
   await draft.fill("Неотправленная задача");
+  await draft.press("Home");
   emit({ type: "error", operation: "unarchiveThread", threadId: "fixture", message: "Другая ошибка чата" });
   const unrelated = page.locator(".chat-errors").getByRole("alert").filter({ hasText: "Другая ошибка чата" });
   await unrelated.waitFor();
   await page.getByRole("button", { name: "Настройки", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "Настройки" });
   await settings.getByRole("button", { name: "Сервер", exact: true }).click();
+  // Effective CSS viewport of an 860×620 Electron window at 150%.
+  await page.setViewportSize({ width: 574, height: 414 });
   const card = settings.locator(".profile-transfer-card");
+  const importButton = card.getByRole("button", { name: "Импорт", exact: true });
+  const exportButton = card.getByRole("button", { name: "Экспорт", exact: true });
+  const focusState = locator => locator.evaluate(button => {
+    const region = button.closest(".settings-body"), outer = region.getBoundingClientRect();
+    const bounds = button.getBoundingClientRect(), start = outer.top + region.clientTop;
+    return {
+      active: document.activeElement?.textContent?.trim().slice(0, 100),
+      visible: document.activeElement === button && button.matches(":focus-visible"),
+      fits: bounds.top >= start - 1 && bounds.bottom <= start + region.clientHeight + 1,
+    };
+  });
+  let chooserCount = 0, rendererExports = 0;
+  page.on("filechooser", () => { chooserCount++; });
+  page.on("request", request => { if (request.url().endsWith("/api/profiles/export")) rendererExports++; });
+  async function importFromKeyboard(text) {
+    const next = page.waitForEvent("filechooser");
+    await page.keyboard.press("Enter");
+    await (await next).setFiles({ name: "projects.json", mimeType: "application/json", buffer: Buffer.from(text) });
+  }
   const send = text => card.locator("input").setInputFiles({ name: "projects.json", mimeType: "application/json", buffer: Buffer.from(text) });
-  await card.getByRole("button", { name: "Импорт" }).scrollIntoViewIfNeeded();
-  await send("{broken}");
-  await card.getByRole("alert").getByText(/Некорректный JSON/).waitFor();
-  assert.equal(writes, 0);
+  await importButton.scrollIntoViewIfNeeded();
   const fixture = JSON.stringify({ schemaVersion: 1, profiles: [project("TransferBeta")] });
-  await send(fixture);
+  await exportButton.focus();
+  await page.keyboard.press("Tab");
+  assert((await focusState(importButton)).visible);
+  await importFromKeyboard(fixture);
   await card.getByRole("status").getByText(/Импортирую/).waitFor();
-  assert(await card.getByRole("button", { name: "Импорт" }).isDisabled());
-  release();
+  const pending = await focusState(importButton);
+  await capture?.(settings, `s225-import-pending-${pending.visible && pending.fits ? "fixed" : "before"}`);
+  assert(pending.visible, `Import lost its keyboard focus while waiting: ${JSON.stringify(pending)}`);
+  assert(pending.fits, `Import is focused but clipped while waiting: ${JSON.stringify(pending)}`);
+  assert(await importButton.isDisabled());
+  await page.keyboard.press("Enter");
+  assert.equal(chooserCount, 1, "Enter during import must not reopen file selection");
+  releaseFailure();
   const error = card.getByRole("alert").filter({ hasText: "Тестовый отказ импорта" });
   await error.waitFor();
+  assert((await focusState(importButton)).visible, "Import must stay focused after a refusal");
   await error.scrollIntoViewIfNeeded();
   assert(await error.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
-  await send(fixture);
+  await importFromKeyboard(fixture);
+  await card.getByRole("status").getByText(/Импортирую/).waitFor();
+  await page.keyboard.press("Shift+Tab");
+  assert((await focusState(exportButton)).visible, "Settings keyboard order must still pass through the transfer card");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  assert((await focusState(importButton)).visible);
+  releaseSuccess();
   await card.getByRole("status").getByText("Импортировано проектов: 1; пропущено: 0.").waitFor();
+  const settled = await focusState(importButton);
+  await capture?.(settings, "s225-import-result-fixed");
+  assert(settled.visible && settled.fits, `Import focus is not visible after success: ${JSON.stringify(settled)}`);
+  assert.equal(chooserCount, 2);
+  assert.equal(rendererExports, 0, "Enter on Export during import must not start another transfer");
   assert.equal(await card.getByRole("alert").count(), 0);
+  await send("{broken}");
+  await card.getByRole("alert").getByText(/Некорректный JSON/).waitFor();
+  assert.equal(writes, 2);
   await send(fixture);
   await card.getByRole("status").getByText("Импортировано проектов: 0; пропущено: 1.").waitFor();
   assert.equal(writes, 3);
@@ -81,4 +128,5 @@ export async function testProfileTransfer(page, url) {
   assert.equal(await page.locator(".project-open").filter({ hasText: "TransferBeta" }).count(), 1);
   assert(await unrelated.isVisible()); assert.equal(await page.locator(".chat-errors").getByRole("alert").count(), 1);
   assert(await connected.isVisible()); assert.equal(await draft.inputValue(), "Неотправленная задача");
+  assert.equal(await draft.evaluate(editor => editor.selectionStart), 0);
 }
