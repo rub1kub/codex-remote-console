@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.185 - 2026-12-08
+
+- Refresh account limits in Settings as Codex reports changes, without reconnecting.
+
 ## 1.11.184 - 2026-12-08
 
 - Keep task template titles, keyboard focus and the close button visible in narrow windows.

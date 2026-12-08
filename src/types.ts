@@ -259,8 +259,8 @@ export type CodexThread = {
 
 export type RateLimitWindow = {
   usedPercent: number;
-  windowDurationMins: number;
-  resetsAt: number;
+  windowDurationMins?: number | null;
+  resetsAt?: number | null;
 };
 
 export type RateLimitCredits = {

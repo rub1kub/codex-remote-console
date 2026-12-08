@@ -43,7 +43,7 @@ import { testInspectorMetrics } from "./test-inspector-metrics.mjs";
 import { testComposerSizing } from "./test-composer-sizing.mjs";
 import { testChatTailLayout } from "./test-chat-tail-layout.mjs";
 import { testMcpRuntimeStatus } from "./test-mcp-runtime-status.mjs";
-import { testAccountRateLimits } from "./test-account-rate-limits.mjs";
+import { testAccountRateLimitUpdates, testAccountRateLimits } from "./test-account-rate-limits.mjs";
 import { testSecretStatus } from "./test-secret-status.mjs";
 import { testTransportRecovery } from "./test-transport-recovery.mjs";
 import { testConnectCancellation } from "./test-connect-cancellation.mjs";
@@ -99,6 +99,7 @@ const focusedChecks = {
   "runtime-processes": (page, base) => testRuntimeProcesses(page, base, capture),
   "mcp-runtime-status": (page, base) => testMcpRuntimeStatus(page, base, capture),
   "account-rate-limits": (page, base) => testAccountRateLimits(page, base, capture),
+  "account-rate-limit-updates": (page, base) => testAccountRateLimitUpdates(page, base, dataDir, capture),
   "secret-status": (page, base) => testSecretStatus(page, base, capture),
   "profile-mode-validation": (page, base) => testProfileModeValidation(page, base, dataDir, capture),
   "profile-live-target": (page, base) => testProfileLiveTarget(page, base, dataDir, capture),

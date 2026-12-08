@@ -581,6 +581,9 @@ export async function startServer(
         if (bridge !== nextBridge) return;
         send(ws, { type: "notification", message });
       });
+      nextBridge.on("accountRateLimits", result => {
+        if (bridge === nextBridge && connectedProfile) send(ws, { type: "accountRateLimits", result });
+      });
       nextBridge.on("stderr", (line) => {
         if (bridge !== nextBridge) return;
         send(ws, { type: "log", line });
@@ -607,6 +610,19 @@ export async function startServer(
       connectedSecrets = undefined;
       terminalSessionIds.forEach((sessionId) => closeTerminalSession(sessionId));
       terminalSessionIds.clear();
+    };
+
+    const publishAccountRateLimits = async (currentBridge: CodexBridge, reply: (payload: Record<string, unknown>) => void) => {
+      try {
+        const result = await currentBridge.readAccountRateLimits();
+        if (bridge === currentBridge) reply({ type: "accountRateLimits", result });
+      } catch (error) {
+        if (bridge === currentBridge) reply({
+          type: "accountRateLimits",
+          result: null,
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
     };
 
     const publishModels = async (currentBridge: CodexBridge) => {
@@ -714,16 +730,7 @@ export async function startServer(
           });
           // Account-level and best-effort: older CLI builds may not support
           // this method, and it must never block or fail the connection.
-          current
-            .readAccountRateLimits()
-            .then((result) => reply({ type: "accountRateLimits", result }))
-            .catch((error) => {
-              reply({
-                type: "accountRateLimits",
-                result: null,
-                error: error instanceof Error ? error.message : String(error)
-              });
-            });
+          void publishAccountRateLimits(current, reply);
           return;
         }
 
@@ -884,15 +891,7 @@ export async function startServer(
           if (!message.threadId || !message.expectedTurnId) throw new Error("Для остановки нужны чат и активный шаг.");
           reply({ type: "interrupt", result: await bridge.interrupt(message.threadId, message.expectedTurnId) });
         } else if (message.type === "accountRateLimits") {
-          try {
-            reply({ type: "accountRateLimits", result: await bridge.readAccountRateLimits() });
-          } catch (error) {
-            reply({
-              type: "accountRateLimits",
-              result: null,
-              error: error instanceof Error ? error.message : String(error)
-            });
-          }
+          await publishAccountRateLimits(bridge, reply);
         } else if (message.type === "listSkills") {
           try {
             reply({ type: "skills", result: await bridge.listSkills(Boolean(message.forceReload)) });

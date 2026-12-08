@@ -10,6 +10,7 @@ import path from "node:path";
 import readline from "node:readline";
 import type { Writable } from "node:stream";
 import { Client, type ClientChannel } from "ssh2";
+import { AccountRateLimitsFeed, type AccountRateLimitSnapshot } from "./accountRateLimits";
 import { shellQuote, shellQuotePath } from "./shellQuote";
 
 import type {
@@ -50,6 +51,7 @@ type ThreadTurnsPage = {
 
 type BridgeEvents = {
   notification: [JsonRpcMessage];
+  accountRateLimits: [AccountRateLimitSnapshot];
   stderr: [string];
   status: [string];
 };
@@ -324,6 +326,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
   private rpcStream?: Writable;
   private nextId = 1;
   private pending = new Map<number | string, PendingRequest>();
+  private readonly accountRateLimits = new AccountRateLimitsFeed();
   private activeThreadId?: string;
   private liveTurn?: { threadId: string; turnId: string };
   private startingTurn?: { threadId: string; sawStart: boolean; completed: Set<string> };
@@ -349,7 +352,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       clientInfo: {
         name: "codex_remote_console",
         title: "Codex Remote Console",
-        version: "1.11.184"
+        version: "1.11.185"
       },
       capabilities: {
         experimentalApi: true
@@ -609,7 +612,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
   }
 
   async readAccountRateLimits() {
-    return this.request("account/rateLimits/read", {});
+    return this.accountRateLimits.read(() => this.request("account/rateLimits/read", {}));
   }
 
   async listSkills(forceReload = false) {
@@ -846,6 +849,11 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
   }
 
   private observeNotification(message: JsonRpcMessage) {
+    if (message.method === "account/rateLimits/updated" && message.id === undefined) {
+      const snapshot = this.accountRateLimits.observe(message.params);
+      if (snapshot) this.emit("accountRateLimits", snapshot);
+      return;
+    }
     const params = message.params as
       | { threadId?: string; turnId?: string; turn?: { id?: string } }
       | undefined;

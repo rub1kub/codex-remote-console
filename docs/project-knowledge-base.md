@@ -573,7 +573,7 @@ app-server (`codex-cli 0.144.0`):
   rateLimits: {
     limitId: string;
     limitName: string | null;
-    primary: { usedPercent: number; windowDurationMins: number; resetsAt: number /* unix seconds */ } | null;
+    primary: { usedPercent: number; windowDurationMins: number | null; resetsAt: number | null /* unix seconds */ } | null;
     secondary: (той же формы) | null;
     credits: { hasCredits: boolean; unlimited: boolean; balance: string } | null;
     planType: string | null;
@@ -585,9 +585,16 @@ app-server (`codex-cli 0.144.0`):
 
 Backend вызывает это best-effort сразу после успешного `connect` (fire-and-
 forget, ошибка не прерывает подключение) и шлет `{ type: "accountRateLimits" }`.
+Событие [`account/rateLimits/updated`](https://github.com/openai/codex/blob/main/codex-rs/app-server-protocol/schema/typescript/v2/AccountRateLimitsUpdatedNotification.ts)
+обновляет доступные поля одного `limitId` и передаёт результат тем же
+сообщением без нового запроса. Другое окно, план и данные других лимитов
+не заменяются. Если ответ чтения пришёл позже события, он заполняет
+недостающие поля, но не откатывает новые значения. Данные не переносятся
+между подключениями.
 В «Настройки → Сервер» клиент показывает каждое доступное окно из
 `rateLimits.primary` и `rateLimits.secondary`: процент, точную длительность
-в днях, часах и минутах и местное время сброса. `0%` считается значением.
+в днях, часах и минутах и местное время сброса, если их передал CLI.
+Если время сброса неизвестно, UI не подставляет дату. `0%` считается значением.
 Достаточно одного окна, чтобы показать карточку; если окон нет или CLI не
 поддерживает метод, карточки нет.
 Типы — `AccountRateLimits`/`RateLimitEntry`/`RateLimitWindow`/`RateLimitCredits`

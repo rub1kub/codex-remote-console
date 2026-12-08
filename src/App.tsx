@@ -5300,7 +5300,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.184";
+  const appVersion = "1.11.185";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
@@ -8567,9 +8567,14 @@ export default function App() {
                   <ul className="account-quota-windows" aria-labelledby="account-quota-heading">
                     {(["primary", "secondary"] as const).map(slot => {
                       const quota = accountQuota[slot];
-                      return quota && <li key={slot}>
-                        Использовано {quota.usedPercent}% за {formatRateLimitWindow(quota.windowDurationMins)}
-                        {" · сброс "}{formatDate(quota.resetsAt)}
+                      if (!quota) return null;
+                      const { windowDurationMins, resetsAt } = quota;
+                      const period = typeof windowDurationMins === "number" && Number.isFinite(windowDurationMins) && windowDurationMins > 0
+                        ? ` за ${formatRateLimitWindow(windowDurationMins)}` : "";
+                      const hasReset = typeof resetsAt === "number" && resetsAt > 0 && Number.isFinite(new Date(resetsAt * 1000).getTime());
+                      return <li key={slot}>
+                        Использовано {quota.usedPercent}%{period}
+                        {hasReset ? ` · сброс ${formatDate(resetsAt)}` : " · время сброса неизвестно"}
                       </li>;
                     })}
                   </ul>
