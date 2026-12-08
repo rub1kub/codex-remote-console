@@ -96,4 +96,28 @@ export async function testProjectDestinations(page, base, capture) {
   await duplicateRows.last().press("Enter");
   await computer.getByRole("button", { name: `${localName}. Подключение`, exact: true }).waitFor();
   assert.deepEqual(connections, ["s22", "s2222", duplicates[1].id]); assert.equal(disconnects, 1);
+
+  // 860×620 at 150% zoom. Tab into the inline action without a mouse hover.
+  await page.setViewportSize({ width: 574, height: 414 });
+  const connected = computer.getByRole("button", { name: `${localName}. Подключено`, exact: true });
+  emit({ type: "connection", status: "connected", profile: duplicates[1] });
+  await connected.waitFor();
+  const composer = page.locator(".composer textarea"), draft = "Черновик при смене подключения";
+  await composer.fill(draft);
+  const disconnect = computer.getByRole("button", { name: "Отключить проект", exact: true });
+  await connected.focus();
+  await page.keyboard.press("Tab");
+  assert(await disconnect.evaluate(el => el === document.activeElement), "Tab did not reach Disconnect");
+  await page.keyboard.press("Enter");
+  const original = duplicateRows.last();
+  await original.waitFor();
+  assert.equal(await original.getAttribute("aria-description"), duplicates[1].projectPath);
+  assert(await original.evaluate(el => document.activeElement === el), "disconnecting stranded keyboard focus away from the original project");
+  await page.keyboard.press("Enter");
+  await computer.getByRole("button", { name: `${localName}. Подключение`, exact: true }).waitFor();
+  emit({ type: "connection", status: "connected", profile: duplicates[1] });
+  await connected.waitFor();
+  assert.deepEqual(connections, ["s22", "s2222", duplicates[1].id, duplicates[1].id]);
+  assert.equal(disconnects, 2);
+  assert.equal(await composer.inputValue(), draft);
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.151 - 2026-12-08
+
+- Disconnecting with the keyboard keeps focus on the same project so Enter can reconnect it.
+
 ## 1.11.150 - 2026-12-08
 
 - Undo or redo a template insertion without losing the original draft or its attachments.

@@ -5075,7 +5075,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.150";
+  const appVersion = "1.11.151";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5782,6 +5782,11 @@ export default function App() {
                           className="project-disconnect"
                           onClick={(event) => {
                             event.stopPropagation();
+                            const action = event.currentTarget;
+                            if (action === document.activeElement) {
+                              const opener = action.closest(".project-row")?.querySelector<HTMLButtonElement>(".project-open");
+                              opener?.focus({ preventScroll: true });
+                            }
                             disconnect();
                           }}
                           title="Отключить проект"
