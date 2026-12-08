@@ -830,20 +830,31 @@ export async function searchProjectFiles(
     .map((file) => ({ path: file, label: path.posix.basename(file) }));
 }
 
-const searchContextBefore = 8, searchContextAfter = 80;
+const searchContextBefore = 8, searchContextAfter = 80, contentSearchLimit = 200;
 
-function parseContentSearchLine(line: string, literal: RegExp): ContentSearchMatch | null {
-  const match = line.match(/^(.+?):(\d+):([\s\S]*)$/);
-  if (!match) return null;
-  const file = match[1].replace(/^\.\//, "");
-  const lineNumber = Number(match[2]);
-  if (!file || !Number.isFinite(lineNumber)) return null;
-  const text = match[3], hit = literal.exec(text);
-  // When neither context limit was reached the search engine returned the
-  // entire line: the preview can still check it for an exact match.
-  const excerpt = !hit || [...text.slice(0, hit.index)].length >= searchContextBefore ||
-    [...text.slice(hit.index + hit[0].length)].length >= searchContextAfter;
-  return { path: file, line: lineNumber, text, ...(excerpt ? { excerpt: true } : {}) };
+function parseContentSearchOutput(stdout: string, literal: RegExp): ContentSearchMatch[] {
+  const results: ContentSearchMatch[] = [];
+  // Both engines emit path<NUL>line:text<LF>. Neither colons nor newlines
+  // in the path identify the beginning of a match.
+  for (let start = 0; start < stdout.length && results.length < contentSearchLimit;) {
+    const pathEnd = stdout.indexOf("\0", start);
+    if (pathEnd < 0) break;
+    const matchEnd = stdout.indexOf("\n", pathEnd + 1);
+    if (matchEnd < 0) break;
+    const file = stdout.slice(start, pathEnd).replace(/^\.\//, "");
+    const match = /^(\d+):([^\n]*?)\r?$/.exec(stdout.slice(pathEnd + 1, matchEnd));
+    start = matchEnd + 1;
+    if (!file || !match) continue;
+    const line = Number(match[1]);
+    if (!Number.isSafeInteger(line) || line < 1) continue;
+    const text = match[2], hit = literal.exec(text);
+    // When neither context limit was reached the search engine returned the
+    // entire line: the preview can still check it for an exact match.
+    const excerpt = !hit || [...text.slice(0, hit.index)].length >= searchContextBefore ||
+      [...text.slice(hit.index + hit[0].length)].length >= searchContextAfter;
+    results.push({ path: file, line, text, ...(excerpt ? { excerpt: true } : {}) });
+  }
+  return results;
 }
 
 export async function searchProjectFileContents(
@@ -862,20 +873,25 @@ export async function searchProjectFileContents(
     "set +e",
     ...projectConfinementPrelude,
     "if command -v rg >/dev/null 2>&1; then",
-    `rg --no-config -Hnoi --no-heading --hidden -g '!.git' -g '!node_modules' -g '!dist' -g '!build' -- ${pattern} . 2>/dev/null;`,
+    `rg --no-config -Hnoi --null --no-heading --hidden -g '!.git' -g '!node_modules' -g '!dist' -g '!build' -- ${pattern} . 2>/dev/null;`,
     "else",
-    `grep -rnIHoiE --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=build -- ${pattern} . 2>/dev/null;`,
+    `grep -rnIHoiE --null --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=build -- ${pattern} . 2>/dev/null;`,
     // Both tools emit one fragment per non-overlapping hit. Keep one per line
     // and cap output on the project host, before it crosses the SSH transport.
-    "fi | awk 'match($0, /:[0-9]+:/) { key = substr($0, 1, RSTART + RLENGTH - 1); if (key != prev) { print; prev = key; if (++n == 200) exit } }'"
+    "fi | (",
+    "  count=0; last_file=; last_line=;",
+    "  while IFS= read -r -d '' file && IFS= read -r match; do",
+    '    line=${match%%:*};',
+    '    if [[ "$file" == "$last_file" && "$line" == "$last_line" ]]; then continue; fi;',
+    '    printf "%s\\0%s\\n" "$file" "$match";',
+    '    last_file=$file; last_line=$line; count=$((count + 1));',
+    `    if [ "$count" -ge ${contentSearchLimit} ]; then break; fi;`,
+    "  done",
+    ")"
   ].join("\n");
 
   const result = await runProfileCommand(profile, secrets, command);
-  return result.stdout
-    .split(/\r?\n/)
-    .map((line) => parseContentSearchLine(line, literal))
-    .filter((match): match is ContentSearchMatch => Boolean(match))
-    .slice(0, 200);
+  return parseContentSearchOutput(result.stdout, literal);
 }
 
 function parentProjectPath(value: string) {

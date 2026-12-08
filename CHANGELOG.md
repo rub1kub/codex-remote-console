@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.182 - 2026-12-08
+
+- Open content-search matches at the correct line when the filename contains colons.
+
 ## 1.11.181 - 2026-12-08
 
 - Show only the current task's file and command counts in Task Details. Separate the labels, numbers and status text.

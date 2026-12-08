@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 // Real local search + bounded local read in a disposable profile. No CLI or SSH.
-export async function testMatchPreview(page, base, dataDir) {
+export async function testMatchPreview(page, base, dataDir, capture) {
   page.setDefaultTimeout(5000);
   const projectPath = await mkdtemp(path.join(dataDir, "match-preview-"));
   const target = path.join(projectPath, "example.txt");
@@ -73,6 +73,22 @@ export async function testMatchPreview(page, base, dataDir) {
   lines[9] = "другая строка";
   await writeFile(target, lines.join("\n") + "\n");
   await row(10).click(); await fallback.getByText("Строка 10 изменилась после поиска.").waitFor();
+
+  if (process.platform !== "win32") {
+    const file = "Смена:12:план.txt", content = "[qa] совпадение в другом файле";
+    await writeFile(path.join(projectPath, file), `Вступление\n\nТекст\n${content}\n`);
+    await page.setViewportSize({ width: 574, height: 480 });
+    await search.fill("[QA]"); await search.press("Enter");
+    const result = page.locator(".content-match-row").filter({ hasText: content });
+    await result.waitFor();
+    assert.equal(await page.locator(".content-match-file").getAttribute("title"), file);
+    assert.equal(await result.locator("small").textContent(), "4");
+    await result.press("Enter");
+    await page.locator('.preview-line.active[data-line="4"]').waitFor();
+    assert.equal(await active.locator(".preview-line-text").textContent(), content);
+    assert.equal(await result.getAttribute("aria-current"), "location");
+    await capture?.(page.getByRole("dialog", { name: "Файлы проекта", exact: true }), "s239-content-path-fixed");
+  }
 }
 
 export async function testMatchForcedColors(page, base, dataDir, capture) {

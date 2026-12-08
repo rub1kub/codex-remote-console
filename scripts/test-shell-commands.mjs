@@ -157,6 +157,12 @@ async function verifySearchExcerpts(profile, root, fixtureRoot) {
   const term = "Price.(v2)[+'$]{3}|^?\\path", file = "notes/fragments.txt";
   const lines = ["x".repeat(1800) + term + "🙂".repeat(120) + term, "before " + term + " after", "PriceXv2"];
   await writeFile(path.join(root, file), lines.join("\n") + "\n");
+  const paths = [["notes/обычный.txt", 2], ...(process.platform !== "win32"
+    ? [["notes/Смена:12:план.txt", 4], ["notes/Смена:12:итог.txt", 6]] : [])];
+  for (const [filePath, line] of paths) await writeFile(path.join(root, filePath), "\n".repeat(line - 1) + `[qa] label ${line}\n`);
+  await writeFile(path.join(root, "notes/search-decoy.txt"), "qa without brackets\n");
+  const capTerm = "QA-S239-CAP", capFile = "notes/search-cap.txt";
+  await writeFile(path.join(root, capFile), (capTerm + "x".repeat(100) + capTerm + "\n").repeat(204));
   async function check(engine) {
     const hits = await searchProjectFileContents(profile, {}, term.toLowerCase());
     assert(hits.length === 2, engine + ": literal query or one result per matching line was lost");
@@ -164,6 +170,18 @@ async function verifySearchExcerpts(profile, root, fixtureRoot) {
     assert(long.path === file && long.line === 1 && long.excerpt && long.text.includes(term) &&
       lines[0].includes(long.text) && long.text.length < 240, engine + ": wrong long-line excerpt");
     assert(short.line === 2 && !short.excerpt && short.text === lines[1], engine + ": wrong short-line text");
+
+    const literalHits = await searchProjectFileContents(profile, {}, "[QA]");
+    assert(literalHits.length === paths.length, engine + ": lost distinct paths or included the control: " + JSON.stringify(literalHits));
+    for (const [filePath, line] of paths) {
+      const hit = literalHits.find(match => match.path === filePath);
+      assert(hit?.line === line && hit.text === `[qa] label ${line}`, engine + ": mislabeled filename or line: " + JSON.stringify(literalHits));
+      const preview = await readProjectFile(profile, {}, hit.path);
+      assert(preview.content.split("\n")[line - 1] === hit.text, engine + ": could not open the matching line by its returned path");
+    }
+    const capped = await searchProjectFileContents(profile, {}, capTerm);
+    assert(capped.length === 200 && capped.every((hit, i) => hit.path === capFile && hit.line === i + 1),
+      engine + ": expected the first 200 unique matching lines before transferring results");
   }
   await check("preferred engine");
   // Exercise the real grep fallback even on hosts that have ripgrep installed.

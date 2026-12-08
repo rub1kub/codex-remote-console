@@ -152,7 +152,7 @@ const focusedChecks = {
   "attachment-tray": (page, base) => testAttachmentTray(page, base, capture),
   "new-chat-draft": testNewChatDraft, "skill-mentions": testSkillMentions,
   "instruction-save": (page, base) => testInstructionSave(page, base, dataDir),
-  "match-preview": (page, base) => testMatchPreview(page, base, dataDir),
+  "match-preview": (page, base) => testMatchPreview(page, base, dataDir, capture),
   "match-forced-colors": (page, base) => testMatchForcedColors(page, base, dataDir, capture),
   "chat-run-metrics": testChatRunMetrics, "chat-compaction": testChatCompaction, "profile-save": testProfileSave, "chat-search": testChatSearch,
   "chat-steps": (page, base) => testChatSteps(page, base, capture),
