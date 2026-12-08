@@ -61,7 +61,7 @@ import { testGitRename } from "./test-git-rename.mjs";
 import { testGitFirstCommit } from "./test-git-first-commit.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
 import { testProjectFileAttachments } from "./test-project-file-attachments.mjs";
-import { testFileNavigation, testFileSearchFocus } from "./test-file-navigation.mjs";
+import { testFileNavigation, testFileSearchFocus, testLongFileNames } from "./test-file-navigation.mjs";
 import { testAppUpdates } from "./test-app-updates.mjs";
 import { testProjectDestinations } from "./test-project-destinations.mjs";
 import { testChatFork } from "./test-chat-fork.mjs";
@@ -91,6 +91,7 @@ const focusedChecks = {
   "project-chat-restore": testProjectChatRestore,
   "file-navigation": (page, base) => testFileNavigation(page, base, dataDir),
   "file-search-focus": (page, base) => testFileSearchFocus(page, base, dataDir),
+  "file-long-names": (page, base) => testLongFileNames(page, base, dataDir),
   "project-file-attachments": (page, base) => testProjectFileAttachments(page, base, dataDir, capture),
   "thread-titles": testThreadTitles,
   "draft-whitespace": testDraftWhitespace,

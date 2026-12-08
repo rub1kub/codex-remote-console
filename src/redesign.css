@@ -3088,6 +3088,27 @@ html.theme-snap *::after {
 .feedback-copy small { font-size: 11px; }
 .feedback-copy small:empty { display: none; }
 .feedback-copy-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.file-tree-row.search-result { grid-template-columns: 20px minmax(0, 1fr); }
+.file-tree-row .file-row-label { display: flex; min-width: 0; }
+.file-row-start { min-width: 0; }
+.file-row-end { flex: 0 0 auto; max-width: max(55%, calc(100% - 5em)); }
+.file-tree-row:focus-visible .file-row-label {
+  display: block;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.file-tree-row:focus-visible :is(.file-row-start, .file-row-end) {
+  display: inline;
+  max-width: none;
+  overflow: visible;
+  direction: inherit;
+  white-space: inherit;
+}
+.file-tree-row:focus-visible .file-row-end bdi {
+  direction: inherit;
+  unicode-bidi: normal;
+}
 .file-preview-head { flex-wrap: wrap; }
 .file-preview-head > div:first-child { flex: 1 1 12rem; }
 .file-preview-head > div:last-child { align-items: flex-start; }

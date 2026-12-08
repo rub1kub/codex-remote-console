@@ -2907,7 +2907,7 @@ textarea:focus {
   padding: 0 8px;
   border-radius: 7px;
   background: transparent;
-  color: #2c2c2e;
+  color: var(--text-1, #2c2c2e);
   cursor: pointer;
   text-align: left;
 }
@@ -2920,16 +2920,13 @@ textarea:focus {
 }
 
 .file-tree-row small {
-  color: #7c7c81;
+  color: var(--text-2, #6e6e73);
   font-size: 10px;
   font-weight: 800;
 }
 
-.file-tree-row:hover,
-.file-tree-row.active {
-  background: #ffffff;
-  color: var(--ai-accent, #007aff);
-}
+.file-tree-row:hover { background: var(--surface-hover, #ffffff); }
+.file-tree-row.active { background: var(--surface-active, #e8eff8); }
 
 .file-tree-row.directory svg {
   color: var(--text-2, #6e6e73);
@@ -4234,6 +4231,11 @@ textarea:focus {
   margin-top: 1px;
 }
 
+.cli-install-note > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
 .monitor-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -4670,7 +4672,6 @@ textarea:focus {
 .theme-dark .file-preview-head span,
 .theme-dark .file-empty-preview,
 .theme-dark .file-empty-preview span,
-.theme-dark .file-tree-row small,
 .theme-dark .mcp-row span,
 .theme-dark .template-grid small,
 .theme-dark .timeline-metrics span,
@@ -4819,8 +4820,6 @@ textarea:focus {
 .theme-dark .composer-suggest button:hover,
 .theme-dark .quick-command-list button:hover,
 .theme-dark .file-tree-toolbar button:hover:not(:disabled),
-.theme-dark .file-tree-row:hover,
-.theme-dark .file-tree-row.active,
 .theme-dark .mcp-row button:hover,
 .theme-dark .template-grid button:hover {
   background: #242428;

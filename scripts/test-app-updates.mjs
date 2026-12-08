@@ -53,11 +53,36 @@ export async function testAppUpdates(page, base) {
   await card.getByRole("alert").getByText("GitHub returned 503").waitFor();
   assert(await card.getByText("не проверено").isVisible()); assert.equal(await release.textContent(), "Все релизы");
   assert(await button.evaluate(el => el === document.activeElement));
+  // Effective CSS viewport of the minimum window at 150% zoom.
+  await page.setViewportSize({ width: 573, height: 413 });
   await page.keyboard.press("Enter"); const http = await next("stable");
-  await http.fulfill({ status: 503, json: { error: "Сервис недоступен" } });
-  await card.getByRole("alert").getByText("Сервис недоступен").waitFor();
+  const longError = "Сервис недоступен: " + "releaseIdentifier".repeat(9);
+  await http.fulfill({ status: 503, json: { error: longError } });
+  const alert = card.getByRole("alert");
+  await alert.waitFor();
+  assert.equal(await alert.textContent(), longError);
+  const width = await alert.evaluate(el => {
+    const pane = el.closest(".settings-body");
+    const clip = pane.getBoundingClientRect();
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const lines = [...text.getClientRects()];
+    return {
+      pane: pane.clientWidth, content: pane.scrollWidth, lines: new Set(lines.map(line => line.top)).size,
+      fullText: lines.every(line => line.right <= clip.left + pane.clientWidth + 1 && line.left >= clip.left - 1),
+    };
+  });
+  await page.keyboard.press("Tab");
+  assert(await release.evaluate(el => el === document.activeElement), "Tab did not reach the release link");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  assert(await channel.evaluate(el => el === document.activeElement), "Tab did not reach the update channel");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Shift+Tab");
   assert(await button.evaluate(el => el === document.activeElement));
   await page.keyboard.press("Enter"); const retry = await next("stable"); await fulfill(retry, "1.0.7");
   await card.getByText("1.0.7").waitFor(); assert.equal(await card.getByRole("alert").count(), 0);
   assert.equal(requests.length, 5); assert.deepEqual(external, []);
+  assert(width.fullText && width.content <= width.pane + 1 && width.lines > 2, JSON.stringify(width));
 }

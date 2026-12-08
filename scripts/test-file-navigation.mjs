@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { paint } from "./test-control-states.mjs";
 
 // Use the real listing and read endpoints; only the project's temporary files change.
 export async function testFileNavigation(page, base, dataDir) {
@@ -106,5 +107,126 @@ export async function testFileSearchFocus(page, base, dataDir) {
   assert.equal(await editor.inputValue(), draft);
   assert.deepEqual(sends, []);
   assert.deepEqual(searches, ["first-file", "first-needle", "next-needle", "next-file"]);
+  assert.deepEqual(issues, []);
+}
+
+export async function testLongFileNames(page, base, dataDir) {
+  await page.setViewportSize({ width: 860, height: 620 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const projectPath = await mkdtemp(path.join(dataDir, "file-long-names-"));
+  const folder = "samples", prefix = "shared-context-".repeat(7);
+  const suffixes = ["черновик.txt", "итог.txt"];
+  await mkdir(path.join(projectPath, folder));
+  for (const [i, suffix] of suffixes.entries()) {
+    await writeFile(path.join(projectPath, folder, prefix + suffix), `Preview ${i + 1}`);
+  }
+  const saved = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Длинные имена QA", projectPath } });
+  assert.equal(saved.status(), 201);
+  const { profile } = await saved.json();
+  await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
+    theme: "system", autoCheckUpdates: false, autoCheckAppUpdates: false, animations: false,
+  } } }));
+  const sends = [];
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+    if (request.type === "sendMessage") sends.push(request);
+  }));
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  const editor = page.locator(".composer textarea"), draft = "Черновик для проверки файлов";
+  await editor.fill(draft);
+  await page.getByRole("button", { name: "Команды", exact: true }).click();
+  await page.getByRole("dialog", { name: "Команды", exact: true }).getByRole("button", { name: /Файлы проекта/ }).click();
+  const panel = page.getByRole("dialog", { name: "Файлы проекта", exact: true });
+  const names = panel.getByPlaceholder("Поиск файлов", { exact: true });
+  const rows = panel.locator(".file-tree-row");
+  await rows.filter({ hasText: folder }).click();
+  await page.locator(".app-portal.theme-dark .file-panel").waitFor();
+  const issues = [];
+  const contrast = async (row, state) => {
+    const reading = await row.locator(".file-row-start").evaluate(paint);
+    if (reading.contrast < 4.5) issues.push(`${state}: file name contrast ${reading.contrast.toFixed(2)}:1`);
+  };
+
+  const includedInClip = (row, piece) => row.evaluate((el, piece) => {
+    const label = el.querySelector(".file-row-label") ?? el.querySelector("span");
+    const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const offset = node.textContent.indexOf(piece);
+      if (offset < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, offset);
+      range.setEnd(node, offset + piece.length);
+      const clip = node.parentElement.closest(".file-row-start, .file-row-end") ?? label;
+      const bounds = clip.getBoundingClientRect();
+      const rects = [...range.getClientRects()];
+      return rects.length > 0 && rects.every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1)
+        ? null
+        : `${piece} (${Math.round(range.getBoundingClientRect().width)} px in ${Math.round(bounds.width)} px)`;
+    }
+    return piece + " not found";
+  }, piece);
+
+  for (const mode of ["tree", "search"]) {
+    if (mode === "search") {
+      await names.fill("shared-context");
+      await names.press("Enter");
+    }
+    const expected = suffixes.map(suffix => (mode === "search" ? folder + "/" : "") + prefix + suffix);
+    for (const [i, value] of expected.entries()) {
+      const row = panel.getByRole("button", { name: value }).and(rows);
+      await row.waitFor();
+      await page.mouse.move(1, 1);
+      await contrast(row, mode + " dark rest");
+      for (const piece of [mode === "search" ? folder + "/" : "shared-", suffixes[i]]) {
+        const clipped = await includedInClip(row, piece);
+        if (clipped) issues.push(mode + ": clipped " + clipped);
+      }
+      const beforeHover = (await row.boundingBox()).height;
+      await row.hover();
+      await contrast(row, mode + " dark hover");
+      assert.equal((await row.boundingBox()).height, beforeHover, "Hover changed the row height");
+      if (await row.getAttribute("title") !== folder + "/" + prefix + suffixes[i]) issues.push(mode + ": no full relative path on hover");
+    }
+    const selected = mode === "tree" ? 0 : 1;
+    const row = panel.getByRole("button", { name: expected[selected] }).and(rows);
+    await page.mouse.move(1, 1);
+    await names.focus();
+    for (let i = 0; i < 5 && !await row.evaluate(el => el === document.activeElement); i++) {
+      await page.keyboard.press("Tab");
+    }
+    assert(await row.evaluate(el => el.matches(":focus-visible")), mode + ": Tab did not reach the row");
+    await contrast(row, mode + " dark focus");
+    const wraps = await row.evaluate(el => {
+      const label = el.querySelector(".file-row-label") ?? el.querySelector("span");
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      return new Set([...range.getClientRects()].filter(rect => rect.height > 0).map(rect => Math.round(rect.top))).size > 1
+        && label.scrollWidth <= label.clientWidth
+        && el.closest(".file-tree-list").scrollWidth <= el.closest(".file-tree-list").clientWidth
+        && document.documentElement.scrollWidth <= innerWidth;
+    });
+    if (!wraps || await includedInClip(row, suffixes[selected])) issues.push(mode + ": focus did not reveal the whole name");
+    await page.keyboard.press("Enter");
+    await panel.locator(".file-preview-content").filter({ hasText: "Preview " + (selected + 1) }).waitFor();
+    await names.focus();
+    await contrast(row, mode + " dark active");
+    if (mode === "search") {
+      await page.emulateMedia({ colorScheme: "light" });
+      await page.locator(".app-portal.theme-light .file-panel").waitFor();
+      await contrast(row, "search light active");
+      const other = panel.getByRole("button", { name: expected[0] }).and(rows);
+      await contrast(other, "search light rest");
+      await other.hover();
+      await contrast(other, "search light hover");
+    }
+  }
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
+  assert.equal(await editor.inputValue(), draft);
+  assert.deepEqual(sends, []);
   assert.deepEqual(issues, []);
 }

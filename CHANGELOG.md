@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.138 - 2026-12-08
+
+- See both ends of a long filename in the file tree and search. Tab reveals the full name in either theme.
+- Long release check errors wrap inside Settings.
+
 ## 1.11.136 - 2026-12-08
 
 - Terminal colors and resets survive split output; title codes stay hidden.

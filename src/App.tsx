@@ -66,6 +66,7 @@ import { useProfileModels } from "./useProfileModels";
 import { HistoryLimitField } from "./HistoryLimitField";
 import { useProfileTransfer } from "./useProfileTransfer";
 import { FileMentionPicker } from "./FileMentionPicker";
+import { FileRowLabel } from "./FileRowLabel";
 import { FeedbackCopyButton, FileCopyActions, ReportCopyButton } from "./CopyActions";
 import { useApprovalGestures } from "./useApprovalGestures";
 import { useTerminalInput } from "./useTerminalInput";
@@ -4982,7 +4983,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.136";
+  const appVersion = "1.11.138";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7312,12 +7313,13 @@ export default function App() {
                         <button
                           key={entry.path}
                           type="button"
-                          className={`file-tree-row file ${filePanel.file?.path === entry.path ? "active" : ""}`}
+                          className={`file-tree-row file search-result ${filePanel.file?.path === entry.path ? "active" : ""}`}
+                          title={entry.path}
+                          aria-label={entry.path}
                           onClick={() => void openProjectFile(entry.path)}
                         >
                           <FileText size={15} />
-                          <span>{entry.path}</span>
-                          <small>search</small>
+                          <FileRowLabel value={entry.path} />
                         </button>
                       ))
                     ) : (
@@ -7329,26 +7331,30 @@ export default function App() {
                       Загружаю файлы
                     </div>
                   ) : filePanel.listing?.entries.length ? (
-                    filePanel.listing.entries.map((entry) => (
-                      <button
-                        key={entry.path}
-                        type="button"
-                        className={`file-tree-row ${entry.kind} ${filePanel.file?.path === entry.path ? "active" : ""}`}
-                        onClick={() =>
-                          entry.kind === "directory"
-                            ? void loadProjectTree(entry.path)
-                            : void openProjectFile(entry.path)
-                        }
-                      >
-                        {entry.kind === "directory" ? <Folder size={15} /> : <FileText size={15} />}
-                        <span>{entry.name}</span>
-                        <small>
-                          {entry.kind === "directory"
-                            ? [entry.isGit && "git", entry.hasPackageJson && "app"].filter(Boolean).join(" · ")
-                            : formatBytes(entry.size)}
-                        </small>
-                      </button>
-                    ))
+                    filePanel.listing.entries.map((entry) => {
+                      const detail = entry.kind === "directory"
+                        ? [entry.isGit && "git", entry.hasPackageJson && "app"].filter(Boolean).join(" · ")
+                        : formatBytes(entry.size);
+                      return (
+                        <button
+                          key={entry.path}
+                          type="button"
+                          className={`file-tree-row ${entry.kind} ${filePanel.file?.path === entry.path ? "active" : ""}`}
+                          title={entry.path}
+                          aria-label={entry.name}
+                          aria-description={detail || undefined}
+                          onClick={() =>
+                            entry.kind === "directory"
+                              ? void loadProjectTree(entry.path)
+                              : void openProjectFile(entry.path)
+                          }
+                        >
+                          {entry.kind === "directory" ? <Folder size={15} /> : <FileText size={15} />}
+                          <FileRowLabel value={entry.name} />
+                          <small>{detail}</small>
+                        </button>
+                      );
+                    })
                   ) : (
                     <div className="folder-empty">В папке ничего нет.</div>
                   )}
