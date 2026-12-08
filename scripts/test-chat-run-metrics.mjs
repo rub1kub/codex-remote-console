@@ -67,6 +67,19 @@ export async function testChatRunMetrics(page, base) {
     await settings.getByRole("button", { name: "Закрыть настройки" }).click();
   }
   const setTimer = enabled => setOption("Показывать время задачи", enabled);
+  const badgeIssues = [], outcomeColors = new Map();
+  async function checkBadge(root, phase, label, icon, surface) {
+    const head = root.locator(".task-status-main");
+    const title = await head.locator("span").textContent();
+    const glyph = await head.locator("svg").evaluate(el => ({
+      shape: [...el.classList].find(name => name.startsWith("lucide-")),
+      color: getComputedStyle(el).color,
+    }));
+    if (title !== label || glyph.shape !== "lucide-" + icon) {
+      badgeIssues.push(`${surface} ${phase}: ${title}, ${glyph.shape}`);
+    }
+    if (surface === "timeline") outcomeColors.set(phase, glyph.color);
+  }
   async function metrics(time, tokens, status) {
     const metric = label => panel.locator(".timeline-metrics > div").filter({ has: page.getByText(label, { exact: true }) }).locator("strong");
     assert.equal(await metric("время").textContent(), time);
@@ -107,6 +120,7 @@ export async function testChatRunMetrics(page, base) {
   await timeLabel.waitFor(); await close(); await setTimer(false); await open();
   assert.equal(await timeLabel.count(), 0, "disabled timer must not mount in the live timeline");
   complete("First", 7000); await panel.getByText("Codex закончил", { exact: true }).waitFor();
+  await checkBadge(panel, "completed", "Codex закончил", "check", "timeline");
   assert.equal(await timeLabel.count(), 0, "completing a task must not reveal a hidden timer");
   await close(); await setTimer(true); await open();
   await metrics("0:07", "168", "Codex закончил"); await close();
@@ -133,13 +147,27 @@ export async function testChatRunMetrics(page, base) {
   ]) {
     if (!enabled) await setOption("Уведомлять о завершении", false);
     const body = "Контроль " + (requests.length + 1);
-    await run(body); await select("First"); await background.waitFor();
-    event("turn/completed", "First", { turn: { status } });
-    event("turn/completed", "Second", { turnId: "obsolete", turn: { status } });
+    await run(body);
     const end = () => event("turn/completed", "Second", { turn: { status, error: status === "failed" ? { message: "Технические детали" } : undefined } });
-    end(); end();
-    await background.waitFor({ state: "hidden" });
-    await select("Second");
+    const icon = status === "failed" ? "circle-alert" : "circle-stop";
+    if (enabled) {
+      await select("First"); await background.waitFor();
+      event("turn/completed", "First", { turn: { status } });
+      event("turn/completed", "Second", { turnId: "obsolete", turn: { status } });
+      end(); end();
+      await background.waitFor({ state: "hidden" });
+      await select("Second");
+    } else {
+      end(); end();
+      await page.locator(".composer .send-button.stop").waitFor({ state: "detached" });
+      await checkBadge(page.locator(".chat .task-status"), status, title, icon, "chat");
+    }
+    await editor.focus(); await page.keyboard.press("Control+k");
+    const query = page.getByPlaceholder("Что сделать?");
+    await query.fill("Ход работы"); await query.press("Enter");
+    await checkBadge(panel, status, title, icon, "timeline");
+    await page.keyboard.press("Escape"); await panel.waitFor({ state: "detached" });
+    assert(await editor.evaluate(el => el === document.activeElement));
     if (enabled) expectedNotices.push({ title, body });
     assert.deepEqual(await page.evaluate(() => window.taskNotices), expectedNotices);
   }
@@ -147,4 +175,6 @@ export async function testChatRunMetrics(page, base) {
   await page.locator(".project-open").filter({ hasText: "Beta" }).click(); await select("First");
   await open(); await metrics("--", "--"); await close();
   assert.deepEqual(requests.map(q => q.threadId), ["First", "Second", "Second", "Second", "Second"]);
+  if (new Set(outcomeColors.values()).size !== 3) badgeIssues.push("Outcomes share one icon color: " + JSON.stringify([...outcomeColors]));
+  assert.deepEqual(badgeIssues, []);
 }

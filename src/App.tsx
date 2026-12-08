@@ -9,6 +9,8 @@ import {
   ChevronRight,
   Check,
   Circle,
+  CircleAlert,
+  CircleStop,
   Command,
   Download,
   EyeOff,
@@ -209,6 +211,22 @@ const turnOutcomeLabels: Record<TerminalTurnStatus, string> = {
   failed: "Задача завершилась с ошибкой",
   interrupted: "Задача остановлена"
 };
+const turnOutcomeIcons = { completed: Check, failed: CircleAlert, interrupted: CircleStop };
+
+function TaskStatusHeading({ activity, outcome, announce = false }: {
+  activity: string; outcome?: TerminalTurnStatus; announce?: boolean;
+}) {
+  const Icon = outcome ? turnOutcomeIcons[outcome] : Loader2;
+  const title = !outcome ? "Codex работает" : outcome === "completed" ? "Codex закончил" : turnOutcomeLabels[outcome];
+  return (
+    <div className="task-status-main" data-outcome={outcome} aria-live={announce ? "polite" : undefined}>
+      <Icon size={15} className={outcome ? undefined : "spin"} aria-hidden="true" />
+      <span>{title}</span>
+      {!outcome && <small>{activity}</small>}
+    </div>
+  );
+}
+
 type TaskSummary = {
   id: string;
   profileId: string;
@@ -1860,9 +1878,10 @@ export default function App() {
   const connectionPickerValue = preferences.connectionColor || (colorFallbackIsDark ? "#30d158" : "#248a3d");
   const userMessagePickerValue = preferences.userMessageColor || (colorFallbackIsDark ? "#293546" : "#e8eff8");
   const selectedCliStatus = cliProfileId === selectedProfileId ? cliStatus : null;
-  const recordedRun = useMemo(() => activeThread?.id ? workspaceState.tasks.find(task =>
-    task.profileId === selectedProfileId && task.threadId === activeThread.id && task.completedAt != null &&
-    (task.status === "completed" || task.status === "failed" || task.status === "interrupted")) : undefined,
+  const recordedRun = useMemo(() => activeThread?.id ? workspaceState.tasks.find(
+    (task): task is WorkspaceTaskRecord & { status: TerminalTurnStatus } =>
+      task.profileId === selectedProfileId && task.threadId === activeThread.id && task.completedAt != null &&
+      (task.status === "completed" || task.status === "failed" || task.status === "interrupted")) : undefined,
   [workspaceState.tasks, selectedProfileId, activeThread?.id]);
   const lastTaskSummary = !isBusy && activeThread && recentSummary?.profileId === selectedProfileId &&
     recentSummary.threadId === activeThread.id && recentSummary.completedAt >= (recordedRun?.completedAt ?? 0) ? recentSummary : null;
@@ -4983,7 +5002,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.138";
+  const appVersion = "1.11.139";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6114,11 +6133,7 @@ export default function App() {
 
         {showTaskStatus && (
           <div className={`task-status ${isBusy ? "working" : "done"}`}>
-            <div className="task-status-main" aria-live="polite">
-              {isBusy ? <Loader2 size={15} className="spin" /> : <Check size={15} />}
-              <span>{isBusy ? "Codex работает" : "Codex закончил"}</span>
-              <small>{taskStatusLabel}</small>
-            </div>
+            <TaskStatusHeading activity={taskStatusLabel} outcome={finishedRun?.status} announce />
             <div className="task-status-metrics">
               {preferences.showTaskTimer && (
                 <span>{taskTime}</span>
@@ -7596,11 +7611,7 @@ export default function App() {
             </div>
             {(isBusy || finishedRun) && (
               <div className={`task-status inline ${isBusy ? "working" : "done"}`}>
-                <div className="task-status-main">
-                  {isBusy ? <Loader2 size={15} className="spin" /> : <Check size={15} />}
-                  <span>{isBusy ? "Codex работает" : "Codex закончил"}</span>
-                  <small>{taskStatusLabel}</small>
-                </div>
+                <TaskStatusHeading activity={taskStatusLabel} outcome={finishedRun?.status} />
               </div>
             )}
             <div className="timeline-list">

@@ -1601,6 +1601,15 @@ html.theme-snap *::after {
   font-size: 11px;
 }
 
+.command-studio .task-status-main > svg { flex: none; }
+.command-studio .task-status-main[data-outcome] > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.command-studio .task-status-main[data-outcome="completed"] > svg { color: var(--connected-accent); }
+.command-studio .task-status-main[data-outcome="failed"] > svg { color: var(--danger-accent); }
+.command-studio .task-status-main[data-outcome="interrupted"] > svg { color: var(--warning-accent); }
+
 .command-studio .task-status-metrics span {
   border: 1px solid var(--line);
   border-radius: 10px;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.139 - 2026-12-08
+
+- The chat and work timeline show different labels and icons for success, failure, and stopped tasks.
+
 ## 1.11.138 - 2026-12-08
 
 - See both ends of a long filename in the file tree and search. Tab reveals the full name in either theme.
