@@ -19,9 +19,15 @@ export async function testRuntimeProcesses(page, base, capture) {
     "/api/preferences": { preferences: { theme: "dark", animations: false, autoCheckUpdates: false, autoCheckAppUpdates: false } },
     "/api/project/git/status": { status: { branch: { head: "fixture", oid: null, upstream: null, ahead: 0, behind: 0 }, files: [] } },
     "/api/project/git/branches": { branches: [] },
-    "/api/project/runtime": { runtime },
   };
   for (const [path, json] of Object.entries(routes)) await page.route("**" + path, r => r.fulfill({ json }));
+  const runtimePath = "/api/project/runtime";
+  const pendingRuntime = new Map();
+  let runtimeRequests = 0;
+  await page.route("**" + runtimePath, async route => {
+    const pending = pendingRuntime.get(++runtimeRequests);
+    return route.fulfill(pending ? await pending : { json: { runtime } });
+  });
   const sent = [];
   await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
     const request = JSON.parse(raw);
@@ -36,7 +42,9 @@ export async function testRuntimeProcesses(page, base, capture) {
   const editor = page.locator(".composer textarea"), draft = "Неотправленный черновик";
   await editor.fill(draft);
   await page.keyboard.press("Control+Shift+g");
-  await page.getByRole("tab", { name: "Сервер", exact: true }).click();
+  const serverTab = page.getByRole("tab", { name: "Сервер", exact: true });
+  const gitTab = page.getByRole("tab", { name: "Git", exact: true });
+  await serverTab.click();
   const panel = page.getByRole("tabpanel", { name: "Сервер", exact: true });
   const tableScroll = panel.locator(".project-workbench-table-scroll");
   const refresh = panel.getByRole("button", { name: "Обновить состояние сервера" });
@@ -69,7 +77,63 @@ export async function testRuntimeProcesses(page, base, capture) {
   await page.keyboard.press("PageDown");
   await page.waitForFunction(() => document.activeElement?.classList.contains("project-workbench-table-scroll") && document.activeElement.scrollTop > 0);
   await page.keyboard.press("Shift+Tab");
-  assert(await refresh.evaluate(el => el === document.activeElement));
+  const focusVisible = locator => locator.evaluate(el => el === document.activeElement && el.matches(":focus-visible"));
+  assert(await focusVisible(refresh));
+
+  async function heldRefresh(response, whileWaiting) {
+    const requestNumber = runtimeRequests + 1;
+    let respond;
+    pendingRuntime.set(requestNumber, new Promise(resolve => { respond = resolve; }));
+    const reply = page.waitForResponse(r => new URL(r.url()).pathname === runtimePath);
+    try {
+      await page.keyboard.press("Enter");
+      await panel.locator('.icon-button:is([aria-disabled="true"], [disabled])').waitFor();
+      await whileWaiting();
+    } finally {
+      respond(response);
+      assert.equal((await reply).status(), response.status ?? 200);
+      pendingRuntime.delete(requestNumber);
+    }
+  }
+
+  const error = "Не удалось обновить состояние сервера (синтетический отказ).";
+  const feedback = page.getByText(error, { exact: true });
+  const previousStamp = await panel.locator(".project-workbench-section-title span").textContent();
+  const drawer = page.locator(".project-workbench");
+  await heldRefresh({ status: 503, json: { error } }, async () => {
+    const focused = await focusVisible(refresh);
+    await capture?.(drawer, `s232-runtime-refresh-focus-${focused ? "fixed" : "before"}`);
+    assert(focused, "Starting a runtime refresh moves focus off Refresh");
+    await page.keyboard.press("Enter");
+    await gitTab.click();
+  });
+  const gitPanel = page.getByRole("tabpanel", { name: "Git", exact: true });
+  await gitPanel.getByText("fixture", { exact: true }).waitFor();
+  assert(await gitTab.evaluate(el => el === document.activeElement));
+  assert.equal(await feedback.count(), 0, "A runtime error must not appear on the Git tab");
+  await serverTab.click();
+  await feedback.waitFor();
+  assert(await region.getByRole("rowheader").filter({ hasText: "4101" }).isVisible());
+  const timestamp = panel.locator(".project-workbench-section-title span");
+  assert.equal(await timestamp.textContent(), previousStamp);
+  assert(await timestamp.evaluate(el => el.getBoundingClientRect().top >=
+    el.previousElementSibling.getBoundingClientRect().bottom - 1), "The snapshot time must sit below the title");
+  assert.equal(runtimeRequests, 2, "Duplicate Enter or changing tabs must not repeat the runtime request");
+
+  await page.keyboard.press("Tab");
+  assert(await focusVisible(refresh));
+  const updated = { ...runtime, capturedAt: "2026-01-15T12:15:00Z", processes: [process(7203, "qa-snapshot-updated")] };
+  await heldRefresh({ json: { runtime: updated } }, async () => {
+    assert(await focusVisible(refresh), "Retry must keep keyboard focus while the new snapshot is pending");
+    await page.keyboard.press("Enter");
+  });
+  await region.getByRole("rowheader").filter({ hasText: "7203" }).waitFor();
+  assert.notEqual(await timestamp.textContent(), previousStamp);
+  assert.equal(runtimeRequests, 3);
+  assert.equal(await feedback.count(), 0);
+  assert(await focusVisible(refresh), "A completed runtime refresh must keep keyboard focus");
+  await page.keyboard.press("Tab");
+  assert(await focusVisible(tableScroll), "Tab must continue to the process table after refresh");
   await page.keyboard.press("Escape"); await panel.waitFor({ state: "detached" });
   assert.equal(await editor.inputValue(), draft);
   assert(!sent.includes("sendMessage"));

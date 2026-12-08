@@ -1130,8 +1130,10 @@ export function ProjectWorkbench({
                 <button
                   type="button"
                   className="icon-button"
-                  onClick={() => void loadRuntime(undefined, true)}
-                  disabled={runtimeLoading}
+                  onClick={() => {
+                    if (!runtimeLoading) void loadRuntime(undefined, true);
+                  }}
+                  aria-disabled={runtimeLoading || undefined}
                   aria-label="Обновить состояние сервера"
                   title="Обновить"
                 >

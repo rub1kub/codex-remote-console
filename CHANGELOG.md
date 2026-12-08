@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.175 - 2026-12-08
+
+- Keep keyboard focus on Refresh while the server snapshot loads. Show the snapshot time below its heading.
+
 ## 1.11.174 - 2026-12-08
 
 - Show why binary files cannot be previewed next to the file name, even when zoomed in.

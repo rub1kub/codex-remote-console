@@ -2605,16 +2605,16 @@ html.theme-snap *::after {
   padding: 0;
   accent-color: var(--ai-accent);
 }
-.app-portal.command-studio .project-workbench-branch-summary {
+.app-portal.command-studio :is(.project-workbench-branch-summary, .project-workbench-runtime .project-workbench-section-title) {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.app-portal.command-studio .project-workbench-branch-summary > div {
+.app-portal.command-studio :is(.project-workbench-branch-summary, .project-workbench-runtime .project-workbench-section-title) > div {
   display: grid;
   min-width: 0;
 }
-.app-portal.command-studio .project-workbench-toolbar-actions .icon-button[aria-disabled="true"] {
+.app-portal.command-studio .project-workbench-toolbar .icon-button[aria-disabled="true"] {
   cursor: progress;
 }
 .app-portal.command-studio .project-workbench-selection-actions button[aria-disabled="true"] {
