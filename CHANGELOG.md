@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.183 - 2026-12-08
+
+- Show that the terminal is closed after ending a session, and keep keyboard focus on New session.
+
 ## 1.11.182 - 2026-12-08
 
 - Open content-search matches at the correct line when the filename contains colons.

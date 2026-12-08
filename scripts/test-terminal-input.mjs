@@ -170,3 +170,75 @@ export async function testTerminalInput(page, base, capture) {
   await line.press("ArrowDown"); assert.equal(await line.inputValue(), "строка А");
   assert.deepEqual(opened.map(([id]) => id), ["Alpha", "Beta", "Alpha"]);
 }
+
+export async function testTerminalSessionClose(page, base, capture) {
+  page.setDefaultTimeout(4500);
+  const profile = { id: "terminal-close", name: "Терминал QA", projectPath: "/fixture/terminal", mode: "local" };
+  const opened = [], closed = [], written = [], sent = [];
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: {
+    theme: "dark", autoCheckAppUpdates: false, autoCheckUpdates: false, animations: false,
+  } } }));
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
+    const output = data => emit({ type: "terminalOutput", sessionId: request.sessionId, data });
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+    if (request.type === "terminalOpen") {
+      opened.push(request.sessionId); output(`Началась сессия ${opened.length}\n`);
+    }
+    if (request.type === "terminalWrite") {
+      written.push([request.sessionId, request.data]); output("Получено " + request.data);
+    }
+    if (request.type === "terminalClose") {
+      closed.push(request.sessionId); output("Поздний вывод закрытой сессии\n");
+      emit({ type: "terminalExit", sessionId: request.sessionId, code: null });
+    }
+    if (request.type === "sendMessage") sent.push(request.text);
+  }));
+  const drawer = page.getByRole("complementary", { name: "Терминал", exact: true });
+  const output = drawer.getByRole("region", { name: "Вывод терминала", exact: true });
+  const end = drawer.getByRole("button", { name: "Завершить сессию", exact: true });
+  const start = drawer.getByRole("button", { name: "Новая сессия", exact: true });
+  const editor = page.locator(".composer textarea"), line = drawer.locator("input");
+  const idleMessage = "Нет активной сессии.";
+  const focused = locator => locator.evaluate(el => el === document.activeElement && el.matches(":focus-visible"));
+  const afterPaint = () => drawer.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+  await page.goto(base); await page.locator(".project-open").click();
+  await page.getByRole("button", { name: "Терминал QA. Подключено", exact: true }).waitFor();
+  await editor.fill("Черновик чата");
+  await page.getByRole("button", { name: "Команды", exact: true }).click();
+  await page.getByPlaceholder("Что сделать?").fill("Терминал");
+  await page.locator(".command-item").filter({ has: page.getByText("Терминал", { exact: true }) }).click();
+  await output.getByText(/Началась сессия 1/).waitFor();
+  await line.fill("Тестовый вывод"); await line.press("Enter");
+  await output.getByText(/Получено Тестовый вывод/).waitFor();
+  await line.fill("Набранная команда");
+
+  await line.press("Shift+Tab"); // Establish keyboard focus before navigating to the header.
+  await end.focus(); await page.keyboard.down("Enter"); await start.waitFor();
+  const message = await output.textContent();
+  await capture?.(drawer, `s240-terminal-${message === idleMessage ? "fixed" : "before"}`);
+  assert.equal(message, idleMessage, "A closed terminal still says it is opening");
+  assert(await focused(start), "Closing discarded keyboard focus instead of handing it to New session");
+  assert(await line.isDisabled());
+  await page.keyboard.down("Enter"); await page.keyboard.up("Enter"); await afterPaint();
+  assert.equal(opened.length, 1, "Held Enter opened a new session");
+  assert.deepEqual(closed, [opened[0]]);
+  assert.equal(await output.textContent(), idleMessage, "Late output revived a closed terminal");
+
+  await page.keyboard.press("Enter"); await output.getByText(/Началась сессия 2/).waitFor();
+  assert(await focused(end), "Starting moved keyboard focus out of the terminal");
+  assert.notEqual(opened[1], opened[0]);
+  assert(await line.isEnabled()); assert.equal(await line.inputValue(), "Набранная команда");
+  assert.deepEqual(written, [[opened[0], "Тестовый вывод\n"]]);
+
+  await end.dblclick(); await start.waitFor(); await afterPaint();
+  assert.deepEqual(closed, opened.slice(0, 2));
+  assert.equal(opened.length, 2, "Double click on Finish reopened the terminal");
+  await drawer.getByRole("button", { name: "Скрыть терминал", exact: true }).click();
+  await drawer.waitFor({ state: "detached" });
+  assert.equal(await editor.inputValue(), "Черновик чата");
+  assert.deepEqual(sent, []);
+}

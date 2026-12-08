@@ -1464,6 +1464,8 @@ export default function App() {
   const [timelinePanel, setTimelinePanel] = useState<TimelinePanelState>({ open: false });
   const [isTerminalOpen, setTerminalOpen] = useState(false);
   const [terminalSession, renderTerminalSession] = useState<TerminalSessionState | null>(null);
+  const terminalRunning = terminalSession?.running === true;
+  const terminalSessionAction = terminalRunning ? "Завершить сессию" : "Новая сессия";
   const terminalSessionRef = useRef<TerminalSessionState | null>(null);
   const terminalOutputFilter = useRef<TerminalOutputFilter | null>(null);
   const terminalLine = useTerminalInput(selectedProfileId);
@@ -3137,8 +3139,9 @@ export default function App() {
   }
 
   function closeTerminalSessionClient() {
-    if (!terminalSession) return;
-    send({ type: "terminalClose", sessionId: terminalSession.id });
+    const live = terminalSessionRef.current;
+    if (!live?.running) return;
+    send({ type: "terminalClose", sessionId: live.id });
     setTerminalSession(null);
   }
 
@@ -5297,7 +5300,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.182";
+  const appVersion = "1.11.183";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
@@ -8016,30 +8019,34 @@ export default function App() {
                 <strong>Терминал</strong>
                 <span>
                   {selectedProfile?.projectPath || "Проект не выбран"}
-                  {terminalSession ? (terminalSession.running ? " · активна" : " · остановлена") : ""}
+                  {terminalSession ? (terminalRunning ? " · активна" : " · остановлена") : ""}
                 </span>
               </div>
               <div className="terminal-head-actions">
-                {terminalSession?.running ? (
-                  <>
-                    <button type="button" className="icon-button" onClick={stopTerminalSession} title="Прервать (Ctrl+C)">
-                      <Square size={15} />
-                    </button>
-                    <button type="button" className="icon-button" onClick={closeTerminalSessionClient} title="Завершить сессию">
-                      <Power size={15} />
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    className="icon-button"
-                    onClick={openTerminalDrawer}
-                    disabled={connection !== "connected"}
-                    title="Новая сессия"
-                  >
-                    <RefreshCw size={15} />
+                {terminalRunning && (
+                  <button type="button" className="icon-button" onClick={stopTerminalSession} title="Прервать (Ctrl+C)">
+                    <Square size={15} />
                   </button>
                 )}
+                <button
+                  type="button"
+                  className={terminalRunning ? "icon-button" : "secondary-button"}
+                  disabled={!terminalRunning && connection !== "connected"}
+                  title={terminalSessionAction}
+                  aria-label={terminalSessionAction}
+                  onKeyDown={(event) => { if (event.key === "Enter" && event.repeat) event.preventDefault(); }}
+                  onClick={(event) => {
+                    // This control stays focused when its action changes. Do
+                    // not activate the opposite action on a second click.
+                    if (event.detail > 1) return;
+                    if (terminalRunning) closeTerminalSessionClient();
+                    else openTerminalDrawer();
+                  }}
+                >
+                  {terminalRunning ? <Power size={15} aria-hidden="true" /> : <>
+                    <RefreshCw size={15} aria-hidden="true" /> Новая сессия
+                  </>}
+                </button>
                 <button type="button" className="icon-button" aria-label="Скрыть терминал" onClick={() => setTerminalOpen(false)}>
                   <X size={16} />
                 </button>
@@ -8050,7 +8057,7 @@ export default function App() {
                 <button
                   key={command}
                   type="button"
-                  disabled={!terminalSession?.running}
+                  disabled={!terminalRunning}
                   onClick={() => sendTerminalCommand(command)}
                 >
                   <Terminal size={14} />
@@ -8060,7 +8067,8 @@ export default function App() {
             </div>
             {terminalSession?.error && <div className="folder-error">{terminalSession.error}</div>}
             <TerminalOutput key={terminalSession?.id ?? "inactive"} text={terminalSession?.output ||
-              (connection === "connected" ? "Открываю сессию…" : "Сначала подключитесь к проекту.")} />
+              (terminalRunning ? "Здесь появится вывод команд." : connection === "connected" ?
+                "Нет активной сессии." : "Сначала подключитесь к проекту.")} />
             <form
               className="terminal-command-row"
               onSubmit={(event) => {
@@ -8080,14 +8088,14 @@ export default function App() {
                     terminalLine.navigate(1);
                   }
                 }}
-                placeholder={terminalSession?.running ? "Команда и Enter · ↑ история" : "Сессия остановлена"}
+                placeholder={terminalRunning ? "Команда и Enter · ↑ история" : "Нет активной сессии"}
                 autoComplete="off"
-                disabled={!terminalSession?.running}
+                disabled={!terminalRunning}
               />
               <button
                 type="submit"
                 className="primary-button"
-                disabled={!terminalSession?.running || !terminalLine.text.trim()}
+                disabled={!terminalRunning || !terminalLine.text.trim()}
               >
                 <Terminal size={15} />
                 Отправить

@@ -48,7 +48,7 @@ import { testSecretStatus } from "./test-secret-status.mjs";
 import { testTransportRecovery } from "./test-transport-recovery.mjs";
 import { testConnectCancellation } from "./test-connect-cancellation.mjs";
 import { testApprovalInput } from "./test-approval-input.mjs";
-import { testTerminalInput } from "./test-terminal-input.mjs";
+import { testTerminalInput, testTerminalSessionClose } from "./test-terminal-input.mjs";
 import { testNewChatDraft } from "./test-new-chat-draft.mjs";
 import { testSkillMentions } from "./test-skill-mentions.mjs";
 import { testInstructionSave } from "./test-instruction-save.mjs";
@@ -146,6 +146,7 @@ const focusedChecks = {
   "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput,
   "connect-cancellation": (page, base) => testConnectCancellation(page, base, dataDir, capture),
   "terminal-input": (page, base) => testTerminalInput(page, base, capture),
+  "terminal-session-close": (page, base) => testTerminalSessionClose(page, base, capture),
   "thread-order": testThreadOrder, "thread-pins": testThreadPins,
   "thread-deletion": (page, base) => testThreadDeletion(page, base, capture),
   "attachment-delivery": (page, base) => testAttachmentDelivery(page, base, dataDir),
