@@ -1473,6 +1473,8 @@ export default function App() {
   const [isJournalOpen, setJournalOpen] = useState(false);
   const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
+  const slashSuggestionsRef = useRef<HTMLDivElement>(null);
+  const [dismissedSlash, setDismissedSlash] = useState<{ owner: string; text: string } | null>(null);
   const composerSettingsButtonRef = useRef<HTMLButtonElement>(null);
   const composerSettingsPopoverRef = useRef<HTMLDivElement>(null);
   const composerCatalogFocus = useRef<{ option: HTMLButtonElement; section: Element | null } | null>(null);
@@ -5022,11 +5024,77 @@ export default function App() {
     []
   );
   const slashQuery = input.startsWith("/") ? input.slice(1).trim().toLowerCase() : "";
-  const visibleSlashCommands = input.startsWith("/")
+  const slashDismissed = dismissedSlash?.owner === composerKey && dismissedSlash.text === input;
+  const visibleSlashCommands = connection === "connected" && input.startsWith("/") && !slashDismissed
     ? slashCommandActions
         .filter((item) => `${item.command} ${item.label}`.toLowerCase().includes(slashQuery))
         .slice(0, 8)
     : [];
+  const slashSuggestionsOpen = visibleSlashCommands.length > 0;
+  const isSlashControl = useCallback((target: EventTarget | null) => target instanceof Node &&
+    (target === composerInputRef.current || Boolean(slashSuggestionsRef.current?.contains(target))), []);
+
+  useEffect(() => {
+    if (!slashSuggestionsOpen) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (!isSlashControl(event.target)) setDismissedSlash({ owner: composerKey, text: input });
+    };
+    document.addEventListener("pointerdown", dismissOutside, true);
+    return () => document.removeEventListener("pointerdown", dismissOutside, true);
+  }, [slashSuggestionsOpen, isSlashControl, composerKey, input]);
+
+  useLayoutEffect(() => {
+    const menu = slashSuggestionsRef.current;
+    const anchor = menu?.parentElement;
+    if (!menu || !anchor || !slashSuggestionsOpen) return;
+    const fit = () => menu.style.setProperty("--slash-above-composer", `${anchor.getBoundingClientRect().top}px`);
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(anchor);
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [slashSuggestionsOpen]);
+
+  function dismissSlashOnBlur(event: React.FocusEvent<HTMLElement>) {
+    if (slashSuggestionsOpen && !isSlashControl(event.relatedTarget)) setDismissedSlash({ owner: composerKey, text: input });
+  }
+
+  function handleSlashSuggestionKey(event: React.KeyboardEvent<HTMLElement>) {
+    const menu = slashSuggestionsRef.current;
+    if (!menu || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      composerInputRef.current?.focus({ preventScroll: true });
+      setDismissedSlash({ owner: composerKey, text: input });
+      return true;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return false;
+    const editor = composerInputRef.current;
+    if (editor && event.currentTarget === editor &&
+        (editor.selectionStart !== editor.value.length || /[\r\n]/.test(editor.value))) return false;
+    const options = [...menu.querySelectorAll("button")];
+    if (!options.length) return false;
+    const down = event.key === "ArrowDown";
+    const current = options.findIndex(option => option === document.activeElement);
+    const next = current === -1 ? (down ? 0 : options.length - 1) : (current + (down ? 1 : -1) + options.length) % options.length;
+    event.preventDefault();
+    options[next]?.focus();
+    return true;
+  }
+
+  function chooseSlashSuggestion(command: string) {
+    // The suggestion unmounts; a dialog opened by the command needs a stable opener.
+    composerInputRef.current?.focus({ preventScroll: true });
+    if (openTemplateCommand(command)) return;
+    setInput("");
+    handleSlashInput(command);
+  }
+
   const canSend = connection === "connected" && !loadingThreadId && !steering && !backgroundTask && !readingFiles && (input.trim().length > 0 || attachments.length > 0);
   const sendButtonLabel = readingFiles ? "Читаю вложения…" : isBusy ? "В очередь" : "Отправить";
   const isCliWorking = cliPhase === "checking" || cliPhase === "updating";
@@ -5076,7 +5144,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.155";
+  const appVersion = "1.11.156";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6285,25 +6353,6 @@ export default function App() {
                 event.currentTarget.value = "";
               }}
             />
-            {visibleSlashCommands.length > 0 && (
-              <div className="composer-suggest slash-suggest">
-                {visibleSlashCommands.map((item) => (
-                  <button
-                    key={item.command}
-                    type="button"
-                    onClick={() => {
-                      if (openTemplateCommand(item.command)) return;
-                      setInput("");
-                      handleSlashInput(item.command);
-                    }}
-                  >
-                    <code>{item.command}</code>
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
             {connection === "connected" && selectedProfileId && fileMentionQuery && (
               <FileMentionPicker key={JSON.stringify([composerKey, fileMentionQuery])}
                 profileId={selectedProfileId} password={sessionPasswords[selectedProfileId] || undefined}
@@ -6353,7 +6402,13 @@ export default function App() {
             <textarea
               ref={composerInputRef}
               value={input}
-              onChange={(event) => { turnSteering.edit(composerKey); setInput(event.target.value); mentions.refresh(); }}
+              onChange={(event) => {
+                turnSteering.edit(composerKey);
+                if (dismissedSlash) setDismissedSlash(null);
+                setInput(event.target.value);
+                mentions.refresh();
+              }}
+              onBlur={dismissSlashOnBlur}
               onSelect={mentions.refresh}
               placeholder={connection === "connected" ? "Напишите задачу Codex..." : "Сначала подключитесь к проекту"}
               disabled={connection !== "connected"}
@@ -6365,6 +6420,7 @@ export default function App() {
                 }
               }}
               onKeyDown={(event) => {
+                if (handleSlashSuggestionKey(event)) return;
                 if (preferences.enterToSend && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
                   event.preventDefault();
                   // A button can hand focus back before the user releases Enter.
@@ -6372,6 +6428,17 @@ export default function App() {
                 }
               }}
             />
+            {slashSuggestionsOpen && (
+              <div ref={slashSuggestionsRef} className="composer-suggest slash-suggest" role="group" aria-label="Подсказки команд"
+                onBlur={dismissSlashOnBlur} onKeyDown={handleSlashSuggestionKey}>
+                {visibleSlashCommands.map(item => (
+                  <button key={item.command} type="button" onClick={() => chooseSlashSuggestion(item.command)}>
+                    <code>{item.command}</code>
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="composer-controls" onClick={(event) => event.stopPropagation()}>
               <button

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.156 - 2026-12-08
+
+- Tab and arrow keys reach slash suggestions from the draft. Escape returns to the editor, and the suggestion list stays inside the window at higher zoom.
+
 ## 1.11.155 - 2026-12-08
 
 - When zooming or narrowing the window hides the focused sidebar divider, focus moves to the sidebar toggle.

@@ -1909,6 +1909,11 @@ textarea:focus {
   text-align: left;
 }
 
+.slash-suggest {
+  /* The 8 px gap above the composer plus 8 px at the window edge. */
+  max-height: min(260px, max(0px, calc(var(--slash-above-composer, 100vh) - 16px)));
+}
+
 .composer-suggest button:hover {
   background: #f2f2f4;
 }
