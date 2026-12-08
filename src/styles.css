@@ -3063,6 +3063,19 @@ textarea:focus {
   grid-template-rows: auto minmax(0, 1fr);
 }
 
+.file-preview-panel.previous-file-preview {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.file-preview-history {
+  margin: 0;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line, #e1e1e6);
+  color: var(--text-2, #6e6e73);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .file-preview-head {
   display: flex;
   align-items: center;

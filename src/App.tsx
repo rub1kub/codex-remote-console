@@ -276,13 +276,25 @@ type FilePanelState = {
   searchLoading?: boolean;
   searchResults?: FileSearchResult[];
   contentQuery?: string;
+  contentRevision: number;
   contentLoading?: boolean;
   contentResults?: ContentSearchMatch[];
-  selectedMatch?: ContentSearchMatch;
+  selectedMatch?: { match: ContentSearchMatch; queryRevision: number };
   listing?: ProjectFileListing;
   file?: ProjectFileContent;
   error?: string;
 };
+
+function reviseFileContentQuery(state: FilePanelState, query: string, revision: number): FilePanelState {
+  // Keep the open file and its scroll position, but release loading for a
+  // pending read selected from the result set that is being replaced.
+  const pendingMatchRead = state.loading && !state.file && state.selectedMatch;
+  return {
+    ...state, contentQuery: query, contentRevision: revision, contentResults: undefined, contentLoading: false, error: undefined,
+    ...(pendingMatchRead ? { loading: false, selectedMatch: undefined } : {})
+  };
+}
+
 type TemplatesPanelState = {
   open: boolean;
 };
@@ -1457,12 +1469,16 @@ export default function App() {
   const [recentSummary, setLastTaskSummary] = useState<TaskSummary | null>(null);
   const [filePanel, setFilePanel] = useState<FilePanelState>({
     open: false,
-    loading: false
+    loading: false,
+    contentRevision: 0
   });
   const listedDirectory = filePanel.listing?.currentPath || ".";
   const fileSearchInput = useRef<HTMLInputElement>(null);
   const fileRequests = useRef({ preview: 0, names: 0, contents: 0 });
-  const preview = useMemo(() => fileMatchPreview(filePanel.file, filePanel.selectedMatch), [filePanel.file, filePanel.selectedMatch]);
+  const preview = useMemo(() => fileMatchPreview(filePanel.file, filePanel.selectedMatch?.match), [filePanel.file, filePanel.selectedMatch]);
+  const previousFileMatch = !!preview && filePanel.selectedMatch?.queryRevision !== filePanel.contentRevision;
+  const previousFilePreview = previousFileMatch && !preview?.notice;
+  const activeFileMatch = previousFileMatch ? null : preview;
   const mcpSequence = useRef(0);
   const pendingMcpStatus = useRef<{ viewId: number; signal: AbortSignal } | null>(null);
   const [mcpRuntimeStatus, setMcpRuntimeStatus] = useState<McpRuntimeStatus>({ phase: "idle" });
@@ -2267,12 +2283,12 @@ export default function App() {
   }, [skillMentionQuery, skills]);
 
   useEffect(() => {
-    if (!preview?.activeLine) return;
+    if (!activeFileMatch?.activeLine) return;
     const container = filePreviewRef.current;
     if (!container) return;
-    const target = container.querySelector(`[data-line="${preview.activeLine}"]`);
+    const target = container.querySelector(`[data-line="${activeFileMatch.activeLine}"]`);
     target?.scrollIntoView({ block: "center" });
-  }, [preview]);
+  }, [activeFileMatch]);
 
   useEffect(() => {
     const closeTransientMenus = () => {
@@ -2855,15 +2871,15 @@ export default function App() {
   function closeFilePanel() {
     fileRequests.current.preview++;
     fileRequests.current.names++;
-    fileRequests.current.contents++;
-    setFilePanel({ open: false, loading: false });
+    const contentRevision = ++fileRequests.current.contents;
+    setFilePanel({ open: false, loading: false, contentRevision });
   }
 
   function editFileSearch(kind: "names" | "contents", text: string) {
-    fileRequests.current[kind]++;
+    const revision = ++fileRequests.current[kind];
     setFilePanel(current => kind === "names"
       ? { ...current, search: text, searchResults: undefined, searchLoading: false, error: undefined }
-      : { ...current, contentQuery: text, contentResults: undefined, contentLoading: false, error: undefined });
+      : reviseFileContentQuery(current, text, revision));
   }
 
   function clearFileSearch(kind: "names" | "contents") {
@@ -2879,7 +2895,7 @@ export default function App() {
     }
     const targetPath = pathValue || ".";
     const ticket = ++fileRequests.current.preview;
-    setFilePanel((current) => ({ ...current, open: true, loading: true, file: undefined, error: undefined }));
+    setFilePanel((current) => ({ ...current, open: true, loading: true, file: undefined, selectedMatch: undefined, error: undefined }));
     try {
       const response = await fetch("/api/project/tree", {
         method: "POST",
@@ -2908,8 +2924,16 @@ export default function App() {
   }
 
   async function openProjectFile(pathValue: string, match?: ContentSearchMatch) {
+    if (match && filePanel.contentRevision !== fileRequests.current.contents) return;
     const ticket = ++fileRequests.current.preview;
-    setFilePanel((current) => ({ ...current, loading: true, file: undefined, selectedMatch: undefined, error: undefined }));
+    const selection = match ? { match, queryRevision: filePanel.contentRevision } : undefined;
+    setFilePanel(current => ({ ...current, loading: true, file: undefined, selectedMatch: selection, error: undefined }));
+    const settle = (file?: ProjectFileContent, error?: string) => {
+      if (ticket !== fileRequests.current.preview) return;
+      setFilePanel(current => selection && selection.queryRevision !== current.contentRevision ? current : {
+        ...current, loading: false, file, selectedMatch: file ? selection : undefined, error
+      });
+    };
     try {
       const response = await fetch("/api/project/file", {
         method: "POST",
@@ -2917,18 +2941,12 @@ export default function App() {
         body: JSON.stringify(projectApiBody({ path: pathValue }))
       });
       const data = (await response.json()) as { file?: ProjectFileContent; error?: string };
-      if (ticket !== fileRequests.current.preview) return;
       if (!response.ok || !data.file) {
         throw new Error(data.error || "Не удалось прочитать файл.");
       }
-      setFilePanel((current) => ({ ...current, loading: false, file: data.file, selectedMatch: match }));
+      settle(data.file);
     } catch (fileError) {
-      if (ticket !== fileRequests.current.preview) return;
-      setFilePanel((current) => ({
-        ...current,
-        loading: false,
-        error: fileError instanceof Error ? fileError.message : "Не удалось прочитать файл."
-      }));
+      settle(undefined, fileError instanceof Error ? fileError.message : "Не удалось прочитать файл.");
     }
   }
 
@@ -2939,11 +2957,11 @@ export default function App() {
   async function searchFilePanelContent(query = filePanel.contentQuery || "") {
     const ticket = ++fileRequests.current.contents;
     const cleanQuery = query.trim();
-    if (!cleanQuery) {
-      setFilePanel((current) => ({ ...current, contentQuery: "", contentResults: undefined, contentLoading: false }));
-      return;
-    }
-    setFilePanel((current) => ({ ...current, open: true, contentQuery: cleanQuery, contentLoading: true, error: undefined }));
+    setFilePanel(current => {
+      const next = reviseFileContentQuery(current, cleanQuery, ticket);
+      return cleanQuery ? { ...next, open: true, contentLoading: true } : next;
+    });
+    if (!cleanQuery) return;
     try {
       const response = await fetch("/api/project/search-content", {
         method: "POST",
@@ -5360,7 +5378,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-const appVersion = "1.11.194";
+const appVersion = "1.11.195";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
@@ -7756,8 +7774,8 @@ const appVersion = "1.11.194";
                                 <button
                                   key={`${match.line}-${index}`}
                                   type="button"
-                                  className={`content-match-row ${preview?.match.path === match.path && preview.activeLine === match.line ? "active" : ""}`}
-                                  aria-current={preview?.match.path === match.path && preview.activeLine === match.line ? "location" : undefined}
+                                  className={`content-match-row ${activeFileMatch?.match.path === match.path && activeFileMatch.activeLine === match.line ? "active" : ""}`}
+                                  aria-current={activeFileMatch?.match.path === match.path && activeFileMatch.activeLine === match.line ? "location" : undefined}
                                   onClick={() => void openProjectFile(match.path, match)}
                                 >
                                   <small>{match.line}</small>
@@ -7832,7 +7850,7 @@ const appVersion = "1.11.194";
                 </div>
               </section>
 
-              <section className="file-preview-panel">
+              <section className={`file-preview-panel${previousFilePreview ? " previous-file-preview" : ""}`}>
                 {filePanel.loading && filePanel.file ? (
                   <div className="panel-loading compact">
                     <Loader2 size={16} className="spin" />
@@ -7884,11 +7902,12 @@ const appVersion = "1.11.194";
                     <span className="file-attach-status" role="status" aria-atomic="true">
                       {filePreviewAlreadyAttached ? "Файл уже в черновике." : ""}
                     </span>
+                    {previousFilePreview && <p className="file-preview-history" role="status">Открыт из предыдущего поиска.</p>}
                     {filePanel.file.binary ? null : preview?.notice ? (
                       <div className="file-match-fallback">
                         <div role="status">
                           <strong>{preview.notice}</strong>
-                          <p>Совпадение из поиска:</p>
+                          <p>{previousFileMatch ? "Совпадение из предыдущего поиска:" : "Совпадение из поиска:"}</p>
                           <code>{preview.match.text}</code>
                         </div>
                         <details key={preview.match.line + preview.match.path}>
@@ -7902,7 +7921,7 @@ const appVersion = "1.11.194";
                           <div
                             key={index}
                             data-line={index + 1}
-                            className={preview.activeLine === index + 1 ? "preview-line active" : "preview-line"}
+                            className={activeFileMatch?.activeLine === index + 1 ? "preview-line active" : "preview-line"}
                           >
                             <span className="preview-line-number">{index + 1}</span>
                             <span className="preview-line-text">{lineText || " "}</span>

@@ -53,7 +53,7 @@ import { testTerminalInput, testTerminalSessionClose } from "./test-terminal-inp
 import { testNewChatAfterDisconnect, testNewChatDraft } from "./test-new-chat-draft.mjs";
 import { testSkillMentions } from "./test-skill-mentions.mjs";
 import { testInstructionHeading, testInstructionSave, testInstructionTabResume } from "./test-instruction-save.mjs";
-import { testMatchForcedColors, testMatchPreview } from "./test-match-preview.mjs";
+import { testMatchForcedColors, testMatchPreview, testMatchQueryOwnership } from "./test-match-preview.mjs";
 import { testChatRunMetrics } from "./test-chat-run-metrics.mjs";
 import { testChatSteps } from "./test-chat-steps.mjs";
 import { testChatCompaction } from "./test-chat-compaction.mjs";
@@ -167,6 +167,7 @@ const focusedChecks = {
   "instruction-tab-resume": (page, base) => testInstructionTabResume(page, base, dataDir, capture),
   "instruction-heading": (page, base) => testInstructionHeading(page, base, capture),
   "match-preview": (page, base) => testMatchPreview(page, base, dataDir, capture),
+  "match-query-ownership": (page, base) => testMatchQueryOwnership(page, base, dataDir, capture),
   "match-forced-colors": (page, base) => testMatchForcedColors(page, base, dataDir, capture),
   "chat-run-metrics": testChatRunMetrics, "chat-compaction": testChatCompaction, "profile-save": testProfileSave, "chat-search": testChatSearch,
   "chat-steps": (page, base) => testChatSteps(page, base, capture),

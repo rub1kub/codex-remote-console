@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.195 - 2026-12-08
+
+- Clear the previous match highlight when you change a file-content search. The open file stays in place.
+
 ## 1.11.194 - 2026-12-08
 
 - Restore the running task status if Codex refuses to stop it, without sending queued messages early.
