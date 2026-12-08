@@ -1146,11 +1146,11 @@ export function ProjectWorkbench({
                   <section className="project-workbench-data-section">
                     <div className="project-workbench-data-heading">
                       <Cpu size={16} aria-hidden="true" />
-                      <h3>Процессы</h3>
+                      <h3 id="project-workbench-processes">Процессы</h3>
                       <span>{runtime.processes.length}</span>
                     </div>
                     {runtime.processes.length ? (
-                      <div className="project-workbench-table-scroll">
+                      <div className="project-workbench-table-scroll" role="region" aria-labelledby="project-workbench-processes" tabIndex={0}>
                         <table className="project-workbench-table project-workbench-process-table">
                           <thead>
                             <tr>
@@ -1164,7 +1164,7 @@ export function ProjectWorkbench({
                           <tbody>
                             {runtime.processes.map((process) => (
                               <tr key={`${process.pid}-${process.command}`}>
-                                <td><code>{process.pid}</code><small>{process.user}</small></td>
+                                <th scope="row"><code>{process.pid}</code><small>{process.user}</small></th>
                                 <td>{process.cpuPercent.toLocaleString("ru-RU")}%</td>
                                 <td>{process.memoryPercent.toLocaleString("ru-RU")}%</td>
                                 <td>{process.elapsed}</td>

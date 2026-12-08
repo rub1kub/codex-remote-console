@@ -3889,6 +3889,11 @@ textarea:focus {
   overflow: auto;
 }
 
+.project-workbench-table-scroll:focus-visible {
+  outline: 2px solid var(--ai-accent, #007aff);
+  outline-offset: -2px;
+}
+
 .project-workbench-table {
   width: 100%;
   border-collapse: collapse;
@@ -3902,11 +3907,18 @@ textarea:focus {
   text-align: left;
 }
 
+.project-workbench-process-table tbody :is(th, td) { vertical-align: top; }
+
+.project-workbench-process-table th[scope="row"] small {
+  display: block;
+  color: var(--text-2, #6e6e73);
+  font-weight: 400;
+}
+
 .project-workbench-process-table td:last-child {
   max-width: 320px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .project-workbench-service-grid {

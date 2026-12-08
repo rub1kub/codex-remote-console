@@ -60,6 +60,7 @@ import { testTaskCenterFocus } from "./test-task-center-focus.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testGitFirstCommit } from "./test-git-first-commit.mjs";
 import { testGitConflicts } from "./test-git-conflicts.mjs";
+import { testRuntimeProcesses } from "./test-runtime-processes.mjs";
 import { testThreadMenuZoom } from "./test-thread-menu-zoom.mjs";
 import { testHistoryPageFocus } from "./test-history-page-focus.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
@@ -84,6 +85,7 @@ const focusedChecks = {
   "history-limit-refresh": testHistoryLimitRefresh,
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "git-conflicts": (page, base) => testGitConflicts(page, base, dataDir),
+  "runtime-processes": (page, base) => testRuntimeProcesses(page, base, capture),
   "mcp-runtime-status": (page, base) => testMcpRuntimeStatus(page, base, capture),
   "account-rate-limits": (page, base) => testAccountRateLimits(page, base, capture),
   "secret-status": (page, base) => testSecretStatus(page, base, capture),

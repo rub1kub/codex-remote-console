@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.149 - 2026-12-08
+
+- Read full process commands alongside their PIDs and reach the process table with Tab.
+
 ## 1.11.148 - 2026-12-08
 
 - Replies use the chat width when avatars are hidden. Quotes stay in their list items without splitting the surrounding list.
