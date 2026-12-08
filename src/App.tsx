@@ -1738,6 +1738,7 @@ export default function App() {
     (fallback ?? composerSettingsButtonRef.current)?.focus();
   }, [availableModels]);
   const approvalRequest = approvalRequests[0] ?? null;
+  const commandApprovalReason = approvalRequest?.method === "item/commandExecution/requestApproval" ? approvalRequest.params?.reason : undefined;
 
   useLayoutEffect(() => {
     selectedProfileIdRef.current = selectedProfileId;
@@ -3864,7 +3865,7 @@ export default function App() {
   function approvalBody(request: ApprovalRequest) {
     const params = request.params ?? {};
     if (request.method.includes("commandExecution")) {
-      return params.command || params.reason || "Codex хочет выполнить команду.";
+      return params.command || "Codex хочет выполнить команду.";
     }
     if (request.method.includes("fileChange")) {
       return params.reason || params.grantRoot || "Codex хочет изменить файлы.";
@@ -5061,7 +5062,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.145";
+  const appVersion = "1.11.146";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7018,6 +7019,12 @@ export default function App() {
               {approvalRequest.source.task ? <><dt>Задача</dt><dd>{approvalRequest.source.task}</dd></> :
                 approvalRequest.source.turnId && <><dt>Ход</dt><dd>{approvalRequest.source.turnId}</dd></>}
             </dl>
+            {typeof commandApprovalReason === "string" && commandApprovalReason.trim() && (
+              <div className="approval-meta approval-reason">
+                <span>Причина запроса</span>
+                <p>{commandApprovalReason}</p>
+              </div>
+            )}
             <div className="approval-body">
               <ShieldAlert size={18} />
               <pre>{approvalBody(approvalRequest)}</pre>

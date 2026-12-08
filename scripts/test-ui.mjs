@@ -102,7 +102,7 @@ const focusedChecks = {
   "project-file-attachments": (page, base) => testProjectFileAttachments(page, base, dataDir, capture),
   "thread-titles": testThreadTitles,
   "draft-whitespace": testDraftWhitespace,
-  "approval-source": testApprovalSource,
+  "approval-source": (page, base) => testApprovalSource(page, base, capture),
   "task-center-focus": (page, base) => testTaskCenterFocus(page, base, capture),
   "settings-exit": testSettingsExit,
   "archived-task-chat": testArchivedTaskChat,

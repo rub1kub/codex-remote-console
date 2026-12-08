@@ -2482,7 +2482,10 @@ textarea:focus {
 
 .approval-modal {
   width: min(720px, calc(100vw - 40px));
+  grid-template-columns: minmax(0, 1fr);
 }
+
+.approval-modal .modal-actions { flex-wrap: wrap; }
 
 .approval-source {
   display: grid;
@@ -2522,6 +2525,18 @@ textarea:focus {
   color: #6e6e73;
   font-size: 12px;
   font-weight: 750;
+}
+
+.approval-reason { color: var(--text-2, #6e6e73); }
+
+.approval-reason p {
+  margin: 0;
+  color: var(--text-1, #1d1d1f);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .approval-meta code {

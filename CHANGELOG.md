@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.146 - 2026-12-08
+
+- Command approvals show the reason alongside the command and keep decision buttons inside the dialog at high zoom.
+
 ## 1.11.145 - 2026-12-08
 
 - The model picker keeps keyboard focus when a catalog refresh removes the focused option.
