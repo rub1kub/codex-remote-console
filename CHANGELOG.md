@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.169 - 2026-12-08
+
+- Tab focuses the Git patch so you can read long lines and scroll through changes with the keyboard.
+
 ## 1.11.168 - 2026-12-08
 
 - The focused model stays visible when zoom changes, and long selections no longer hide the Model label.

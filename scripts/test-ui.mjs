@@ -52,7 +52,7 @@ import { testChatRunMetrics } from "./test-chat-run-metrics.mjs";
 import { testChatSteps } from "./test-chat-steps.mjs";
 import { testChatCompaction } from "./test-chat-compaction.mjs";
 import { testChatSearch } from "./test-chat-search.mjs";
-import { testDiffCopy } from "./test-diff-copy.mjs";
+import { testDiffCopy, testDiffKeyboard } from "./test-diff-copy.mjs";
 import { testChangedFileSelection } from "./test-changed-file-selection.mjs";
 import { testCliCommandPath } from "./test-cli-command-path.mjs";
 import { testCliCommandRecovery, testCliDiagnostics } from "./test-cli-diagnostics.mjs";
@@ -144,6 +144,7 @@ const focusedChecks = {
   "chat-run-metrics": testChatRunMetrics, "chat-compaction": testChatCompaction, "profile-save": testProfileSave, "chat-search": testChatSearch,
   "chat-steps": (page, base) => testChatSteps(page, base, capture),
   "diff-copy": (page, base) => testDiffCopy(page, base, dataDir),
+  "diff-keyboard": (page, base) => testDiffKeyboard(page, base, dataDir, capture),
   "git-rename": (page, base) => testGitRename(page, base, dataDir),
   "file-copy": (page, base) => testFileCopy(page, base, dataDir), "app-updates": testAppUpdates,
   "project-destinations": (page, base) => testProjectDestinations(page, base, capture), "chat-fork": testChatFork, "turn-steering": testTurnSteering,

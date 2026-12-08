@@ -5262,7 +5262,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.168";
+  const appVersion = "1.11.169";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7347,7 +7347,10 @@ export default function App() {
                         {mixed ? "Файлы с пометкой ?? не входят в эти патчи." : "Файлы с пометкой ?? не входят в общий patch."}
                         {" "}Откройте новый файл отдельно, чтобы посмотреть его изменения.
                       </p>}
-                      {(part.patch || !showPatchScope) && <div className="diff-lines">
+                      {(part.patch || !showPatchScope) && <div className="diff-lines"
+                        role={part.patch ? "region" : undefined}
+                        aria-label={part.patch ? `Патч: ${part.title}` : undefined}
+                        tabIndex={part.patch ? 0 : undefined}>
                         {part.patch ? part.lines.map((line, index) => (
                           <code key={index} className={line.tone}>{line.text || " "}</code>
                         )) : <code>{diffHasUntracked
