@@ -84,6 +84,7 @@ import { testProjectDirectoryFocus } from "./test-project-directory-focus.mjs";
 import { testChatFork } from "./test-chat-fork.mjs";
 import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
+import { testInterruptRecovery } from "./test-interrupt-recovery.mjs";
 
 const focusedChecks = {
   "control-states": (page, base) => testControlStates(page, base, capture),
@@ -176,6 +177,7 @@ const focusedChecks = {
   "project-destinations": (page, base) => testProjectDestinations(page, base, capture), "chat-fork": testChatFork, "turn-steering": testTurnSteering,
   "project-directory-focus": testProjectDirectoryFocus,
   "review-lifecycle": testReviewLifecycle, "history-limit": testHistoryLimit, "palette-ime": testPaletteComposition,
+  "interrupt-recovery": (page, base) => testInterruptRecovery(page, base, dataDir, capture),
   "localized-shortcuts": testLocalizedShortcuts
 };
 const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);

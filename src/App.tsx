@@ -1383,6 +1383,8 @@ export default function App() {
   const [cliPhase, setCliPhase] = useState<"idle" | "checking" | "checked" | "updating" | "updated">("idle");
   const [bannerError, setError] = useState<string | {
     text: string; threadId: string; operation: "archiveThread" | "unarchiveThread";
+  } | {
+    text: string; threadId: string; turnId: string; operation: "interrupt";
   }>("");
   const error = typeof bannerError === "string" ? bannerError : bannerError.text;
   const [logs, setLogs] = useState<Array<{ id: number; text: string }>>([]);
@@ -1391,6 +1393,7 @@ export default function App() {
   const [taskStartedAt, setTaskStartedAt] = useState<number | null>(null);
   const [taskCompletedAt, setTaskCompletedAt] = useState<number | null>(null);
   const [taskActivity, setTaskActivity] = useState("Готовлю задачу");
+  const [isTaskStopping, setTaskStopping] = useState(false);
   const [taskTokens, setTaskTokens] = useState<TaskTokenStats | null>(null);
   const [loadingThreadId, setLoadingThreadId] = useState("");
   const pendingCreation = useRef<{ viewId: number; profileId: string } | null>(null);
@@ -1711,11 +1714,12 @@ export default function App() {
   }, [profileTransfer.notice]);
   const themeSnapTimerRef = useRef<number | null>(null);
   const activeWorkspaceTaskIdRef = useRef("");
-  const activeReview = useRef<{ id: string; key: string; stopping: boolean } | null>(null);
+  const activeReview = useRef<{ id: string; key: string } | null>(null);
   const [reviewErrors, setReviewErrors] = useState<Record<string, string>>({});
   // Only retain the payload until the server acknowledges or rejects the send.
   const pendingSends = useRef(new Map<string, { chatKey: string; text: string; attachments: ComposerAttachment[]; phase: "checkpoint" | "sent" }>());
   const deferredStop = useRef("");
+  const pendingInterrupt = useRef<{ viewId: number; threadId: string; turnId: string } | null>(null);
   const backgroundTask = runtimeBusy && Boolean(activeTaskIdentityRef.current.threadId && activeTaskIdentityRef.current.threadId !== activeThread?.id);
   const isBusy = runtimeBusy && !backgroundTask;
   const pendingWorkspaceTabRef = useRef<WorkspaceChatTab | null>(null);
@@ -2023,8 +2027,9 @@ export default function App() {
   const showTaskStatus = isBusy || (taskCompletedAt !== null && lastTaskSummary?.completedAt === taskCompletedAt);
   const waitingForApproval = isBusy && approvalRequests.some(({ source }) => source.turnId &&
     source.turnId === activeTaskIdentityRef.current.turnId && source.threadId === activeTaskIdentityRef.current.threadId);
-  const taskStatusLabel = isBusy ? (waitingForApproval ? "Жду подтверждения" : taskActivity) : finishedRun?.status === "interrupted" ? "Остановлено" :
-    finishedRun?.status === "failed" ? "Ошибка" : "Готово";
+  const taskStatusLabel = isBusy
+    ? (waitingForApproval ? "Жду подтверждения" : isTaskStopping ? "Останавливаю задачу" : taskActivity)
+    : finishedRun?.status === "interrupted" ? "Остановлено" : finishedRun?.status === "failed" ? "Ошибка" : "Готово";
   const taskTokenLabel = formatTokens(visibleTokens);
   const hasStoredSecret = Boolean(
     selectedProfileId && secretStatus?.storedProfileIds.includes(selectedProfileId)
@@ -3257,10 +3262,16 @@ export default function App() {
     setLastTaskSummary(null);
   }
 
+  function clearTaskStop() {
+    pendingInterrupt.current = null;
+    deferredStop.current = "";
+    setTaskStopping(false);
+  }
+
   function clearActiveTaskIdentity() {
     activeReview.current = null;
     activeTaskIdentityRef.current = {};
-    deferredStop.current = "";
+    clearTaskStop();
   }
 
   function mergeAndSetTaskTokens(value: unknown) {
@@ -3464,19 +3475,28 @@ export default function App() {
   }
 
   function stopCurrentTask() {
+    if (pendingInterrupt.current) return;
     const id = activeWorkspaceTaskIdRef.current;
-    if (activeReview.current) activeReview.current.stopping = true;
     if (cancelCheckpoint(id)) {
       runNextQueuedTask();
       return;
     }
+    if (connectionRef.current !== "connected" || wsRef.current?.readyState !== WebSocket.OPEN) return;
     const { threadId, turnId } = activeTaskIdentityRef.current;
     if (threadId && turnId) {
       deferredStop.current = "";
-      send({ type: "interrupt", threadId, expectedTurnId: turnId });
-    } else if (id) deferredStop.current = id;
-    else if (compaction.pending.current) deferredStop.current = "compact:" + compaction.pending.current.viewId;
-    setTaskActivity("Останавливаю задачу");
+      const requestId = ++viewSequence.current;
+      pendingInterrupt.current = { viewId: requestId, threadId, turnId };
+      setError(current => typeof current !== "string" && current.operation === "interrupt" &&
+        current.threadId === threadId && current.turnId === turnId ? "" : current);
+      // An acknowledgement leaves Stop pending. Only the matching terminal
+      // event or a refusal ends the wait, while progress still updates below it.
+      send({ type: "interrupt", threadId, expectedTurnId: turnId, viewId: requestId });
+    } else {
+      deferredStop.current = id || (compaction.pending.current ? "compact:" + compaction.pending.current.viewId : "");
+      if (!deferredStop.current) return;
+    }
+    setTaskStopping(true);
   }
 
   function scheduleReconnect(reason: string) {
@@ -3814,6 +3834,16 @@ export default function App() {
     }
 
     if (message.type === "error") {
+      if (message.operation === "interrupt") {
+        const request = pendingInterrupt.current, active = activeTaskIdentityRef.current;
+        if (!request || message.viewId !== request.viewId || request.threadId !== active.threadId || request.turnId !== active.turnId) return;
+        clearTaskStop();
+        const text = friendlyErrorMessage(message.message);
+        setError({ operation: "interrupt", threadId: request.threadId, turnId: request.turnId, text });
+        addLog(`Ошибка: ${message.message}`);
+        notifyUser("Ошибка Codex Remote", text);
+        return;
+      }
       const connectionError = message.operation === "connect" || message.operation === "disconnect";
       if (connectionError && message.viewId !== undefined && message.viewId !== connectionView.current) return;
       if (message.operation === "compactThread") {
@@ -4084,7 +4114,7 @@ export default function App() {
       setBusy(true);
       if (!runtimeBusy && !activeWorkspaceTaskIdRef.current) startTaskMetrics();
       setTaskCompletedAt(null);
-      setTaskActivity(activeReview.current ? (activeReview.current.stopping ? "Останавливаю задачу" : "Ревью изменений") :
+      setTaskActivity(activeReview.current ? "Ревью изменений" :
         compaction.pending.current ? "Сжимаю контекст" : "Начинаю задачу");
       mergeAndSetTaskTokens(params);
       resetTaskCollectors();
@@ -4820,7 +4850,7 @@ export default function App() {
     }
     if (runtimeBusy || activeWorkspaceTaskIdRef.current || compaction.pending.current) return;
     const id = "review-" + crypto.randomUUID(), now = Date.now();
-    activeReview.current = { id, key: composerKey, stopping: false };
+    activeReview.current = { id, key: composerKey };
     activeWorkspaceTaskIdRef.current = id;
     setReviewErrors(old => {
       if (!(composerKey in old)) return old;
@@ -5330,7 +5360,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-const appVersion = "1.11.193";
+const appVersion = "1.11.194";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
@@ -6535,6 +6565,7 @@ const appVersion = "1.11.193";
             <button
               type="button"
               className="queue-status-send-now"
+              aria-disabled={isTaskStopping || undefined}
               onClick={stopCurrentTask}
               title="Остановить текущую задачу и сразу начать первую из очереди"
             >
@@ -6832,7 +6863,7 @@ const appVersion = "1.11.193";
                   <button className="send-button queue" disabled={!canSend} title={sendButtonLabel}>
                     <ArrowUp size={15} />
                   </button>
-                  <button type="button" className="send-button stop" onClick={stopCurrentTask} title="Остановить">
+                  <button type="button" className="send-button stop" aria-disabled={isTaskStopping || undefined} onClick={stopCurrentTask} title="Остановить">
                     <Square size={15} />
                   </button>
                 </>
@@ -6899,7 +6930,7 @@ const appVersion = "1.11.193";
             ) : null}
 
             {isBusy && (
-              <button type="button" className="danger-button inspector-stop" onClick={stopCurrentTask}>
+              <button type="button" className="danger-button inspector-stop" aria-disabled={isTaskStopping || undefined} onClick={stopCurrentTask}>
                 <Square size={13} aria-hidden="true" />
                 Остановить задачу
               </button>

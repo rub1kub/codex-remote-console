@@ -1687,6 +1687,12 @@ html.theme-snap *::after {
   color: var(--ai-accent);
 }
 
+.command-studio :is(.queue-status-send-now, .send-button.stop, .inspector-stop)[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
 /* Composer */
 
 /* One glass surface: the floating capsule. The strip is fully transparent
@@ -1825,7 +1831,7 @@ html.theme-snap *::after {
   color: var(--danger-accent);
 }
 
-.command-studio .send-button.stop:enabled:hover {
+.command-studio .send-button.stop:enabled:hover:not([aria-disabled="true"]) {
   background: color-mix(in srgb, var(--danger-accent) 12%, var(--surface-3));
 }
 

@@ -371,7 +371,7 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 | `reviewStart` | `target`, optional thread, `clientTaskId` | native `review/start`; подтверждение и отказ возвращают ID локальной задачи |
 | `sendMessage` | text/input | resume/start thread, then `turn/start` |
 | `respondRequest` | `requestId`, `result` | Ответ на app-server request |
-| `interrupt` | `threadId`, `expectedTurnId` | `turn/interrupt` только для этой пары |
+| `interrupt` | `threadId`, `expectedTurnId`, `viewId` попытки | `turn/interrupt` только для этой пары; ответ и отказ возвращают `viewId` |
 | `accountRateLimits` | — | явный повторный запрос `account/rateLimits/read` (пассивно также приходит push сразу после `connect`) |
 | `listSkills` | optional `forceReload` | с 1.6.0: `CodexBridge.listSkills()` -> native `skills/list` |
 | `mcpServerStatus` | `viewId` текущего запроса панели | с 1.7.0: `CodexBridge.listMcpServerStatus()` -> native `mcpServerStatus/list`, paginated |
@@ -1528,6 +1528,12 @@ Electron. Он общий для окон одного процесса и ме�
 шага ещё нет, остановка ждёт его подтверждения. «Прервать и отправить» после
 отправки ждёт совпадающего terminal-события прежде, чем запускать очередь;
 само подтверждение получения interrupt не является завершением.
+Пока запрос остановки ждёт ID хода, ответа или terminal-события,
+кнопки остановки остаются в порядке Tab, но не отправляют дубликаты.
+Рабочая активность продолжает обновляться под статусом ожидания. Отказ
+с совпавшим `viewId` возвращает её на экран и разрешает повтор, не меняя
+ход и очередь. Запоздалый отказ предыдущего хода игнорируется. Проверка
+реального loopback-транспорта: `node scripts/test-ui.mjs --only=interrupt-recovery`.
 
 Ревью имеет собственную запись в центре задач. Ранняя остановка ждёт ID
 хода от ответа или уведомления; отказ запуска относится к исходному чату.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.194 - 2026-12-08
+
+- Restore the running task status if Codex refuses to stop it, without sending queued messages early.
+
 ## 1.11.193 - 2026-12-08
 
 - Show who sent an MCP form, render its fields, and send an answer only after required fields are filled.
