@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.196 - 2026-12-08
+
+- Reopen the terminal where you left off. If you were following the latest output, it still opens at the bottom.
+
 ## 1.11.195 - 2026-12-08
 
 - Clear the previous match highlight when you change a file-content search. The open file stays in place.

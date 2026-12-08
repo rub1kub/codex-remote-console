@@ -265,6 +265,7 @@ type TerminalSessionState = {
   id: string;
   profileId: string;
   output: string;
+  discarded: number;
   running: boolean;
   error?: string;
 };
@@ -698,25 +699,50 @@ function renderTerminalOutput(buffer: string): ReactNode[] {
   return nodes;
 }
 
-type TerminalOutputProps = { text: string };
+type TerminalViewportPosition = {
+  sessionId: string;
+  discarded: number;
+  top: number;
+  atTail: boolean;
+};
+type TerminalOutputProps = {
+  text: string;
+  sessionId?: string;
+  discarded: number;
+  position: { current: TerminalViewportPosition | null };
+};
 class TerminalOutput extends PureComponent<TerminalOutputProps, object, boolean> {
   private readonly viewport = createRef<HTMLPreElement>();
+
+  private atTail(el: HTMLPreElement) {
+    return el.scrollHeight - el.clientHeight - el.scrollTop <= 2;
+  }
 
   // Measure before React inserts the new lines: after insertion even a reader
   // who was at the tail can appear to be a whole page behind it.
   getSnapshotBeforeUpdate() {
     const el = this.viewport.current;
-    return !!el && el.scrollHeight - el.clientHeight - el.scrollTop <= 2;
+    return !!el && this.atTail(el);
   }
 
-  private followTail() {
+  componentDidMount() {
     const el = this.viewport.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const { sessionId, discarded, position } = this.props;
+    const saved = position.current;
+    if (!saved || saved.sessionId !== sessionId || saved.atTail) el.scrollTop = el.scrollHeight;
+    // Dropping the prefix invalidates the old pixel offset. Show the start of
+    // what remains instead of applying an offset into unrelated output.
+    else el.scrollTop = saved.discarded === discarded ? saved.top : 0;
   }
-
-  componentDidMount() { this.followTail(); }
   componentDidUpdate(_prevProps: TerminalOutputProps, _prevState: object, wasAtTail: boolean) {
-    if (wasAtTail) this.followTail();
+    const el = this.viewport.current;
+    if (el && wasAtTail) el.scrollTop = el.scrollHeight;
+  }
+  componentWillUnmount() {
+    const el = this.viewport.current;
+    const { sessionId, discarded, position } = this.props;
+    if (el && sessionId) position.current = { sessionId, discarded, top: el.scrollTop, atTail: this.atTail(el) };
   }
   render() {
     return <pre className="terminal-output" ref={this.viewport} tabIndex={0} role="region" aria-label="Вывод терминала">
@@ -1486,6 +1512,8 @@ export default function App() {
   const [templatesPanel, setTemplatesPanel] = useState<TemplatesPanelState>({ open: false });
   const [timelinePanel, setTimelinePanel] = useState<TimelinePanelState>({ open: false });
   const [isTerminalOpen, setTerminalOpen] = useState(false);
+  const terminalDrawerRef = useRef<HTMLElement>(null);
+  const terminalPosition = useRef<TerminalViewportPosition | null>(null);
   const [terminalSession, renderTerminalSession] = useState<TerminalSessionState | null>(null);
   const terminalRunning = terminalSession?.running === true;
   const terminalSessionAction = terminalRunning ? "Завершить сессию" : "Новая сессия";
@@ -1706,6 +1734,7 @@ export default function App() {
   const didCheckAppUpdateRef = useRef(false);
   const workspaceStateRef = useRef(workspaceState);
   const commandDialogRef = useRef<HTMLDivElement | null>(null);
+  const commandsButtonRef = useRef<HTMLButtonElement>(null);
   const settingsDialogRef = useRef<HTMLElement | null>(null);
   const enterToSendToggleRef = useRef<HTMLInputElement | null>(null);
   useDialogFocus(settingsDialogRef, isSettingsOpen);
@@ -1713,6 +1742,9 @@ export default function App() {
   useLayoutEffect(() => {
     if (isCommandOpen && keyboardPalette.current) commandDialogRef.current?.querySelector("input")?.focus();
   }, [isCommandOpen]);
+  useLayoutEffect(() => {
+    if (isTerminalOpen) terminalDrawerRef.current?.querySelector<HTMLElement>(".terminal-output")?.focus({ preventScroll: true });
+  }, [isTerminalOpen]);
   useLayoutEffect(() => { liveCallbacks.current = { handleServerMessage, connectProject }; });
   const settingsBodyRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
@@ -2325,7 +2357,7 @@ export default function App() {
         mcpPanel.close();
         setTemplatesPanel({ open: false });
         setTimelinePanel({ open: false });
-        setTerminalOpen(false);
+        hideTerminalDrawer();
         closeSettings();
       }
     };
@@ -3154,9 +3186,18 @@ export default function App() {
     if (connectionRef.current === "connected" && profileId && !(previous?.running && previous.profileId === profileId)) {
       const sessionId = `term-${Date.now()}-${Math.random().toString(16).slice(2)}`;
       const previousOutput = previous?.profileId === profileId && !previous.error ? `${previous.output}\n\x1b[0m` : "";
-      setTerminalSession({ id: sessionId, profileId, output: previousOutput, running: true });
+      setTerminalSession({ id: sessionId, profileId, output: previousOutput, discarded: 0, running: true });
       send({ type: "terminalOpen", sessionId });
     }
+  }
+
+  function hideTerminalDrawer() {
+    const drawer = terminalDrawerRef.current;
+    if (drawer?.contains(drawer.ownerDocument.activeElement)) {
+      const editor = composerInputRef.current;
+      (editor && !editor.disabled ? editor : commandsButtonRef.current)?.focus({ preventScroll: true });
+    }
+    setTerminalOpen(false);
   }
 
   function sendTerminalCommand(command: string, fromInput = false) {
@@ -3667,7 +3708,8 @@ export default function App() {
         const visible = terminalOutputFilter.current?.push(message.data);
         if (!visible) return current;
         const next = current.output + visible;
-        return { ...current, output: next.length > 200_000 ? next.slice(-200_000) : next };
+        const discarded = Math.max(0, next.length - 200_000);
+        return { ...current, output: discarded ? next.slice(discarded) : next, discarded: current.discarded + discarded };
       });
       return;
     }
@@ -5378,7 +5420,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-const appVersion = "1.11.195";
+const appVersion = "1.11.196";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
@@ -6243,7 +6285,7 @@ const appVersion = "1.11.195";
             <p title={selectedProfile?.projectPath}>{selectedProfile?.projectPath || "Выберите сервер и папку проекта"}</p>
           </div>
           <div className="header-actions">
-            <button className="header-settings" onClick={event => openCommand(event.detail === 0)} title="Команды" aria-label="Команды">
+            <button ref={commandsButtonRef} className="header-settings" onClick={event => openCommand(event.detail === 0)} title="Команды" aria-label="Команды">
               {platformClassName === "platform-mac" ? <Command size={15} /> : <span>Ctrl</span>}
               <span>K</span>
             </button>
@@ -8111,7 +8153,7 @@ const appVersion = "1.11.195";
 
       {isTerminalOpen && renderLayer(
         <div className="terminal-layer" role="presentation">
-          <aside className="terminal-drawer" aria-label="Терминал">
+          <aside ref={terminalDrawerRef} className="terminal-drawer" aria-label="Терминал">
             <div className="terminal-head">
               <div>
                 <strong>Терминал</strong>
@@ -8145,7 +8187,7 @@ const appVersion = "1.11.195";
                     <RefreshCw size={15} aria-hidden="true" /> Новая сессия
                   </>}
                 </button>
-                <button type="button" className="icon-button" aria-label="Скрыть терминал" onClick={() => setTerminalOpen(false)}>
+                <button type="button" className="icon-button" aria-label="Скрыть терминал" onClick={hideTerminalDrawer}>
                   <X size={16} />
                 </button>
               </div>
@@ -8164,9 +8206,14 @@ const appVersion = "1.11.195";
               ))}
             </div>
             {terminalSession?.error && <div className="folder-error">{terminalSession.error}</div>}
-            <TerminalOutput key={terminalSession?.id ?? "inactive"} text={terminalSession?.output ||
-              (terminalRunning ? "Здесь появится вывод команд." : connection === "connected" ?
-                "Нет активной сессии." : "Сначала подключитесь к проекту.")} />
+            <TerminalOutput
+              key={terminalSession?.id ?? "inactive"}
+              sessionId={terminalSession?.id}
+              discarded={terminalSession?.discarded ?? 0}
+              position={terminalPosition}
+              text={terminalSession?.output || (terminalRunning ? "Здесь появится вывод команд." : connection === "connected" ?
+                "Нет активной сессии." : "Сначала подключитесь к проекту.")}
+            />
             <form
               className="terminal-command-row"
               onSubmit={(event) => {

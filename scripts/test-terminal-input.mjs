@@ -171,6 +171,103 @@ export async function testTerminalInput(page, base, capture) {
   assert.deepEqual(opened.map(([id]) => id), ["Alpha", "Beta", "Alpha"]);
 }
 
+export async function testTerminalViewport(page, base, capture) {
+  page.setDefaultTimeout(4500);
+  const profile = { id: "terminal-viewport", name: "Терминал QA", projectPath: "/fixture/terminal", mode: "local" };
+  const terminalRequests = [], sent = [];
+  const lines = (first, last) => Array.from({ length: last - first + 1 }, (_, index) =>
+    `Строка ${String(first + index).padStart(3, "0")}\n`).join("");
+  let emit, id;
+  const append = data => emit({ type: "terminalOutput", sessionId: id, data });
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: {
+    theme: "dark", autoCheckAppUpdates: false, autoCheckUpdates: false, animations: false,
+  } } }));
+  await page.routeWebSocket("**/ws", socket => {
+    emit = payload => socket.send(JSON.stringify(payload));
+    socket.onMessage(raw => {
+      const request = JSON.parse(raw);
+      if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+      if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+      if (request.type.startsWith("terminal")) terminalRequests.push([request.type, request.sessionId]);
+      if (request.type === "terminalOpen") {
+        id = request.sessionId;
+        append(lines(1, 90));
+      }
+      if (request.type === "sendMessage") sent.push(request.text);
+    });
+  });
+
+  const drawer = page.getByRole("complementary", { name: "Терминал", exact: true });
+  const output = drawer.getByRole("region", { name: "Вывод терминала", exact: true });
+  const editor = page.locator(".composer textarea"), input = drawer.locator("input");
+  const focused = locator => locator.evaluate(el => el === document.activeElement);
+  const scroll = () => output.evaluate(el => ({ top: el.scrollTop, end: el.scrollHeight - el.clientHeight }));
+  const afterPaint = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const open = async () => {
+    await page.getByRole("button", { name: "Команды", exact: true }).press("Enter");
+    await page.getByPlaceholder("Что сделать?").fill("Терминал");
+    await page.locator(".command-item").filter({ has: page.getByText("Терминал", { exact: true }) }).press("Enter");
+    await drawer.waitFor();
+    await afterPaint();
+  };
+  const hide = async () => {
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    return focused(editor);
+  };
+  await page.goto(base); await page.locator(".project-open").click();
+  await page.getByRole("button", { name: "Терминал QA. Подключено", exact: true }).waitFor();
+  await editor.fill("Черновик чата");
+  await open(); await output.getByText(/Строка 090/).waitFor();
+  const firstId = id;
+  await input.fill("Черновик команды");
+  await output.focus();
+  await output.evaluate(el => { el.scrollTop = Math.round((el.scrollHeight - el.clientHeight) / 2); });
+  const { top: reading, end: initialEnd } = await scroll();
+  assert(reading > 0 && initialEnd - reading > 50);
+  await capture?.(drawer, "s256-terminal-reading");
+  const returnedToEditor = await hide();
+  await open();
+  const reopened = await scroll();
+  const retained = Math.abs(reopened.top - reading) <= 1;
+  await capture?.(drawer, `s256-terminal-reopen-${retained ? "fixed" : "before"}`);
+  assert(retained, `Reopening without new output lost the reading position: ${reading} → ${reopened.top}`);
+  assert(returnedToEditor, "Hiding terminal output did not return focus to the composer");
+  assert(await focused(output), "Opening did not focus the scrollable output");
+  assert.equal(await input.inputValue(), "Черновик команды");
+  await input.focus(); assert(await hide(), "Hiding the terminal command input did not restore chat focus");
+  append(lines(91, 93)); await afterPaint();
+  await open(); await output.getByText(/Строка 093/).waitFor();
+  assert(Math.abs((await scroll()).top - reading) <= 1, "Output received while hidden moved the reader");
+  assert.equal(await input.inputValue(), "Черновик команды");
+
+  await output.press("End");
+  const atTail = () => page.waitForFunction(() => {
+    const el = document.querySelector(".terminal-output");
+    return el.scrollHeight - el.clientHeight - el.scrollTop <= 2;
+  });
+  await atTail();
+  const end = (await scroll()).end;
+  await hide(); append(lines(94, 103)); await afterPaint();
+  await open(); await output.getByText(/Строка 103/).waitFor(); await atTail();
+  assert((await scroll()).end > end, "Tail did not grow with hidden output");
+
+  await output.evaluate(el => { el.scrollTop = Math.floor(el.scrollTop / 2); });
+  assert((await scroll()).top > 0);
+  await hide();
+  append(("a".repeat(999) + "\n").repeat(201) + "Метка после отсечения\n");
+  await open(); await output.getByText(/Метка после отсечения/).waitFor();
+  assert(!(await output.textContent()).includes("Строка 001"), "Output buffer exceeded its cap");
+  assert.equal((await scroll()).top, 0, "A discarded reading position was applied to unrelated output");
+  await drawer.getByRole("button", { name: "Скрыть терминал", exact: true }).click();
+  await drawer.waitFor({ state: "detached" });
+  assert(await focused(editor));
+  assert.equal(await editor.inputValue(), "Черновик чата");
+  assert.deepEqual(terminalRequests, [["terminalOpen", firstId]]);
+  assert.deepEqual(sent, []);
+}
+
 export async function testTerminalSessionClose(page, base, capture) {
   page.setDefaultTimeout(4500);
   const profile = { id: "terminal-close", name: "Терминал QA", projectPath: "/fixture/terminal", mode: "local" };

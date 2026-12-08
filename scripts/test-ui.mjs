@@ -49,7 +49,7 @@ import { testTransportRecovery } from "./test-transport-recovery.mjs";
 import { testConnectCancellation } from "./test-connect-cancellation.mjs";
 import { testApprovalInput } from "./test-approval-input.mjs";
 import { testMcpElicitation } from "./test-mcp-elicitation.mjs";
-import { testTerminalInput, testTerminalSessionClose } from "./test-terminal-input.mjs";
+import { testTerminalInput, testTerminalSessionClose, testTerminalViewport } from "./test-terminal-input.mjs";
 import { testNewChatAfterDisconnect, testNewChatDraft } from "./test-new-chat-draft.mjs";
 import { testSkillMentions } from "./test-skill-mentions.mjs";
 import { testInstructionHeading, testInstructionSave, testInstructionTabResume } from "./test-instruction-save.mjs";
@@ -157,6 +157,7 @@ const focusedChecks = {
   "connect-cancellation": (page, base) => testConnectCancellation(page, base, dataDir, capture),
   "terminal-input": (page, base) => testTerminalInput(page, base, capture),
   "terminal-session-close": (page, base) => testTerminalSessionClose(page, base, capture),
+  "terminal-viewport": (page, base) => testTerminalViewport(page, base, capture),
   "thread-order": testThreadOrder, "thread-pins": testThreadPins,
   "thread-deletion": (page, base) => testThreadDeletion(page, base, capture),
   "attachment-delivery": (page, base) => testAttachmentDelivery(page, base, dataDir),
