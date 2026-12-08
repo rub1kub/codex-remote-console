@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.145 - 2026-12-08
+
+- The model picker keeps keyboard focus when a catalog refresh removes the focused option.
+
 ## 1.11.144 - 2026-12-08
 
 - The project folder picker keeps keyboard focus when opening a folder or returning to its parent.

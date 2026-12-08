@@ -1474,6 +1474,8 @@ export default function App() {
   const composerKey = workspaceChatKey(selectedProfileId, activeThread?.id || "new");
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const composerSettingsButtonRef = useRef<HTMLButtonElement>(null);
+  const composerSettingsPopoverRef = useRef<HTMLDivElement>(null);
+  const composerCatalogFocus = useRef<{ option: HTMLButtonElement; section: Element | null } | null>(null);
   const mentions = useComposerMention(composerInputRef, composerKey, input, setInput);
   const skillMentionQuery = mentions.mention?.kind === "skill" ? mentions.mention.query : null;
   const fileMentionQuery = mentions.mention?.kind === "file" ? mentions.mention.query : undefined;
@@ -1723,6 +1725,18 @@ export default function App() {
     }
     return speedOptions.filter((option) => option.value === "standard");
   }, [selectedCatalogModel]);
+  useLayoutEffect(() => {
+    const previous = composerCatalogFocus.current;
+    composerCatalogFocus.current = null;
+    const popover = composerSettingsPopoverRef.current;
+    if (!previous || previous.option.isConnected || !popover ||
+        popover.ownerDocument.activeElement !== popover.ownerDocument.body) return;
+    const section = previous.section;
+    const fallback = section && popover.contains(section)
+      ? section.querySelector<HTMLButtonElement>(".popover-disclosure, .popover-option:not(:disabled)")
+      : null;
+    (fallback ?? composerSettingsButtonRef.current)?.focus();
+  }, [availableModels]);
   const approvalRequest = approvalRequests[0] ?? null;
 
   useLayoutEffect(() => {
@@ -3454,6 +3468,12 @@ export default function App() {
 
     if (message.type === "models") {
       if (message.result.data.length > 0) {
+        const popover = composerSettingsPopoverRef.current;
+        const focused = popover?.ownerDocument.activeElement;
+        composerCatalogFocus.current = focused instanceof HTMLButtonElement &&
+          focused.classList.contains("popover-option") && popover?.contains(focused)
+          ? { option: focused, section: focused.closest(".popover-section") }
+          : null;
         setAvailableModels(message.result.data);
         addLog(`Получен каталог моделей: ${message.result.data.length}`);
       }
@@ -5041,7 +5061,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.144";
+  const appVersion = "1.11.145";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6352,7 +6372,7 @@ export default function App() {
                     <ChevronDown size={13} />
                   </button>
                   {isComposerMenuOpen && (
-                    <div className="composer-popover settings-popover">
+                    <div ref={composerSettingsPopoverRef} className="composer-popover settings-popover">
                       <section className="popover-section">
                         <div className="popover-section-head">
                           <Brain size={14} />

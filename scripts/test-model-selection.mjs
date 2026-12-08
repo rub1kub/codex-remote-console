@@ -1,6 +1,78 @@
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
 
+export async function testModelCatalogFocus(page, url) {
+  page.setDefaultTimeout(4500);
+  const profile = { id: "catalog-focus", name: "Каталог QA", mode: "local", projectPath: "/fixture/catalog-focus", model: "fixture-main" };
+  const model = (id, displayName) => ({ id, model: id, displayName, isDefault: id === profile.model,
+    defaultReasoningEffort: "medium", supportedReasoningEfforts: [{ reasoningEffort: "medium", description: "" }] });
+  const main = model("fixture-main", "Основная модель"), temporary = model("fixture-temp", "Временная модель");
+  const next = model("fixture-next", "Новая модель");
+  const operations = [], events = new EventEmitter();
+  let emit;
+  const catalog = data => emit({ type: "models", result: { data } });
+  await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
+    reasoningLevel: "medium", animations: false, autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  page.on("request", r => {
+    if (r.method() === "PATCH") operations.push(new URL(r.url()).pathname);
+  });
+  await page.routeWebSocket("**/ws", socket => {
+    emit = payload => socket.send(JSON.stringify(payload));
+    socket.onMessage(raw => {
+      const request = JSON.parse(raw);
+      if (request.type === "connect") {
+        emit({ type: "connection", status: "connected", profile });
+        catalog([main, temporary]);
+      }
+      if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+      if (request.type === "listModels") events.emit("catalog");
+      if (request.type === "sendMessage") operations.push("sendMessage");
+    });
+  });
+  await page.goto(url);
+  await page.getByRole("button", { name: "Подключить «Каталог QA»" }).click();
+  const picker = page.getByTitle("Модель и режим ответа", { exact: true });
+  const composer = page.locator(".composer textarea"), draft = "Черновик во время обновления каталога";
+  await composer.fill(draft);
+  const popover = page.locator(".settings-popover");
+  const disclosure = popover.locator(".popover-disclosure").filter({ hasText: "Модель" });
+  const option = name => popover.getByRole("button", { name, exact: true });
+  const focused = locator => locator.evaluate(el => el === document.activeElement);
+  const issues = [];
+  async function open() {
+    const requested = once(events, "catalog", { signal: AbortSignal.timeout(4500) });
+    await picker.press("Enter");
+    await requested;
+    await disclosure.press("Enter");
+  }
+  await open();
+  const old = option("Временная модель");
+  for (let steps = 0; steps < 4 && !await focused(old); steps++) await page.keyboard.press("Tab");
+  assert(await focused(old));
+  catalog([main, next]); await old.waitFor({ state: "detached" });
+  await option("Новая модель").waitFor();
+  if (await focused(disclosure)) {
+    await page.keyboard.press("Tab");
+    if (!await popover.evaluate(el => el.contains(document.activeElement))) issues.push("Tab left the open picker");
+  } else {
+    issues.push("The removed option did not return focus to the model disclosure");
+  }
+  await page.keyboard.press("Escape"); await popover.waitFor({ state: "detached" });
+  if (!await focused(picker)) issues.push("Escape did not restore focus to the opener");
+
+  await open(); await option("Новая модель").focus();
+  await composer.evaluate(el => { el.focus(); el.setSelectionRange(5, 5); });
+  catalog([main, temporary]); await option("Временная модель").waitFor();
+  assert(await focused(composer), "A late catalog stole focus from the draft");
+  assert.equal(await composer.evaluate(el => el.selectionStart), 5);
+  assert.equal(await composer.inputValue(), draft);
+  assert.match(await picker.innerText(), /Основная модель\s*Средний/);
+  assert.deepEqual(operations, []);
+  assert.deepEqual(issues, []);
+}
+
 export async function testModelSelection(page, url) {
   page.setDefaultTimeout(5000);
   const profile = { id: "fixture-model", name: "Каталог", mode: "local", projectPath: "/fixture/model", model: "fixture-full" };

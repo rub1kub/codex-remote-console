@@ -1198,7 +1198,9 @@ Escape из предупреждения в другой вкладке возв
 - threads, active thread и messages;
 - WebSocket transport;
 - model catalog, reasoning и speed (при выборе опции или Escape внутри меню
-  фокус возвращается на кнопку «Модель и режим ответа» рядом с редактором);
+  фокус возвращается на кнопку «Модель и режим ответа» рядом с редактором.
+  Если обновление каталога удаляет текущую опцию, фокус остаётся в её
+  разделе меню; при этом выбор модели не меняется);
 - composer, native inputs и attachments;
 - task state, queue, timers и token counters;
 - approval queue;
