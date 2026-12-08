@@ -45,7 +45,9 @@ export async function testFilePreviewZoom(page, base, dataDir, capture) {
   await page.emulateMedia({ colorScheme: "dark" });
   const projectPath = await mkdtemp(path.join(dataDir, "file-preview-zoom-"));
   const name = "Заметка.txt", firstLine = "Тест окончен";
+  const binaryName = "Архив.bin";
   await writeFile(path.join(projectPath, name), [firstLine, "Есть ответ", "Нет ошибок", "Готово"].join("\n"));
+  await writeFile(path.join(projectPath, binaryName), Buffer.from([1, 0, 2, 0]));
   const saved = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Масштаб QA", projectPath } });
   assert.equal(saved.status(), 201);
   const { profile } = await saved.json();
@@ -71,13 +73,53 @@ export async function testFilePreviewZoom(page, base, dataDir, capture) {
   await page.getByRole("dialog", { name: "Команды", exact: true }).getByRole("button", { name: /Файлы проекта/ }).click();
   const dialog = page.getByRole("dialog", { name: "Файлы проекта", exact: true });
   const modal = dialog.locator(".file-panel"), tree = dialog.locator(".file-tree-panel"), preview = dialog.locator(".file-preview-panel");
+  const isFocused = locator => locator.evaluate(el => el === document.activeElement);
+  const copy = preview.getByRole("button", { name: "Скопировать текст файла", exact: true });
+  const binaryRow = tree.getByRole("button", { name: binaryName, exact: true });
+  const reason = preview.getByText(/^Бинарный файл/);
+  const reasonClipping = () => reason.evaluate(el => {
+    const clips = [el.closest(".file-preview-panel"), el.closest(".file-panel")].map(clip => {
+      const { top, left } = clip.getBoundingClientRect();
+      return { top: top + clip.clientTop, bottom: top + clip.clientTop + clip.clientHeight,
+        left: left + clip.clientLeft, right: left + clip.clientLeft + clip.clientWidth };
+    });
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const lines = [...range.getClientRects()];
+    return { full: lines.length, clipped: lines.filter(line => clips.some(clip =>
+      line.top < clip.top - 1 || line.bottom > clip.bottom + 1 ||
+      line.left < clip.left - 1 || line.right > clip.right + 1)).length };
+  });
+  await page.setViewportSize({ width: 573, height: 413 }); // 860×620 at 150%.
+  await binaryRow.press("Enter");
+  await reason.waitFor();
+  assert(await copy.isDisabled());
+  assert(await isFocused(binaryRow));
+  assert.equal(await modal.evaluate(el => el.scrollTop), 0);
+  const medium = await reasonClipping();
+  assert(medium.full > 0);
+  await capture?.(dialog, medium.clipped ? "s231-binary-reason-before" : "s231-binary-reason-150-fixed");
+  assert.equal(medium.clipped, 0, `${medium.clipped} of ${medium.full} explanation lines clipped at 150% before scrolling`);
+
+  await page.setViewportSize({ width: 430, height: 310 });
+  const copyPath = preview.getByRole("button", { name: "Скопировать относительный путь", exact: true });
+  for (let i = 0; i < 5 && !(await isFocused(copyPath)); i++) await page.keyboard.press("Tab");
+  assert(await isFocused(copyPath), "Tab must reach the path action with the binary file selected");
+  const narrow = await reasonClipping();
+  assert(narrow.full > 0);
+  assert.equal(narrow.clipped, 0, "The reason and the focused action must be readable together at 200%");
+  const reasonId = await reason.getAttribute("id");
+  assert(reasonId && (await copy.getAttribute("aria-describedby")) === reasonId);
+  await capture?.(dialog, "s231-binary-reason-200-fixed");
+
+  await page.setViewportSize({ width: 860, height: 620 });
   const row = tree.getByRole("button", { name, exact: true });
   await row.press("Enter");
   const content = preview.locator(".file-preview-content").filter({ hasText: firstLine });
   await content.waitFor();
   const attach = preview.getByRole("button", { name: "Вложить", exact: true });
-  const copy = preview.getByRole("button", { name: "Скопировать текст файла", exact: true });
-  const isFocused = locator => locator.evaluate(el => el === document.activeElement);
+  assert.equal(await reason.count(), 0);
+  assert(await copy.isEnabled());
   assert((await preview.boundingBox()).x > (await tree.boundingBox()).x, "Wide layout should keep tree and preview side by side");
   await capture?.(dialog, "s200-01-file-preview-100");
 

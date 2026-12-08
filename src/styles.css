@@ -3031,6 +3031,14 @@ textarea:focus {
   font-weight: 700;
 }
 
+.file-preview-reason {
+  margin: 4px 0 0;
+  color: var(--text-2, #6e6e73);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .file-preview-head > div:last-child {
   display: flex;
   flex-wrap: wrap;

@@ -1508,6 +1508,7 @@ export default function App() {
   const steering = steerNotice?.phase === "sending";
   const attachments = attachmentDrafts[composerKey] ?? [];
   const filePreviewAlreadyAttached = Boolean(filePanel.file && hasFileMention(attachments, filePanel.file.path));
+  const filePreviewBinaryReasonId = filePanel.file?.binary ? "file-preview-binary-reason" : undefined;
   const readingFiles = fileFeedback[composerKey]?.reading ?? false;
   const attachmentNotice = fileFeedback[composerKey]?.notice ?? "";
   function updateFileFeedback(change: { reading?: boolean; notice?: string }, key = composerKey) {
@@ -5278,7 +5279,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.173";
+  const appVersion = "1.11.174";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7740,6 +7741,11 @@ export default function App() {
                       <div>
                         <strong title={filePanel.file.path}>{filePanel.file.path}</strong>
                         <span>{formatBytes(filePanel.file.size)}{filePanel.file.truncated ? " · показано только начало" : ""}</span>
+                        {filePreviewBinaryReasonId && (
+                          <p className="file-preview-reason" id={filePreviewBinaryReasonId}>
+                            Бинарный файл. Предпросмотр недоступен.
+                          </p>
+                        )}
                       </div>
                       <div>
                         <button
@@ -7769,15 +7775,13 @@ export default function App() {
                           <FileText size={14} />
                           Diff
                         </button>
-                        <FileCopyActions key={filePanel.file.path} file={filePanel.file} />
+                        <FileCopyActions key={filePanel.file.path} file={filePanel.file} binaryReasonId={filePreviewBinaryReasonId} />
                       </div>
                     </div>
                     <span className="file-attach-status" role="status" aria-atomic="true">
                       {filePreviewAlreadyAttached ? "Файл уже в черновике." : ""}
                     </span>
-                    {filePanel.file.binary ? (
-                      <div className="file-empty-preview">Бинарный файл. Предпросмотр скрыт.</div>
-                    ) : preview?.notice ? (
+                    {filePanel.file.binary ? null : preview?.notice ? (
                       <div className="file-match-fallback">
                         <div role="status">
                           <strong>{preview.notice}</strong>

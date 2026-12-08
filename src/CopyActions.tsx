@@ -14,7 +14,7 @@ export function FeedbackCopyButton({ className, ...action }: CopyAction & { clas
   return <CopyActions actions={[action]} className={className} />;
 }
 
-export function FileCopyActions({ file }: { file: ProjectFileContent }) {
+export function FileCopyActions({ file, binaryReasonId }: { file: ProjectFileContent; binaryReasonId?: string }) {
   return <CopyActions className="secondary-button" actions={[
     { label: "Путь", accessibleLabel: "Скопировать относительный путь", retryLabel: "Повторить копирование пути",
       retryText: "Повторить: путь", success: "Путь скопирован", copy: () => navigator.clipboard.writeText(file.path) },
@@ -23,7 +23,7 @@ export function FileCopyActions({ file }: { file: ProjectFileContent }) {
       retryLabel: file.truncated ? "Повторить копирование начала файла" : "Повторить копирование текста",
       retryText: file.truncated ? "Повторить: начало" : "Повторить: текст",
       success: file.truncated ? "Скопировано только начало файла" : "Текст скопирован",
-      disabled: file.binary, copy: () => navigator.clipboard.writeText(file.content) }
+      disabled: file.binary, describedBy: binaryReasonId, copy: () => navigator.clipboard.writeText(file.content) }
   ]} />;
 }
 

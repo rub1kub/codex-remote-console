@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.174 - 2026-12-08
+
+- Show why binary files cannot be previewed next to the file name, even when zoomed in.
+
 ## 1.11.173 - 2026-12-08
 
 - Returning to a draft in the same window restores its caret or text selection.
