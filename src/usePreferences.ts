@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { AppPreferences } from "./types";
 
 type Patch = Partial<AppPreferences>;
+type PreferenceView = { values: AppPreferences; enterToSendRecovery: "local" | "saving" | null };
 const keys = (patch: Patch) => Object.keys(patch) as Array<keyof AppPreferences>;
 
 async function requestPreferences(patch?: Patch) {
@@ -16,7 +17,7 @@ async function requestPreferences(patch?: Patch) {
 // Keep the confirmed server snapshot separate from the edits still on screen.
 // Only one PATCH is in flight; keystrokes while it runs share the next write.
 export function usePreferences(defaults: AppPreferences, onPersisted?: (before: AppPreferences, after: AppPreferences) => void) {
-  const [values, setValues] = useState(defaults);
+  const [view, setView] = useState<PreferenceView>({ values: defaults, enterToSendRecovery: null });
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const current = useRef(defaults);
@@ -27,14 +28,23 @@ export function usePreferences(defaults: AppPreferences, onPersisted?: (before: 
   const sending = useRef<Patch>({});
   const rejected = useRef<Patch>({});
   const failedRead = useRef(false);
+  const enterOffInThisWindow = useRef(false);
 
   function publish() {
-    current.current = { ...confirmed.current, ...sending.current, ...queued.current };
-    setValues(current.current);
+    const pending = { ...sending.current, ...queued.current };
+    const values = { ...confirmed.current, ...pending };
+    const localOff = enterOffInThisWindow.current;
+    if (localOff) values.enterToSend = false;
+    current.current = values;
+    setView({ values, enterToSendRecovery: localOff ? (pending.enterToSend === false ? "saving" : "local") : null });
+  }
+  function confirm(data: Patch) {
+    confirmed.current = { ...defaults, ...data };
+    if (!confirmed.current.enterToSend) enterOffInThisWindow.current = false;
   }
   function load() {
     if (!initialRead.current) initialRead.current = requestPreferences().then(data => {
-      confirmed.current = { ...defaults, ...data };
+      confirm(data);
       failedRead.current = false;
       setLoaded(true);
       setError("");
@@ -52,8 +62,7 @@ export function usePreferences(defaults: AppPreferences, onPersisted?: (before: 
       const patch = sending.current = queued.current;
       queued.current = {};
       try {
-        const saved = await requestPreferences(patch);
-        confirmed.current = { ...defaults, ...saved };
+        confirm(await requestPreferences(patch));
         failedRead.current = false;
         setLoaded(true);
         if (!keys(rejected.current).length) setError("");
@@ -61,6 +70,8 @@ export function usePreferences(defaults: AppPreferences, onPersisted?: (before: 
         const retryable = { ...patch };
         for (const key of keys(queued.current)) delete retryable[key];
         if (keys(retryable).length) {
+          // A failed attempt to turn off a send shortcut must not arm it again.
+          if (retryable.enterToSend === false && confirmed.current.enterToSend) enterOffInThisWindow.current = true;
           Object.assign(rejected.current, retryable);
           setError(`Не удалось сохранить настройки. ${failure instanceof Error ? failure.message : "Нет ответа"}`);
         }
@@ -74,6 +85,7 @@ export function usePreferences(defaults: AppPreferences, onPersisted?: (before: 
     if (confirmed.current !== before) onPersisted?.(before, confirmed.current);
   }
   function save(patch: Patch) {
+    if (patch.enterToSend === true) enterOffInThisWindow.current = false;
     for (const key of keys(patch)) delete rejected.current[key];
     if (!failedRead.current && !keys(rejected.current).length) setError("");
     Object.assign(queued.current, patch);
@@ -91,5 +103,5 @@ export function usePreferences(defaults: AppPreferences, onPersisted?: (before: 
     rejected.current = {};
     setError("");
   }
-  return { values, current, loaded, error, load, save, retry, dismiss };
+  return { ...view, current, loaded, error, load, save, retry, dismiss };
 }

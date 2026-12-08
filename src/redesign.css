@@ -2397,6 +2397,13 @@ html.theme-snap *::after {
   background: var(--switch-on);
 }
 
+.app-portal.command-studio .settings-enter-recovery {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding-inline: 12px;
+}
+
 .app-portal.command-studio .segmented-control button.active,
 .app-portal.command-studio .segmented-control button.selected {
   border-color: var(--line-strong);

@@ -1371,7 +1371,7 @@ export default function App() {
   const preferenceStore = usePreferences(defaultPreferences, (before, after) => {
     if (before.historyLimit !== after.historyLimit) setHistoryListRevision(value => value + 1);
   });
-  const { values: preferences, current: preferencesRef, loaded: preferencesLoaded } = preferenceStore;
+  const { values: preferences, current: preferencesRef, loaded: preferencesLoaded, enterToSendRecovery } = preferenceStore;
   const [isSettingsOpen, setSettingsOpen] = useState(false);
   const [cliStatus, setCliStatus] = useState<CodexCliStatus | null>(null);
   const [accountRateLimits, setAccountRateLimits] = useState<AccountRateLimits | null>(null);
@@ -1677,6 +1677,7 @@ export default function App() {
   const workspaceStateRef = useRef(workspaceState);
   const commandDialogRef = useRef<HTMLDivElement | null>(null);
   const settingsDialogRef = useRef<HTMLElement | null>(null);
+  const enterToSendToggleRef = useRef<HTMLInputElement | null>(null);
   useDialogFocus(settingsDialogRef, isSettingsOpen);
   useDialogFocus(commandDialogRef, isCommandOpen);
   useLayoutEffect(() => {
@@ -5294,10 +5295,10 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.179";
+  const appVersion = "1.11.180";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
-    <span role="alert">{preferenceStore.error}</span>
+    <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
     <div className="error-banner-actions">
       <button type="button" onClick={() => void preferenceStore.retry()}>Повторить</button>
       <button type="button" className="icon-only" aria-label="Закрыть ошибку настроек" onClick={preferenceStore.dismiss}><X size={14} /></button>
@@ -6602,7 +6603,7 @@ export default function App() {
               }}
               onKeyDown={(event) => {
                 if (handleSlashSuggestionKey(event)) return;
-                if (preferences.enterToSend && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+                if (preferencesRef.current.enterToSend && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
                   event.preventDefault();
                   // A button can hand focus back before the user releases Enter.
                   if (!event.repeat) submit(event);
@@ -8739,11 +8740,22 @@ export default function App() {
               <label className="toggle-row">
                 <span>Enter отправляет сообщение</span>
                 <input
+                  ref={enterToSendToggleRef}
                   type="checkbox"
                   checked={preferences.enterToSend}
+                  aria-describedby={enterToSendRecovery ? "settings-enter-recovery" : undefined}
                   onChange={(event) => void updatePreferences({ enterToSend: event.target.checked })}
                 />
               </label>
+              {enterToSendRecovery && <div className="settings-enter-recovery">
+                <small id="settings-enter-recovery" role="status">{enterToSendRecovery === "saving"
+                  ? "Сохраняю отключение Enter…"
+                  : "Отключение пока действует только в этом окне."}</small>
+                <button type="button" className="secondary-button" disabled={enterToSendRecovery === "saving"} onClick={(event) => {
+                  if (document.activeElement === event.currentTarget) enterToSendToggleRef.current?.focus();
+                  void updatePreferences({ enterToSend: false });
+                }}>Сохранить отключение</button>
+              </div>}
               <label className="toggle-row">
                 <span>Обновлять историю после ответа</span>
                 <input

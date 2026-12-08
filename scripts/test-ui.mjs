@@ -27,7 +27,7 @@ import { testDraftSelection } from "./test-draft-selection.mjs";
 import { testTemplateUndo } from "./test-template-undo.mjs";
 import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
 import { testLocalizedShortcuts } from "./test-localized-shortcuts.mjs";
-import { testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
+import { testEnterPreferenceFailure, testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
 import { testHistoryLimitRefresh } from "./test-history-limit-refresh.mjs";
 import { testModelCatalogFocus, testModelMenuZoom, testModelSelection } from "./test-model-selection.mjs";
 import { testQuickCommands } from "./test-quick-commands.mjs";
@@ -125,6 +125,8 @@ const focusedChecks = {
   "task-card-context": (page, base) => testTaskCardContext(page, base, capture),
   "slash-suggestions": testSlashSuggestions,
   "settings-exit": testSettingsExit,
+  "preference-saves": testPreferenceSaves,
+  "enter-preference-failure": (page, base) => testEnterPreferenceFailure(page, base, capture),
   "archived-task-chat": (page, base) => testArchivedTaskChat(page, base, capture),
   "cli-command-path": (page, base) => testCliCommandPath(page, base, dataDir),
   "cli-diagnostics": (page, base) => testCliDiagnostics(page, base, dataDir),

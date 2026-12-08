@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.180 - 2026-12-08
+
+- Keep Enter inserting a newline in the current window if saving the disabled send shortcut fails. Retry from Settings even after dismissing the error.
+
 ## 1.11.179 - 2026-12-08
 
 - Keep task details below the chat toolbar and within the chat column in narrow windows.
