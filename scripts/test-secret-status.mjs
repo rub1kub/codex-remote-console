@@ -69,3 +69,70 @@ export async function testSecretStatus(page, base, capture) {
   assert.deepEqual(writes, []);
   assert(!sent.some(type => type === "connect" || type === "sendMessage"));
 }
+
+export async function testProfileSecretHint(page, base, capture) {
+  page.setDefaultTimeout(4500);
+  await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
+    animations: false, theme: "dark", autoCheckAppUpdates: false, autoCheckUpdates: false,
+  } } }));
+  const checks = [], writes = [], commands = [], requests = new EventEmitter();
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => commands.push(JSON.parse(raw).type)));
+  await page.route(/\/api\/(?:profiles|secrets)(?:\/[^/?]+)?(?:\?|$)/, route => {
+    const request = route.request();
+    const endpoint = new URL(request.url()).pathname;
+    if (request.method() !== "GET") {
+      writes.push([request.method(), endpoint]);
+      return route.abort();
+    }
+    if (endpoint === "/api/profiles") return route.fulfill({ json: { profiles: [] } });
+    if (endpoint !== "/api/secrets") return route.abort();
+    checks.push(route);
+    requests.emit("check");
+  });
+  const form = page.getByRole("dialog", { name: "Проект", exact: true });
+  const open = page.locator(".sidebar").getByRole("button", { name: "Добавить проект", exact: true });
+  const password = form.locator('input[type="password"]');
+  const label = form.locator("label").filter({ has: page.locator('input[type="password"]') });
+  const hint = label.locator("small");
+  const name = form.getByPlaceholder("Мой проект"), mockName = "Синтетический проект";
+  const pendingText = "Проверяю хранилище паролей…";
+  const availableText = "При сохранении проекта пароль будет зашифрован на этом устройстве.";
+  const unavailableText = "Защищённое хранилище недоступно. Пароль будет действовать только в этом окне.";
+  const failedText = "Не удалось проверить хранилище паролей.";
+  const cases = [
+    ["unavailable", { json: { secrets: { available: false, storedProfileIds: [], reason: "QA fixture" } } }, unavailableText],
+    ["available", { json: { secrets: { available: true, storedProfileIds: [] } } }, availableText],
+    ["failed", { status: 503, json: { error: "QA fixture" } }, failedText],
+  ];
+  const issues = [];
+  for (const [index, [caseName, response, expected]] of cases.entries()) {
+    if (index === 0) await page.goto(base);
+    else await page.reload();
+    while (!checks[index]) await once(requests, "check", { signal: AbortSignal.timeout(4500) });
+    await open.click();
+    await form.getByLabel("Где работать").selectOption("ssh");
+    await name.fill(mockName);
+    await form.getByPlaceholder("user@example.org").press("Tab");
+    assert(await password.evaluate(el => el === document.activeElement));
+    assert.equal(await form.getByLabel("Пароль", { exact: true }).count(), 1);
+    const pending = await hint.textContent();
+    if (pending !== pendingText) issues.push(`${caseName}: confirmation not yet received, hint says «${pending}»`);
+    if (index === 0) await capture?.(label, `s249-password-hint-${pending === pendingText ? "fixed" : "before"}`);
+
+    await checks[index].fulfill(response);
+    await label.getByText(expected, { exact: true }).waitFor();
+    assert(await password.evaluate(el => el === document.activeElement));
+    assert.equal(await name.inputValue(), mockName);
+    const relation = await password.evaluate(el => {
+      const description = document.getElementById(el.getAttribute("aria-describedby") ?? "");
+      return { text: description?.textContent, status: description?.getAttribute("role") };
+    });
+    if (relation.text !== expected || relation.status !== "status") issues.push(`${caseName}: storage status is not a live description of the password field`);
+    if (index === 0) await capture?.(label, "s249-password-hint-unavailable");
+    await page.keyboard.press("Escape"); await form.waitFor({ state: "detached" });
+  }
+  assert.equal(checks.length, cases.length);
+  assert.deepEqual(writes, []);
+  assert(!commands.some(type => type === "connect" || type === "sendMessage"));
+  assert.deepEqual(issues, []);
+}

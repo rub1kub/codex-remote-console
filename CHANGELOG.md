@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.190 - 2026-12-08
+
+- Show that the SSH password store is being checked before promising encrypted storage.
+
 ## 1.11.189 - 2026-12-08
 
 - Separate the AGENTS.md title from its revision in the instructions header.

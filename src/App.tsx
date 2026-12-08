@@ -294,6 +294,7 @@ type AppUpdatePanelState = {
 };
 type SecretStatusState = { phase: "idle" | "loading" | "failed" }
   | { phase: "ready"; result: SecretStoreStatus };
+const secretStatusChecking = "Проверяю хранилище паролей…";
 const secretStatusCheckFailed = "Не удалось проверить хранилище паролей.";
 type ForkSource = { id: string; title: string };
 type ForkNotice = { phase: "pending"; source: ForkSource }
@@ -2020,12 +2021,17 @@ export default function App() {
   const hasStoredSecret = Boolean(
     selectedProfileId && secretStatus?.storedProfileIds.includes(selectedProfileId)
   );
-  const secretStatusLabel = secretState.phase === "loading" ? "Проверяю хранилище паролей…"
+  const secretStatusLabel = secretState.phase === "loading" ? secretStatusChecking
     : secretState.phase === "failed" ? secretStatusCheckFailed
     : secretStatus?.available ? (hasStoredSecret ? "Пароль сохранён" : "Пароль не сохранён")
     : secretStatus?.reason || "Статус хранилища неизвестен";
   const editingSameEndpoint = editingProfile?.mode === "ssh" && endpointKey(editingProfile) === endpointKey(draft);
   const draftHasStoredSecret = editingSameEndpoint && secretStatus?.storedProfileIds.includes(editingProfile.id);
+  const profileSecretHint = secretState.phase === "failed" ? secretStatusCheckFailed
+    : secretState.phase !== "ready" ? secretStatusChecking
+    : !secretState.result.available ? "Защищённое хранилище недоступно. Пароль будет действовать только в этом окне."
+    : draftHasStoredSecret ? "Пароль уже сохранён. Оставьте поле пустым, чтобы не менять его."
+    : "При сохранении проекта пароль будет зашифрован на этом устройстве.";
   const appUpdateLabel = appUpdate.loading
     ? "проверяю"
     : appUpdate.error ? "не удалось проверить" : appUpdate.result?.updateAvailable
@@ -5313,7 +5319,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-const appVersion = "1.11.189";
+const appVersion = "1.11.190";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
@@ -6942,22 +6948,20 @@ const appVersion = "1.11.189";
                   {sshTargetError && <p id="profile-ssh-target-error" className="profile-field-error" role="alert">{sshTargetError}</p>}
                 </div>
                 <label>
-                  Пароль
+                  <span id="profile-ssh-password-label">Пароль</span>
                   <div className="password-field">
-                    <KeyRound size={15} />
+                    <KeyRound size={15} aria-hidden="true" />
                     <input
                       type="password"
                       value={draft.password ?? ""}
                       onChange={(event) => updateDraft({ password: event.target.value }, true)}
                       placeholder={draftHasStoredSecret ? "Сохранён · введите новый для замены" : "Пароль SSH"}
                       autoComplete="current-password"
+                      aria-labelledby="profile-ssh-password-label"
+                      aria-describedby="profile-ssh-password-hint"
                     />
                   </div>
-                  <small>{secretState.phase === "failed" ? secretStatusCheckFailed : secretStatus?.available === false
-                    ? "Защищённое хранилище недоступно. Пароль будет действовать только в этом окне."
-                    : draftHasStoredSecret
-                      ? "Пароль уже сохранён. Оставьте поле пустым, чтобы не менять его."
-                      : "При сохранении проекта пароль будет зашифрован на этом устройстве."}</small>
+                  <small id="profile-ssh-password-hint" role="status">{profileSecretHint}</small>
                 </label>
                 <details className="advanced-details">
                   <summary>Параметры SSH</summary>
