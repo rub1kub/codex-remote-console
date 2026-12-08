@@ -67,6 +67,7 @@ import { testProjectFileAttachments } from "./test-project-file-attachments.mjs"
 import { testFileNavigation, testFileSearchFocus, testLongFileNames } from "./test-file-navigation.mjs";
 import { testAppUpdates } from "./test-app-updates.mjs";
 import { testProjectDestinations } from "./test-project-destinations.mjs";
+import { testProjectDirectoryFocus } from "./test-project-directory-focus.mjs";
 import { testChatFork } from "./test-chat-fork.mjs";
 import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
@@ -126,6 +127,7 @@ const focusedChecks = {
   "git-rename": (page, base) => testGitRename(page, base, dataDir),
   "file-copy": (page, base) => testFileCopy(page, base, dataDir), "app-updates": testAppUpdates,
   "project-destinations": (page, base) => testProjectDestinations(page, base, capture), "chat-fork": testChatFork, "turn-steering": testTurnSteering,
+  "project-directory-focus": testProjectDirectoryFocus,
   "review-lifecycle": testReviewLifecycle, "history-limit": testHistoryLimit, "palette-ime": testPaletteComposition,
   "localized-shortcuts": testLocalizedShortcuts
 };

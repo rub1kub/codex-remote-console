@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.144 - 2026-12-08
+
+- The project folder picker keeps keyboard focus when opening a folder or returning to its parent.
+
 ## 1.11.143 - 2026-12-08
 
 - Keep reading with PageUp and Home after loading earlier messages.

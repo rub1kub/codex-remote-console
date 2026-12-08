@@ -234,6 +234,19 @@ html.theme-snap *::after {
   background: color-mix(in srgb, var(--danger-accent) 8%, var(--surface-3));
 }
 
+.app-portal.command-studio :is(.folder-path-row, .folder-browser-head, .folder-empty-action) button[aria-disabled="true"] {
+  border-color: var(--line);
+  background: var(--surface-1);
+  color: var(--text-3);
+  cursor: not-allowed;
+  transform: none;
+}
+
+.app-portal.command-studio .folder-current:focus-visible {
+  outline: 2px solid var(--ai-accent-strong);
+  outline-offset: -2px;
+}
+
 .command-studio .danger-button.strong {
   background: var(--danger-accent);
   color: var(--primary-color);

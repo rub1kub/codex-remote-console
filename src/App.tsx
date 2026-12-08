@@ -1314,8 +1314,20 @@ export default function App() {
   const profileSaveInFlight = useRef(false);
   const [directoryListing, setDirectoryListing] = useState<DirectoryListing | null>(null);
   const directoryRequest = useRef(0);
+  const directoryPendingButton = useRef<HTMLButtonElement | null>(null);
+  const directoryFocusAfterLoad = useRef<HTMLButtonElement | null>(null);
+  const currentDirectoryRef = useRef<HTMLDivElement | null>(null);
   const [directoryError, setDirectoryError] = useState("");
   const [isDirectoryLoading, setDirectoryLoading] = useState(false);
+  useLayoutEffect(() => {
+    const previous = directoryFocusAfterLoad.current;
+    directoryFocusAfterLoad.current = null;
+    const current = currentDirectoryRef.current;
+    if (previous && !previous.isConnected && current && current.ownerDocument.activeElement === current.ownerDocument.body) {
+      current.focus({ preventScroll: true });
+      current.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
+  }, [directoryListing]);
   const [temporarySecrets, setTemporarySecrets] = useState<Record<string, { endpoint: string; value: string }>>({});
   const sessionPasswords = useMemo(() => {
     const result: Record<string, string> = {};
@@ -2390,6 +2402,8 @@ export default function App() {
 
   function resetDirectoryBrowser() {
     directoryRequest.current++;
+    directoryPendingButton.current = null;
+    directoryFocusAfterLoad.current = null;
     setDirectoryListing(null);
     setDirectoryError("");
     setDirectoryLoading(false);
@@ -2444,8 +2458,8 @@ export default function App() {
     }
   }
 
-  async function loadDirectories(pathOverride?: string) {
-    const request = ++directoryRequest.current;
+  async function loadDirectories(button: HTMLButtonElement, pathOverride?: string) {
+    if (button === directoryPendingButton.current || button.getAttribute("aria-disabled") === "true") return;
     const targetPath = (pathOverride ?? draft.projectPath).trim() ||
       (draft.mode === "local" ? "~" : "/var/www");
 
@@ -2454,6 +2468,8 @@ export default function App() {
       return;
     }
 
+    const request = ++directoryRequest.current;
+    directoryPendingButton.current = button;
     setDirectoryLoading(true);
     setDirectoryError("");
 
@@ -2480,6 +2496,7 @@ export default function App() {
       if (!response.ok || !data.listing) {
         throw new Error(data.error || "Не удалось открыть папку.");
       }
+      if (button.ownerDocument.activeElement === button) directoryFocusAfterLoad.current = button;
       setDirectoryListing(data.listing);
     } catch (directoryLoadError) {
       if (request !== directoryRequest.current) return;
@@ -2489,7 +2506,10 @@ export default function App() {
           : "Не удалось открыть папку."
       );
     } finally {
-      if (request === directoryRequest.current) setDirectoryLoading(false);
+      if (request === directoryRequest.current) {
+        directoryPendingButton.current = null;
+        setDirectoryLoading(false);
+      }
     }
   }
 
@@ -5021,7 +5041,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.143";
+  const appVersion = "1.11.144";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6660,8 +6680,9 @@ export default function App() {
                   <button
                     type="button"
                     className="secondary-button"
-                    onClick={() => void loadDirectories()}
-                    disabled={isDirectoryLoading}
+                    onClick={event => void loadDirectories(event.currentTarget)}
+                    aria-disabled={isDirectoryLoading}
+                    tabIndex={isDirectoryLoading ? -1 : undefined}
                   >
                     {isDirectoryLoading ? <Loader2 size={15} className="spin" /> : <FolderOpen size={15} />}
                     Выбрать папку
@@ -6669,13 +6690,13 @@ export default function App() {
                 </div>
 
                 <div className="quick-paths">
-                  <button type="button" onClick={() => void loadDirectories("~")}>~</button>
+                  <button type="button" onClick={event => void loadDirectories(event.currentTarget, "~")}>~</button>
                   {draft.mode === "ssh" && <>
-                    <button type="button" onClick={() => void loadDirectories("/var/www")}>/var/www</button>
-                    <button type="button" onClick={() => void loadDirectories("/home")}>/home</button>
+                    <button type="button" onClick={event => void loadDirectories(event.currentTarget, "/var/www")}>/var/www</button>
+                    <button type="button" onClick={event => void loadDirectories(event.currentTarget, "/home")}>/home</button>
                   </>}
                   {recentProjectPaths.slice(0, 4).map((recentPath) => (
-                    <button key={recentPath} type="button" onClick={() => void loadDirectories(recentPath)}>
+                    <button key={recentPath} type="button" onClick={event => void loadDirectories(event.currentTarget, recentPath)}>
                       {recentPath}
                     </button>
                   ))}
@@ -6683,12 +6704,13 @@ export default function App() {
 
                 {directoryError && <div className="folder-error">{directoryError}</div>}
 
-                <div className="folder-browser">
+                <div className="folder-browser" aria-busy={isDirectoryLoading || undefined}>
                   <div className="folder-browser-head">
                     <button
                       type="button"
-                      onClick={() => directoryListing?.parentPath && void loadDirectories(directoryListing.parentPath)}
-                      disabled={!directoryListing?.parentPath || isDirectoryLoading}
+                      onClick={event => directoryListing?.parentPath && void loadDirectories(event.currentTarget, directoryListing.parentPath)}
+                      aria-disabled={!directoryListing?.parentPath || isDirectoryLoading}
+                      tabIndex={!directoryListing?.parentPath || isDirectoryLoading ? -1 : undefined}
                       title="На уровень выше"
                     >
                       <ArrowLeft size={14} />
@@ -6696,8 +6718,9 @@ export default function App() {
                     <span>{directoryListing?.currentPath || "Выберите папку"}</span>
                     <button
                       type="button"
-                      onClick={() => void loadDirectories(directoryListing?.currentPath)}
-                      disabled={!directoryListing || isDirectoryLoading}
+                      onClick={event => void loadDirectories(event.currentTarget, directoryListing?.currentPath)}
+                      aria-disabled={!directoryListing || isDirectoryLoading}
+                      tabIndex={!directoryListing || isDirectoryLoading ? -1 : undefined}
                       title="Обновить"
                     >
                       <RefreshCw size={14} className={isDirectoryLoading ? "spin" : ""} />
@@ -6705,7 +6728,8 @@ export default function App() {
                   </div>
 
                   {directoryListing && (
-                    <div className="folder-current">
+                    <div ref={currentDirectoryRef} className="folder-current" tabIndex={-1}
+                      role="group" aria-label={`Текущая папка: ${directoryListing.currentPath}`}>
                       <FolderOpen size={15} />
                       <span>{directoryListing.currentPath}</span>
                       <button
@@ -6730,7 +6754,7 @@ export default function App() {
                             key={entry.path}
                             type="button"
                             className="folder-row"
-                            onClick={() => void loadDirectories(entry.path)}
+                            onClick={event => void loadDirectories(event.currentTarget, entry.path)}
                           >
                             <Folder size={15} />
                             <span>{entry.name}</span>
@@ -6750,8 +6774,9 @@ export default function App() {
                         <button
                           type="button"
                           className="secondary-button"
-                          onClick={() => void loadDirectories()}
-                          disabled={isDirectoryLoading}
+                          onClick={event => void loadDirectories(event.currentTarget)}
+                          aria-disabled={isDirectoryLoading}
+                          tabIndex={isDirectoryLoading ? -1 : undefined}
                         >
                           {isDirectoryLoading ? <Loader2 size={15} className="spin" /> : <FolderOpen size={15} />}
                           Открыть список
