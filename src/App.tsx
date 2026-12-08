@@ -508,6 +508,7 @@ const sidebarMinWidth = 240;
 const sidebarMaxWidth = 340;
 const sidebarDefaultWidth = 282;
 const sidebarCollapseThreshold = 150;
+const sidebarReducedMotionQuery = "(prefers-reduced-motion: reduce)";
 
 function readStoredSidebarWidth() {
   if (typeof window === "undefined") return null;
@@ -1561,6 +1562,7 @@ export default function App() {
   const shellRef = useRef<HTMLElement | null>(null);
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const sidebarSeparatorRef = useRef<HTMLDivElement>(null);
+  const sidebarMotionQueryRef = useRef<MediaQueryList | null>(null);
   const sidebarSpringRef = useRef<{
     frame: number | null;
     timer: number | null;
@@ -2020,24 +2022,23 @@ export default function App() {
       const width = readStoredSidebarWidth();
       if (width !== null) shell.style.setProperty("--sidebar-width", `${width}px`);
     }
-    // rAF pauses in hidden windows; land the panel instantly instead of
-    // leaving it frozen mid-flight.
-    const settleHiddenSpring = () => {
-      const spring = sidebarSpringRef.current;
-      if (document.visibilityState === "hidden" && spring) {
-        if (spring.frame) window.cancelAnimationFrame(spring.frame);
-        if (spring.timer) window.clearTimeout(spring.timer);
-        sidebarSpringRef.current = null;
-        finishSidebarMotionRef.current?.(spring.target);
-      }
+    const motionQuery = window.matchMedia?.(sidebarReducedMotionQuery);
+    sidebarMotionQueryRef.current = motionQuery ?? null;
+    // Both an invisible window and a live reduce-motion change should end
+    // a running spring without leaving the frame or fallback timer active.
+    const settle = () => {
+      const spring = stopSidebarSpring();
+      if (spring) finishSidebarMotionRef.current?.(spring.target);
     };
-    document.addEventListener("visibilitychange", settleHiddenSpring);
+    const onVisibilityChange = () => { if (document.visibilityState === "hidden") settle(); };
+    const onMotionChange = (event: MediaQueryListEvent) => { if (event.matches) settle(); };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    motionQuery?.addEventListener("change", onMotionChange);
     return () => {
-      document.removeEventListener("visibilitychange", settleHiddenSpring);
-      const spring = sidebarSpringRef.current;
-      if (spring?.frame) window.cancelAnimationFrame(spring.frame);
-      if (spring?.timer) window.clearTimeout(spring.timer);
-      sidebarSpringRef.current = null;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      motionQuery?.removeEventListener("change", onMotionChange);
+      sidebarMotionQueryRef.current = null;
+      stopSidebarSpring();
     };
   }, []);
 
@@ -5149,7 +5150,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.158";
+  const appVersion = "1.11.159";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5547,10 +5548,6 @@ export default function App() {
     action.run();
   }
 
-  const sidebarMotionEnabled =
-    preferences.animations &&
-    !(typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-
   function setSidebarWidthVar(width: number | null) {
     const shell = shellRef.current;
     if (!shell) return;
@@ -5571,9 +5568,10 @@ export default function App() {
 
   function stopSidebarSpring() {
     const spring = sidebarSpringRef.current;
-    if (spring?.frame) window.cancelAnimationFrame(spring.frame);
-    if (spring?.timer) window.clearTimeout(spring.timer);
+    if (spring?.frame != null) window.cancelAnimationFrame(spring.frame);
+    if (spring?.timer != null) window.clearTimeout(spring.timer);
     sidebarSpringRef.current = null;
+    return spring;
   }
 
   function finishSidebarMotion(target: number) {
@@ -5589,7 +5587,8 @@ export default function App() {
   finishSidebarMotionRef.current = finishSidebarMotion;
 
   function springSidebarTo(target: number, initialVelocity = 0) {
-    if (!sidebarMotionEnabled) {
+    const reducedMotion = sidebarMotionQueryRef.current?.matches ?? window.matchMedia?.(sidebarReducedMotionQuery).matches;
+    if (!preferences.animations || reducedMotion) {
       stopSidebarSpring();
       finishSidebarMotion(target);
       return;

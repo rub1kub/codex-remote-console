@@ -34,7 +34,7 @@ import { testProfileLiveTarget } from "./test-profile-live-target.mjs";
 import { testProfileTransfer } from "./test-profile-transfer.mjs";
 import { testFileMentions } from "./test-file-mentions.mjs";
 import { testJournalReport, testJournalScroll } from "./test-journal-report.mjs";
-import { testSidebarWidth } from "./test-sidebar-width.mjs";
+import { testSidebarMotion, testSidebarWidth } from "./test-sidebar-width.mjs";
 import { testNarrowChatLayout } from "./test-narrow-chat-layout.mjs";
 import { testComposerSizing } from "./test-composer-sizing.mjs";
 import { testMcpRuntimeStatus } from "./test-mcp-runtime-status.mjs";
@@ -124,6 +124,7 @@ const focusedChecks = {
   "profile-transfer": testProfileTransfer,
   "journal-report": (page, base) => testJournalReport(page, base, capture), "journal-scroll": testJournalScroll,
   "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
+  "sidebar-motion": testSidebarMotion,
   "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput,
   "terminal-input": (page, base) => testTerminalInput(page, base, capture),
   "thread-order": testThreadOrder, "thread-pins": testThreadPins,

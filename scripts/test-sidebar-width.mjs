@@ -82,3 +82,81 @@ export async function testSidebarWidth(page, url) {
   assert.equal(await editor.inputValue(), draft);
   assert.deepEqual(operations, ["readThread"]);
 }
+
+export async function testSidebarMotion(page, base) {
+  page.setDefaultTimeout(4500);
+  await page.setViewportSize({ width: 1120, height: 700 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const profile = { id: "sidebar-motion", mode: "local", name: "Движение панели", projectPath: "/fixture/sidebar" };
+  const sends = [];
+  await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
+    animations: true, autoRefreshHistory: false, autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw);
+    const emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+    if (request.type === "sendMessage") sends.push(request.type);
+  }));
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  await page.locator("main.motion-on").waitFor();
+  const editor = page.locator(".composer textarea"), draft = "Черновик при смене системной анимации";
+  await editor.fill(draft);
+  const toggle = page.locator(".titlebar-sidebar-toggle");
+  const pane = page.locator("#project-sidebar");
+  const expandedWidth = (await pane.boundingBox()).width, collapsedWidth = 58;
+  const waitWidth = width => page.waitForFunction(expected =>
+    Math.abs(document.querySelector("#project-sidebar").getBoundingClientRect().width - expected) < 0.1, width);
+  async function sampleToggle() {
+    await toggle.evaluate(button => {
+      window.sidebarMotionSample = new Promise(resolve => {
+        button.addEventListener("click", () => {
+          const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+          const pane = document.querySelector("#project-sidebar");
+          const widths = [];
+          function sample() {
+            widths.push(pane.getBoundingClientRect().width);
+            if (widths.length === 5) resolve({ reduce, widths });
+            else requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample);
+        }, { once: true });
+      });
+    });
+    await toggle.press("Enter");
+    return page.evaluate(() => window.sidebarMotionSample);
+  }
+
+  const normal = await sampleToggle();
+  assert.equal(normal.reduce, false);
+  assert(normal.widths.some(width => width > collapsedWidth + 2 && width < expandedWidth - 2), "Fixture did not observe a spring under no-preference");
+  await waitWidth(collapsedWidth);
+  await toggle.press("Enter");
+  // The expanded CSS class applies before the first spring frame. Wait for
+  // the final inline width, not that transient full-width frame.
+  await page.waitForFunction(width => document.querySelector("main.command-studio").style.getPropertyValue("--sidebar-width") === `${width}px`, expandedWidth);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const reduced = await sampleToggle();
+  assert.equal(reduced.reduce, true);
+  assert(reduced.widths.every(width => Math.abs(width - collapsedWidth) < 1),
+    "The first toggle after enabling reduced motion animated: " + reduced.widths.join(", "));
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await toggle.press("Enter");
+  await page.waitForFunction(([low, high]) => {
+    const width = document.querySelector("#project-sidebar").getBoundingClientRect().width;
+    return width > low + 2 && width < high - 2;
+  }, [collapsedWidth, expandedWidth]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const afterChange = await pane.evaluate(el => new Promise(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.getBoundingClientRect().width)));
+  }));
+  assert(Math.abs(afterChange - expandedWidth) < 1, "Enabling reduced motion did not settle a running spring");
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(await editor.inputValue(), draft);
+  assert.deepEqual(sends, []);
+}

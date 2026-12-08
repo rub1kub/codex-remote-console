@@ -1889,7 +1889,9 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 
 - `html.theme-snap` временно отключает transitions при смене темы, чтобы
   избежать каскадного мерцания.
-- Есть `prefers-reduced-motion`.
+- Сайдбар читает `prefers-reduced-motion` при каждом действии. Включение
+  `reduce` в открытом окне доводит начатое движение до целевой ширины и
+  отменяет следующий кадр и таймер. Проверка: `--only=sidebar-motion`.
 - При [`prefers-reduced-transparency: reduce`](https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-transparency)
   у поля ввода и панелей непрозрачный фон без `backdrop-filter`.
   Модальные подложки тоже сплошные; немодальный терминал оставляет чат

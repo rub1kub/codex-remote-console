@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.159 - 2026-12-08
+
+- The sidebar respects system Reduce Motion changes immediately, including while it is moving.
+
 ## 1.11.158 - 2026-12-08
 
 - Reconnecting during a request for older messages keeps keyboard focus in chat history so the request can be retried without a mouse.
