@@ -357,7 +357,9 @@ function parseGitStatus(stdout: string): ProjectGitStatus {
         kind: "unmerged",
         indexStatus,
         worktreeStatus,
-        ...statusFlags(indexStatus, worktreeStatus)
+        // The unresolved index stages are not a file ready to commit.
+        staged: false,
+        unstaged: true
       });
       continue;
     }

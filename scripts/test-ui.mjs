@@ -59,6 +59,7 @@ import { testApprovalSource } from "./test-approval-source.mjs";
 import { testTaskCenterFocus } from "./test-task-center-focus.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testGitFirstCommit } from "./test-git-first-commit.mjs";
+import { testGitConflicts } from "./test-git-conflicts.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
 import { testProjectFileAttachments } from "./test-project-file-attachments.mjs";
 import { testFileNavigation, testFileSearchFocus, testLongFileNames } from "./test-file-navigation.mjs";
@@ -77,6 +78,7 @@ const focusedChecks = {
   "thread-drag-scroll": (page, base) => testThreadDragScroll(page, base, capture),
   "history-limit-refresh": testHistoryLimitRefresh,
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
+  "git-conflicts": (page, base) => testGitConflicts(page, base, dataDir),
   "mcp-runtime-status": testMcpRuntimeStatus,
   "account-rate-limits": (page, base) => testAccountRateLimits(page, base, capture),
   "secret-status": (page, base) => testSecretStatus(page, base, capture),

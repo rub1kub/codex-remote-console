@@ -309,6 +309,11 @@ presentation layer. При переименовании список и заго
 | PUT | `/api/project/instructions` | `content`, `expectedRevision` | Guarded write `AGENTS.md` |
 | POST | `/api/project/command` | `command: string` | Произвольный shell command |
 
+Неразрешённый конфликт сохраняет код Git и тип `unmerged`, но не считается
+подготовленным к коммиту (`staged: false`, `unstaged: true`). Панель
+объясняет блокировку коммита, пока есть хотя бы один такой файл. После
+исправления файла его можно добавить в индекс; сообщение коммита остаётся.
+
 `/api/project/command` намеренно является privileged escape hatch. Команда
 выполняется с правами локального/SSH-пользователя и не ограничена файловой
 песочницей проекта. UI должен ясно показывать команду и результат. Нельзя

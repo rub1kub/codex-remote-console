@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.140 - 2026-12-08
+
+- The Git panel explains why conflicts block a commit. Unresolved files no longer count as staged.
+
 ## 1.11.139 - 2026-12-08
 
 - The chat and work timeline show different labels and icons for success, failure, and stopped tasks.

@@ -530,6 +530,7 @@ export function ProjectWorkbench({
   const stagedSelection = gitStatus?.files.filter(file => file.staged && selectedPaths.includes(file.path)) ?? [];
   const unstagedSelection = gitStatus?.files.filter(file => file.unstaged && selectedPaths.includes(file.path)) ?? [];
   const stagedCount = gitStatus?.files.filter((file) => file.staged).length ?? 0;
+  const hasUnresolvedConflicts = gitStatus?.files.some(file => file.kind === "unmerged") ?? false;
   const gitBranch = gitStatus?.branch;
   const detachedHead = gitBranch?.head === "(detached)";
   const detachedCommit = detachedHead ? gitBranch?.oid : undefined;
@@ -544,6 +545,8 @@ export function ProjectWorkbench({
   const agentsTooLarge = agentsBytes > MAX_AGENTS_FILE_BYTES;
   const commitBytes = utf8Size(commitMessage.trim());
   const commitTooLarge = commitBytes > MAX_COMMIT_MESSAGE_BYTES;
+  const commitDisabled = !commitMessage.trim() || stagedCount === 0 || commitTooLarge || hasUnresolvedConflicts ||
+    gitLoading || Boolean(gitAction);
   const currentFeedback = feedback[activeTab];
   const isMutating = gitAction !== null || instructionsSaving;
 
@@ -687,8 +690,8 @@ export function ProjectWorkbench({
 
   async function commitChanges(event: FormEvent) {
     event.preventDefault();
+    if (commitDisabled) return;
     const message = commitMessage.trim();
-    if (!message || stagedCount === 0 || commitTooLarge || gitAction) return;
     const identity = requestIdentity;
     setGitAction("commit");
     setTabFeedback("git", null);
@@ -1014,6 +1017,11 @@ export function ProjectWorkbench({
                       </span>
                       <span>В индексе: {stagedCount}</span>
                     </div>
+                    {hasUnresolvedConflicts && (
+                      <span className="project-workbench-muted" id="project-workbench-commit-conflicts">
+                        Разрешите конфликты и добавьте исправленные файлы в индекс, чтобы создать коммит.
+                      </span>
+                    )}
                     {pushHint && <span className="project-workbench-muted" id="project-workbench-push-hint">
                       {pushHint}
                     </span>}
@@ -1021,7 +1029,8 @@ export function ProjectWorkbench({
                       <button
                         type="submit"
                         className="primary-button"
-                        disabled={!commitMessage.trim() || stagedCount === 0 || commitTooLarge || Boolean(gitAction)}
+                        disabled={commitDisabled}
+                        aria-describedby={hasUnresolvedConflicts ? "project-workbench-commit-conflicts" : undefined}
                       >
                         {gitAction === "commit" ? <Loader2 className="spin" size={15} /> : <GitCommitHorizontal size={15} />}
                         Создать коммит
