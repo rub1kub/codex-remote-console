@@ -3615,6 +3615,7 @@ textarea:focus {
 .project-workbench {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr);
   width: min(720px, calc(100vw - 24px));
   height: 100vh;
@@ -3668,6 +3669,7 @@ textarea:focus {
 
 .project-workbench-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 8px 12px;
   border-bottom: 1px solid #e2e7e2;
@@ -3719,6 +3721,10 @@ textarea:focus {
   padding: 16px;
 }
 
+.project-workbench-git {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .project-workbench-toolbar {
   justify-content: space-between;
   gap: 12px;
@@ -3746,6 +3752,11 @@ textarea:focus {
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.project-workbench-branch-summary :is(strong, span) {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .project-workbench-branch-summary span,
@@ -3922,6 +3933,32 @@ textarea:focus {
   border-radius: 6px;
   font-size: 11px;
 }
+
+.project-workbench-branch-row {
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: start;
+}
+
+.project-workbench-branch-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.project-workbench-branch-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.project-workbench-branch-meta small { font-size: inherit; }
+.project-workbench-branch-meta strong { color: var(--text-1); }
+.project-workbench-branch-meta code { white-space: nowrap; }
 
 .project-workbench-branch-row.current,
 .project-workbench-service-row:hover {

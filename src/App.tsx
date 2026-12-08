@@ -5323,7 +5323,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-const appVersion = "1.11.191";
+const appVersion = "1.11.192";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>

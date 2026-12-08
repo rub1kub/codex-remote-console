@@ -69,6 +69,7 @@ import { testTaskCardContext } from "./test-task-card-context.mjs";
 import { testSlashSuggestions } from "./test-slash-suggestions.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testGitFirstCommit } from "./test-git-first-commit.mjs";
+import { testGitBranchesZoom } from "./test-git-branches-zoom.mjs";
 import { testGitConflicts } from "./test-git-conflicts.mjs";
 import { testRuntimeLogs, testRuntimeProcesses } from "./test-runtime-processes.mjs";
 import { testThreadMenuZoom } from "./test-thread-menu-zoom.mjs";
@@ -95,6 +96,7 @@ const focusedChecks = {
   "history-page-focus": testHistoryPageFocus,
   "history-limit-refresh": testHistoryLimitRefresh,
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
+  "git-branches-zoom": (page, base) => testGitBranchesZoom(page, base, dataDir, capture),
   "git-conflicts": (page, base) => testGitConflicts(page, base, dataDir),
   "runtime-processes": (page, base) => testRuntimeProcesses(page, base, capture),
   "runtime-logs": (page, base) => testRuntimeLogs(page, base, capture),

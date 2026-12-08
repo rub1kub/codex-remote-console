@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.192 - 2026-12-08
+
+- Keep Git tabs and branch details readable at high zoom, with full names and a label for the current branch.
+
 ## 1.11.191 - 2026-12-08
 
 - Keep sidebar buttons in place when keyboard focus leaves a project with a long path.

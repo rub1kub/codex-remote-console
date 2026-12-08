@@ -1111,13 +1111,19 @@ export function ProjectWorkbench({
                       {branches.length === 0 ? (
                         <span className="project-workbench-muted">Ветки не найдены.</span>
                       ) : branches.map((branch) => (
-                        <div key={branch.fullName} className={`project-workbench-branch-row${branch.current ? " current" : ""}`}>
+                        <div key={branch.fullName} className={`project-workbench-branch-row${branch.current ? " current" : ""}`}
+                          aria-current={branch.current || undefined}>
                           <GitBranch size={14} aria-hidden="true" />
-                          <span title={branch.fullName}>{branch.name}</span>
-                          <small>{branch.kind === "local" ? "локальная" : "remote"}</small>
-                          {(branch.ahead > 0 || branch.behind > 0) && (
-                            <code>↑{branch.ahead} ↓{branch.behind}</code>
-                          )}
+                          <div className="project-workbench-branch-copy">
+                            <bdi dir="auto" title={branch.fullName}>{branch.name}</bdi>
+                            <div className="project-workbench-branch-meta">
+                              {branch.current && <strong>Текущая</strong>}
+                              <small>{branch.kind === "local" ? "локальная" : "удалённая"}</small>
+                              {(branch.ahead > 0 || branch.behind > 0) && (
+                                <code title={`Впереди: ${branch.ahead}; позади: ${branch.behind}`}>↑{branch.ahead} ↓{branch.behind}</code>
+                              )}
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>
