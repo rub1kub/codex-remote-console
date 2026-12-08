@@ -204,3 +204,73 @@ export async function testInstructionTabResume(page, base, dataDir, capture) {
   assert.equal(await readFile(path.join(projectPath, "AGENTS.md"), "utf8"), content);
   assert.deepEqual(issues, []);
 }
+
+export async function testInstructionHeading(page, base, capture) {
+  page.setDefaultTimeout(4500);
+  const profile = { id: "instructions-ui", name: "Инструкции QA", mode: "local", projectPath: "/fixture/instructions" };
+  const content = "# QA\n\nSynthetic editor fixture.", shortRevision = "965a0a4cfefd";
+  const revision = "sha256:" + shortRevision.repeat(5) + "0000";
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: {
+    animations: false, theme: "dark", autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  await page.route("**/api/project/git/**", r => r.fulfill({ status: 503, json: { error: "Git отключён на стенде" } }));
+  let writes = 0;
+  await page.route("**/api/project/instructions", r => {
+    if (r.request().method() === "PUT") writes++;
+    return r.fulfill({ json: { file: { path: "AGENTS.md", exists: true, content, size: Buffer.byteLength(content), revision } } });
+  });
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw);
+    const emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+  }));
+  await page.setViewportSize({ width: 860, height: 620 });
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  await page.keyboard.press("Control+Shift+g");
+  await page.getByRole("tab", { name: /Инструкции/ }).click();
+  const panel = page.getByRole("tabpanel", { name: /Инструкции/ }), heading = panel.locator(".project-workbench-toolbar");
+  const editor = panel.getByLabel("Содержимое AGENTS.md");
+  await editor.waitFor();
+  const issues = [];
+  for (const scale of [100, 200]) {
+    await page.setViewportSize({ width: 860 * 100 / scale, height: 620 * 100 / scale });
+    assert.equal(await heading.getByText(`Файл проекта · ${shortRevision}`, { exact: true }).count(), 1);
+    const geometry = await heading.evaluate(el => {
+      const title = el.querySelector(".project-workbench-section-title");
+      const icon = title.querySelector("svg").getBoundingClientRect();
+      const name = title.querySelector("strong").getBoundingClientRect();
+      const detail = title.querySelector("span").getBoundingClientRect();
+      const refresh = el.querySelector("button").getBoundingClientRect();
+      const body = el.closest(".project-workbench-body");
+      return {
+        iconBeside: name.left >= icon.right + 4 && icon.bottom > name.top && icon.top < detail.bottom,
+        detailBelow: detail.top >= name.bottom - 0.5,
+        buttonClear: refresh.left >= detail.right && refresh.right <= el.getBoundingClientRect().right + 1,
+        noHorizontalScroll: body.scrollWidth <= body.clientWidth + 1,
+      };
+    });
+    const fits = Object.values(geometry).every(Boolean);
+    if (!fits) issues.push(`${scale}%: ${JSON.stringify(geometry)}`);
+    if (capture) await capture(heading, `s248-instructions-heading-${scale}-${fits ? "fixed" : "before"}`);
+  }
+  await editor.fill(content + "\nТест без сохранения");
+  await panel.getByText("Не сохранено", { exact: true }).waitFor();
+  await panel.getByText(/\d+ Б \/ 128 КБ/).waitFor();
+  for (const name of ["Отменить изменения", "Сохранить"]) {
+    await page.keyboard.press("Tab");
+    const button = panel.getByRole("button", { name, exact: true });
+    assert(await button.evaluate(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el === document.activeElement && el.matches(":focus-visible") &&
+        el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), `${name} is not reachable with visible keyboard focus`);
+  }
+  await page.keyboard.press("Escape");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Закрыть", exact: true }).click();
+  await editor.waitFor({ state: "detached" });
+  assert.equal(writes, 0);
+  assert.deepEqual(issues, []);
+}

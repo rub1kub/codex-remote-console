@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.189 - 2026-12-08
+
+- Separate the AGENTS.md title from its revision in the instructions header.
+
 ## 1.11.188 - 2026-12-08
 
 - Prevent log paths, sizes and dates from overlapping in narrow server panels.

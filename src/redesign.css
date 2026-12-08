@@ -2703,12 +2703,12 @@ html.theme-snap *::after {
   padding: 0;
   accent-color: var(--ai-accent);
 }
-.app-portal.command-studio :is(.project-workbench-branch-summary, .project-workbench-runtime .project-workbench-section-title) {
+.app-portal.command-studio .project-workbench :is(.project-workbench-branch-summary, .project-workbench-section-title) {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.app-portal.command-studio :is(.project-workbench-branch-summary, .project-workbench-runtime .project-workbench-section-title) > div {
+.app-portal.command-studio .project-workbench :is(.project-workbench-branch-summary, .project-workbench-section-title) > div {
   display: grid;
   min-width: 0;
 }
