@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.161 - 2026-12-08
+
+- Stopping automatic reconnection returns focus to the current project. Holding Enter won't reconnect it again.
+
 ## 1.11.160 - 2026-12-08
 
 - New events no longer shift the reading position when the event log is scrolled away from the top.

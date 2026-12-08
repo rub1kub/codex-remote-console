@@ -1562,6 +1562,7 @@ export default function App() {
   );
   const shellRef = useRef<HTMLElement | null>(null);
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  const activeProjectButtonRef = useRef<HTMLButtonElement>(null);
   const sidebarSeparatorRef = useRef<HTMLDivElement>(null);
   const sidebarMotionQueryRef = useRef<MediaQueryList | null>(null);
   const sidebarSpringRef = useRef<{
@@ -5153,7 +5154,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.160";
+  const appVersion = "1.11.161";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5838,9 +5839,17 @@ export default function App() {
                       onContextMenu={(event) => openProjectContextMenu(event, profile)}
                     >
                       <button
+                        ref={isActiveProject ? activeProjectButtonRef : undefined}
                         className="project-open" type="button"
                         aria-haspopup="menu"
-                        onKeyDown={event => openProjectContextMenu(event, profile)}
+                        onKeyDown={event => {
+                          // A reconnect cancellation may move focus here mid-keystroke.
+                          if (event.key === "Enter" && event.repeat) {
+                            event.preventDefault();
+                            return;
+                          }
+                          openProjectContextMenu(event, profile);
+                        }}
                         onClick={() => runProject(profile.id)}
                         disabled={connection === "connecting"}
                         title={`${projectTitle} · ${group.label} · ${profile.projectPath} · ${projectStateLabel}`}
@@ -6072,7 +6081,14 @@ export default function App() {
           <div className="reconnect-banner">
             <Loader2 size={15} className="spin" />
             <span role="status">Соединение потеряно · переподключаюсь {reconnectAttempt}/5</span>
-            <button type="button" onClick={stopReconnect}>Остановить</button>
+            <button type="button" onClick={event => {
+              if (event.currentTarget === document.activeElement) {
+                const project = activeProjectButtonRef.current;
+                // Allow focus to scroll the current project into view in a long sidebar.
+                (project && !project.disabled ? project : sidebarToggleRef.current)?.focus();
+              }
+              stopReconnect();
+            }}>Остановить</button>
           </div>
         )}
 
