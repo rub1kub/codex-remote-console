@@ -49,7 +49,7 @@ import { testTransportRecovery } from "./test-transport-recovery.mjs";
 import { testConnectCancellation } from "./test-connect-cancellation.mjs";
 import { testApprovalInput } from "./test-approval-input.mjs";
 import { testTerminalInput, testTerminalSessionClose } from "./test-terminal-input.mjs";
-import { testNewChatDraft } from "./test-new-chat-draft.mjs";
+import { testNewChatAfterDisconnect, testNewChatDraft } from "./test-new-chat-draft.mjs";
 import { testSkillMentions } from "./test-skill-mentions.mjs";
 import { testInstructionHeading, testInstructionSave, testInstructionTabResume } from "./test-instruction-save.mjs";
 import { testMatchForcedColors, testMatchPreview } from "./test-match-preview.mjs";
@@ -157,6 +157,7 @@ const focusedChecks = {
   "attachment-delivery": (page, base) => testAttachmentDelivery(page, base, dataDir),
   "attachment-tray": (page, base) => testAttachmentTray(page, base, capture),
   "new-chat-draft": testNewChatDraft, "skill-mentions": testSkillMentions,
+  "new-chat-after-disconnect": (page, base) => testNewChatAfterDisconnect(page, base, dataDir, capture),
   "instruction-save": (page, base) => testInstructionSave(page, base, dataDir),
   "instruction-tab-resume": (page, base) => testInstructionTabResume(page, base, dataDir, capture),
   "instruction-heading": (page, base) => testInstructionHeading(page, base, capture),

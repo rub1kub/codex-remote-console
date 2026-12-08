@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.191 - 2026-12-08
+
+- Keep sidebar buttons in place when keyboard focus leaves a project with a long path.
+
 ## 1.11.190 - 2026-12-08
 
 - Show that the SSH password store is being checked before promising encrypted storage.

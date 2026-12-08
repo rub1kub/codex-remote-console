@@ -53,15 +53,29 @@ export async function testProjectDestinations(page, base, capture) {
     assert.equal(await row.getAttribute("aria-description"), duplicates[index].projectPath);
     assert((await row.getAttribute("title")).includes(duplicates[index].projectPath));
   }
+  const preview = page.locator(".project-focus-preview");
+  const restingHeights = await duplicateRows.evaluateAll(rows => rows.map(row => row.offsetHeight));
   await page.keyboard.press("Tab"); await duplicateRows.first().focus();
   for (const [index, profile] of duplicates.entries()) {
     if (index) await page.keyboard.press("Tab");
-    const row = duplicateRows.nth(index), label = row.locator(".project-path");
+    const row = duplicateRows.nth(index);
     assert(await row.evaluate(el => document.activeElement === el && el.matches(":focus-visible")));
+    await preview.waitFor();
+    const label = preview.locator("small"), name = preview.locator("strong");
     assert.equal(await label.innerText(), profile.projectPath);
-    assert(await allTextFits(label), "the full path overflows the focused row");
-    assert(await allTextFits(row.locator(".project-name")), "the full project name overflows the focused row");
+    assert.equal(await name.innerText(), localName);
+    assert(await allTextFits(label), "the full path overflows the keyboard preview");
+    assert(await allTextFits(name), "the full project name overflows the keyboard preview");
+    const box = await preview.boundingBox(), anchor = await row.boundingBox(), viewport = page.viewportSize();
+    assert(box.x >= anchor.x + anchor.width && box.x + box.width <= viewport.width,
+      "the keyboard preview must fit beside the project, without covering sidebar controls");
+    assert(box.y >= 0 && box.y + box.height <= viewport.height, "the keyboard preview must stay in the window");
+    assert.deepEqual(await duplicateRows.evaluateAll(rows => rows.map(row => row.offsetHeight)), restingHeights,
+      "showing the full project path must not resize a row");
   }
+  await capture?.(page, "s250-project-focus-preview");
+  await page.keyboard.press("Escape"); await preview.waitFor({ state: "detached" });
+  assert(await duplicateRows.last().evaluate(el => el === document.activeElement && el.matches(":focus-visible")));
   assert.deepEqual(connections, [], "reviewing paths must not connect a project");
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await capture?.(computer, "s142-same-name-projects");

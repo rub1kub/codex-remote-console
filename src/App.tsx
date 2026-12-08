@@ -1277,6 +1277,7 @@ export default function App() {
   const requestedProfileIdRef = useRef(new URLSearchParams(window.location.search).get("profile") || "");
   const { profiles, setProfiles, choose: chooseProfileModel, errors: modelErrors, dismiss: dismissModelError } = useProfileModels();
   const [selectedProfileId, setSelectedProfileId] = useState("");
+  const [focusedProjectId, setFocusedProjectId] = useState("");
   const modelError = modelErrors[selectedProfileId];
   const [connection, setConnection] = useState<ConnectionState>("idle");
   const [codexStatus, setCodexStatus] = useState("");
@@ -1572,6 +1573,9 @@ export default function App() {
   const [isReconnectPaused, setReconnectPaused] = useState(false);
   const [recentProjectPaths, setRecentProjectPaths] = useState<string[]>(() => readRecentProjectPaths());
   const [isSidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
+  const focusedProject = !isSidebarCollapsed && focusedProjectId
+    ? profiles.find(profile => profile.id === focusedProjectId)
+    : undefined;
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("appearance");
   const [systemThemeIsDark, setSystemThemeIsDark] = useState(
     () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches)
@@ -5319,7 +5323,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-const appVersion = "1.11.190";
+const appVersion = "1.11.191";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
@@ -6008,6 +6012,11 @@ const appVersion = "1.11.190";
                         className="project-open" type="button"
                         aria-haspopup="menu"
                         onKeyDown={event => {
+                          if (event.key === "Escape" && focusedProject?.id === profile.id && event.currentTarget.matches(":focus-visible")) {
+                            event.stopPropagation();
+                            setFocusedProjectId("");
+                            return;
+                          }
                           // A reconnect cancellation may move focus here mid-keystroke.
                           if (event.key === "Enter" && event.repeat) {
                             event.preventDefault();
@@ -6015,6 +6024,8 @@ const appVersion = "1.11.190";
                           }
                           openProjectContextMenu(event, profile);
                         }}
+                        onFocus={() => setFocusedProjectId(profile.id)}
+                        onBlur={() => setFocusedProjectId("")}
                         onClick={event => runProject(profile.id, event.currentTarget)}
                         disabled={connection === "connecting"}
                         title={`${projectTitle} · ${group.label} · ${profile.projectPath} · ${projectStateLabel}`}
@@ -6028,8 +6039,7 @@ const appVersion = "1.11.190";
                               <span className="project-name">{projectTitle}</span>
                             </span>
                             <small className="project-path" dir={pathHint ? "ltr" : "rtl"} title={profile.projectPath}>
-                              {pathHint && <bdi dir="auto" className="project-compact-path">{pathHint}</bdi>}
-                              <bdi dir="auto" className={pathHint ? "project-full-path" : undefined}>{profile.projectPath}</bdi>
+                              <bdi dir="auto">{pathHint || profile.projectPath}</bdi>
                             </small>
                           </span>
                         )}
@@ -6161,6 +6171,11 @@ const appVersion = "1.11.190";
         )}
 
       </aside>
+
+      {focusedProject && <div className="project-focus-preview" aria-hidden="true">
+        <strong><bdi dir="auto">{projectTitleOf(focusedProject)}</bdi></strong>
+        <small><bdi dir="auto">{focusedProject.projectPath}</bdi></small>
+      </div>}
 
       <section className={`chat ${isResponseInspectorOpen ? "with-inspector" : ""}`}>
         <div className="ambient-backdrop" aria-hidden="true">

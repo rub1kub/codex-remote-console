@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 export async function testNewChatDraft(page, url) {
   page.setDefaultTimeout(5000);
@@ -87,4 +90,97 @@ export async function testNewChatDraft(page, url) {
   await reloadWithEdit("Сохранённое начало и свежий хвост");
   await select("Исходный"); await reloadWithEdit("");
   assert.equal(sends.length, 1);
+}
+
+export async function testNewChatAfterDisconnect(page, base, dataDir, capture) {
+  if (process.platform === "win32") return; // Local fixture uses a POSIX shebang and signals.
+  page.setDefaultTimeout(4500);
+  const projectPath = path.join(await mkdtemp(path.join(dataDir, "new-chat-disconnect-")),
+    "Материалы команды для проверки боковой панели", "Сценарии повторного подключения к проекту");
+  await mkdir(projectPath, { recursive: true });
+  const codexBin = path.join(projectPath, "fixture-cli");
+  await writeFile(codexBin, `#!/usr/bin/env node
+const { existsSync, writeFileSync } = require("node:fs");
+if (process.argv.includes("--version")) { console.log("codex-cli 0.145.0"); return; }
+process.on("SIGTERM", () => { writeFileSync("disposed", String(process.pid)); process.exit(0); });
+require("node:readline").createInterface({ input: process.stdin }).on("line", line => {
+  const { id, method } = JSON.parse(line);
+  if (id == null) return;
+  let result = method.endsWith("/list") ? { data: [] } : {};
+  if (method === "thread/start") {
+    if (!existsSync("start-pending")) { writeFileSync("start-pending", String(process.pid)); return; }
+    writeFileSync("start-retry", String(process.pid));
+    result = { thread: { id: "created-after-reconnect", name: "Повтор после подключения", source: "cli",
+      cwd: process.cwd(), createdAt: 1, updatedAt: 1, turns: [] } };
+  }
+  console.log(JSON.stringify({ id, result }));
+});
+`, { mode: 0o755 });
+  const response = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Новый чат QA", projectPath, codexBin } });
+  assert.equal(response.status(), 201);
+  const { profile } = await response.json();
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: {
+    animations: false, theme: "dark", autoCheckUpdates: false, autoCheckAppUpdates: false, autoRefreshHistory: false,
+  } } }));
+  const requests = [];
+  page.on("websocket", ws => {
+    ws.on("framesent", ({ payload }) => {
+      const { type, viewId } = JSON.parse(payload.toString());
+      requests.push({ type, viewId });
+    });
+  });
+  async function marker(name) {
+    for (let i = 0; i < 80; i++) {
+      try { return Number(await readFile(path.join(projectPath, name), "utf8")); }
+      catch (error) { if (error.code !== "ENOENT") throw error; }
+      await delay(25);
+    }
+    throw new Error(`Synthetic CLI did not write ${name}`);
+  }
+  const row = status => page.getByRole("button", { name: `${profile.name}. ${status}`, exact: true });
+  const create = page.getByRole("button", { name: "Новый диалог", exact: true });
+  const creating = page.getByRole("heading", { name: "Создаю диалог", exact: true });
+  const editor = page.locator(".composer textarea"), draft = "Черновик без отправки";
+  const starts = () => requests.filter(q => q.type === "newThread");
+  await page.goto(base);
+  await row("Не подключено").press("Enter");
+  await row("Подключено").waitFor();
+  await create.press("Enter");
+  await creating.waitFor();
+  const firstPid = await marker("start-pending");
+  assert(Number.isInteger(firstPid) && firstPid > 1);
+  await editor.fill(draft);
+  await page.getByRole("button", { name: "Отключить проект", exact: true }).press("Enter");
+  await row("Не подключено").waitFor();
+  assert.equal(await marker("disposed"), firstPid);
+  let missing = false;
+  for (let i = 0; i < 80 && !missing; i++) {
+    try { process.kill(firstPid, 0); await delay(25); }
+    catch (error) { if (error.code !== "ESRCH") throw error; missing = true; }
+  }
+  assert(missing, "Previous local CLI must exit before reconnecting");
+  await row("Не подключено").press("Enter");
+  await row("Подключено").waitFor();
+  assert.equal(await editor.inputValue(), draft);
+  assert.equal(await creating.count(), 0);
+  assert.equal(starts().length, 1);
+  // Change input modality while a project with a long path has visible keyboard focus.
+  const connected = row("Подключено");
+  await connected.focus();
+  assert(await connected.evaluate(el => el.matches(":focus-visible")));
+  await create.scrollIntoViewIfNeeded();
+  const before = await create.boundingBox();
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  const after = await create.boundingBox();
+  await page.mouse.up();
+  assert(Math.abs(before.y - after.y) < 1, `New dialog moved ${after.y - before.y}px between press and release`);
+  await page.locator(".chat-title").getByRole("heading", { name: "Повтор после подключения", exact: true }).waitFor();
+  assert.notEqual(await marker("start-retry"), firstPid);
+  assert.equal(starts().length, 2);
+  assert.notEqual(starts()[0].viewId, starts()[1].viewId);
+  assert.equal(await editor.inputValue(), draft);
+  assert(!requests.some(q => q.type === "sendMessage"));
+  if (capture) await capture(page, "s250-new-chat-after-reconnect");
 }
