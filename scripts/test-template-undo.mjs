@@ -81,3 +81,76 @@ export async function testTemplateUndo(page, base) {
   assert(await file.isVisible());
   assert.deepEqual(sends, []);
 }
+
+export async function testTemplateLayout(page, base, capture) {
+  page.setDefaultTimeout(4500);
+  const project = { id: "template-layout", name: "Шаблоны QA", mode: "local", projectPath: "/fixture/template-layout" };
+  const thread = { id: "chat", name: "Черновик QA", cwd: project.projectPath, source: "cli", createdAt: 1, updatedAt: 1, turns: [] };
+  const draft = "Первый абзац\n\nВторой абзац", sends = [];
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [project] } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: {
+    theme: "dark", enterToSend: true, animations: false, autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile: project });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [thread] } });
+    if (request.type === "readThread") emit({ type: "thread", viewId: request.viewId, result: { thread } });
+    if (request.type === "sendMessage") sends.push(request.text);
+  }));
+  const editor = page.locator(".composer textarea"), picker = page.getByRole("dialog", { name: "Шаблоны задач", exact: true });
+  const cards = picker.locator(".template-grid button"), close = picker.getByRole("button", { name: "Закрыть шаблоны", exact: true });
+  const focused = button => button.evaluate(el => el === document.activeElement);
+  async function open() {
+    await page.keyboard.press("Control+k");
+    const search = page.getByPlaceholder("Что сделать?");
+    await search.fill("Шаблоны задач"); await search.press("Enter");
+    await picker.waitFor();
+  }
+  async function tabToLast() {
+    await page.keyboard.press("Tab"); assert(await focused(close));
+    for (const card of await cards.all()) {
+      await page.keyboard.press("Tab"); assert(await focused(card));
+    }
+  }
+  await page.goto(base); await page.locator(".project-open").click(); await page.locator(".thread-main").click();
+  await page.getByRole("heading", { name: "В этом чате пока нет сообщений", exact: true }).waitFor();
+  await editor.fill(draft);
+  for (const [width, height] of [[860, 620], [430, 310]]) {
+    await page.setViewportSize({ width, height }); await open(); await tabToLast();
+    const compact = width < 500;
+    const observed = await picker.evaluate(el => {
+      const panel = el.querySelector(".templates-panel"), list = el.querySelector(".template-grid");
+      const last = document.activeElement, title = el.querySelector("h2"), close = el.querySelector(".modal-head button");
+      const r = last.getBoundingClientRect(), p = panel.getBoundingClientRect();
+      const l = getComputedStyle(list).overflowY === "visible" ? p : list.getBoundingClientRect();
+      const h = title.getBoundingClientRect(), x = close.getBoundingClientRect(), focus = getComputedStyle(last);
+      const ring = parseFloat(focus.outlineWidth) + parseFloat(focus.outlineOffset);
+      return {
+        clippedTitles: [...list.querySelectorAll("button strong")].filter(t => t.scrollWidth > t.clientWidth + 1).map(t => t.textContent),
+        headingVisible: h.top >= p.top && h.bottom <= p.bottom,
+        closeReachable: close.contains(document.elementFromPoint(x.x + x.width / 2, x.y + x.height / 2)),
+        focusFits: focus.outlineStyle !== "none" && r.top - ring >= Math.max(l.top, p.top) - 1 &&
+          r.bottom + ring <= Math.min(l.bottom, p.bottom, innerHeight) + 1 &&
+          r.left - ring >= Math.max(l.left, p.left) - 1 && r.right + ring <= Math.min(l.right, p.right) + 1,
+        horizontalOverflow: list.scrollWidth > list.clientWidth + 1 || panel.scrollWidth > panel.clientWidth + 1,
+        scrolledInsideList: list.scrollTop > 0 && panel.scrollTop === 0,
+      };
+    });
+    const expected = { clippedTitles: [], headingVisible: true, closeReachable: true, focusFits: true,
+      horizontalOverflow: false, scrolledInsideList: compact };
+    if (compact) await capture?.(picker, `s241-templates-${observed.closeReachable ? "fixed" : "before"}`);
+    assert.deepEqual(observed, expected, `Template picker obscures labels, focus or dismiss at ${width}px`);
+    await page.keyboard.press("Escape"); await picker.waitFor({ state: "detached" });
+    assert(await focused(editor)); assert.equal(await editor.inputValue(), draft);
+  }
+
+  await open(); await tabToLast();
+  assert(await focused(picker.getByRole("button", { name: /^Улучшить UI/ })));
+  await page.keyboard.press("Enter"); await picker.waitFor({ state: "detached" });
+  assert(await focused(editor));
+  const expanded = await editor.inputValue(), prefix = "Проверь интерфейс приложения";
+  assert(expanded.startsWith(draft + "\n\n" + prefix));
+  assert.equal(expanded.split(prefix).length, 2);
+  assert.deepEqual(sends, []);
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.184 - 2026-12-08
+
+- Keep task template titles, keyboard focus and the close button visible in narrow windows.
+
 ## 1.11.183 - 2026-12-08
 
 - Show that the terminal is closed after ending a session, and keep keyboard focus on New session.

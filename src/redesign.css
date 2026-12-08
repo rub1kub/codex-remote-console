@@ -2355,6 +2355,41 @@ html.theme-snap *::after {
   font-size: 11px;
 }
 
+.app-portal.command-studio .templates-panel {
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.app-portal.command-studio .templates-panel > .modal-head {
+  gap: 12px;
+}
+
+.app-portal.command-studio .templates-panel > .modal-head .icon-button {
+  flex: 0 0 auto;
+}
+
+.app-portal.command-studio .templates-panel .template-grid {
+  grid-auto-rows: max-content;
+  align-content: start;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  /* Leave room for the keyboard outline at the edges of the scrollport. */
+  padding: 4px;
+  scroll-padding: 4px;
+}
+
+.app-portal.command-studio .templates-panel .template-grid :is(strong, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .app-portal.command-studio .templates-panel .template-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .app-portal.command-studio .settings-section {
   padding: 14px 16px 18px;
   border: 0;

@@ -24,7 +24,7 @@ import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
 import { testAttachmentTray } from "./test-attachment-tray.mjs";
 import { testDraftWhitespace } from "./test-draft-whitespace.mjs";
 import { testDraftSelection } from "./test-draft-selection.mjs";
-import { testTemplateUndo } from "./test-template-undo.mjs";
+import { testTemplateLayout, testTemplateUndo } from "./test-template-undo.mjs";
 import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
 import { testLocalizedShortcuts } from "./test-localized-shortcuts.mjs";
 import { testEnterPreferenceFailure, testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
@@ -121,6 +121,7 @@ const focusedChecks = {
   "draft-whitespace": testDraftWhitespace,
   "draft-selection": (page, base) => testDraftSelection(page, base, capture),
   "template-undo": testTemplateUndo,
+  "template-layout": (page, base) => testTemplateLayout(page, base, capture),
   "approval-source": (page, base) => testApprovalSource(page, base, capture),
   "task-center-focus": (page, base) => testTaskCenterFocus(page, base, capture),
   "task-center-zoom": (page, base) => testTaskCenterZoom(page, base, capture),
