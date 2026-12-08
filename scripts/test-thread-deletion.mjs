@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 
 // All deletion requests terminate at this in-memory WebSocket; no real chat data.
-export async function testThreadDeletion(page, base) {
+export async function testThreadDeletion(page, base, capture) {
   page.setDefaultTimeout(5000);
   const profile = { id: "delete-test", name: "Проверка удаления", mode: "local", projectPath: "/fixture/deletion" };
   const ids = new Set(["A", "B", "C"]), deletes = [];
-  const item = id => ({ id, name: "Чат " + id, preview: id, cwd: profile.projectPath, updatedAt: 1, createdAt: 1, source: "cli", turns: [] });
+  const item = id => ({ id, name: id === "B" ? "Чат B" : "Одинаковый заголовок", preview: id, cwd: profile.projectPath,
+    updatedAt: id === "C" ? 1_785_850_400 : 1_785_760_000, createdAt: 1, source: id === "C" ? "vscode" : "cli", turns: [] });
   let emit, historyView, sends = 0;
   await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
@@ -32,8 +33,29 @@ export async function testThreadDeletion(page, base) {
   await page.goto(base); await page.locator(".project-open").click(); await row("B").locator(".thread-main").click();
   await page.getByRole("heading", { name: "В этом чате пока нет сообщений" }).waitFor();
   await editor.fill("Черновик Б");
-  await open("A"); await dialog.press("Escape"); assert.equal(deletes.length, 0);
-  assert(await row("A").locator(".thread-main").evaluate(el => el === document.activeElement));
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 574, height: 414 }); // 860×620 at 150% zoom.
+  const details = [];
+  for (const id of ["A", "C"]) {
+    const opener = row(id).locator(".thread-main");
+    const [updated, source] = (await opener.locator("small").innerText()).split(" · ");
+    assert(updated && source);
+    await open(id);
+    await dialog.getByText(item(id).name, { exact: true }).waitFor();
+    const showsDate = await dialog.getByText(updated, { exact: true }).isVisible();
+    const showsSource = await dialog.getByText(source, { exact: true }).isVisible();
+    details.push({ id, showsDate, showsSource });
+    await capture?.(dialog.locator(".confirm-modal"), `s182-confirm-${id}-${showsDate && showsSource ? "identified" : "ambiguous"}`);
+    if (id === "A") await dialog.press("Escape");
+    else await dialog.getByRole("button", { name: "Отмена", exact: true }).click();
+    await dialog.waitFor({ state: "detached" });
+    assert(await opener.evaluate(el => el === document.activeElement));
+  }
+  assert.deepEqual(deletes, []);
+  assert.equal(await editor.inputValue(), "Черновик Б");
+  assert.deepEqual(details, ["A", "C"].map(id => ({ id, showsDate: true, showsSource: true })),
+    "same-name threads cannot be distinguished before confirming deletion");
+  await page.setViewportSize(viewport);
   await open("A"); await confirm.click(); await row("A").getByRole("status").filter({ hasText: "Удаляю" }).waitFor();
   await row("A").click({ button: "right", position: { x: 2, y: 3 } }); assert(await menuDelete.isDisabled());
   await page.getByRole("menu", { name: "Действия с чатом" }).press("Escape");

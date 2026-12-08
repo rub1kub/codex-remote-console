@@ -5075,7 +5075,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.151";
+  const appVersion = "1.11.152";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6991,7 +6991,7 @@ export default function App() {
         <DialogBackdrop label="Удалить чат" dismiss={() => setDeletingThread(null)}>
           <div className="profile-modal chat-modal confirm-modal">
             <div className="modal-head">
-              <div>
+              <div className="confirm-thread-title">
                 <h2>Удалить чат?</h2>
                 <p>{displayTitleOf(deletingThread, threadMetadata[deletingThread.id])}</p>
               </div>
@@ -6999,6 +6999,10 @@ export default function App() {
                 <X size={16} />
               </button>
             </div>
+            <dl className="confirm-thread-details" aria-label="Сведения о чате">
+              <dt>Обновлён</dt><dd>{formatDate(deletingThread.updatedAt)}</dd>
+              <dt>Источник</dt><dd>{deletingThread.source || "Не указан"}</dd>
+            </dl>
             <p className="confirm-copy">
               Чат будет удален из локального списка и Codex-хранилища на сервере.
               Действие нельзя отменить.

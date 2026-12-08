@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.152 - 2026-12-08
+
+- The delete confirmation shows the chat's last update and source so chats with the same title can be told apart.
+
 ## 1.11.151 - 2026-12-08
 
 - Disconnecting with the keyboard keeps focus on the same project so Enter can reconnect it.

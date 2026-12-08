@@ -2487,7 +2487,7 @@ textarea:focus {
 
 .approval-modal .modal-actions { flex-wrap: wrap; }
 
-.approval-source {
+:is(.approval-source, .confirm-thread-details) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 4px 12px;
@@ -2495,8 +2495,10 @@ textarea:focus {
   font-size: 13px;
 }
 
-.approval-source dt { color: var(--text-2); }
-.approval-source dd { margin: 0; overflow-wrap: anywhere; }
+:is(.approval-source, .confirm-thread-details) dt { color: var(--text-2); }
+:is(.approval-source, .confirm-thread-details) dd { margin: 0; overflow-wrap: anywhere; }
+
+.confirm-thread-title { min-width: 0; overflow-wrap: anywhere; }
 
 .approval-body {
   display: grid;
