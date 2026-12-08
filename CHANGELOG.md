@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.173 - 2026-12-08
+
+- Returning to a draft in the same window restores its caret or text selection.
+
 ## 1.11.172 - 2026-12-08
 
 - Refreshing MCP servers keeps keyboard focus on Refresh, so Tab can continue to Add.

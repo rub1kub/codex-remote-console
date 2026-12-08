@@ -22,6 +22,7 @@ import { testThreadHiding } from "./test-thread-hiding.mjs";
 import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
 import { testAttachmentTray } from "./test-attachment-tray.mjs";
 import { testDraftWhitespace } from "./test-draft-whitespace.mjs";
+import { testDraftSelection } from "./test-draft-selection.mjs";
 import { testTemplateUndo } from "./test-template-undo.mjs";
 import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
 import { testLocalizedShortcuts } from "./test-localized-shortcuts.mjs";
@@ -111,6 +112,7 @@ const focusedChecks = {
   "project-file-attachments": (page, base) => testProjectFileAttachments(page, base, dataDir, capture),
   "thread-titles": testThreadTitles,
   "draft-whitespace": testDraftWhitespace,
+  "draft-selection": (page, base) => testDraftSelection(page, base, capture),
   "template-undo": testTemplateUndo,
   "approval-source": (page, base) => testApprovalSource(page, base, capture),
   "task-center-focus": (page, base) => testTaskCenterFocus(page, base, capture),

@@ -77,6 +77,7 @@ import { useThreadOrders } from "./useThreadOrders";
 import { DraftFileReads } from "./draftFileReads";
 import { useSkillCatalog } from "./useSkillCatalog";
 import { useComposerMention } from "./useComposerMention";
+import { useDraftSelection } from "./useDraftSelection";
 import { useChatCompaction } from "./useChatCompaction";
 import { attachmentLabel, attachmentsToInput, buildAttachmentFromFile, hasFileMention, type ComposerAttachment } from "./composerAttachments";
 import { ComposerAttachmentChip } from "./ComposerAttachmentChip";
@@ -1488,6 +1489,7 @@ export default function App() {
   const composerSettingsButtonRef = useRef<HTMLButtonElement>(null);
   const composerSettingsPopoverRef = useRef<HTMLDivElement>(null);
   const composerCatalogFocus = useRef<{ option: HTMLButtonElement; section: Element | null } | null>(null);
+  const draftSelection = useDraftSelection(composerInputRef, composerKey);
   const mentions = useComposerMention(composerInputRef, composerKey, input, setInput);
   const skillMentionQuery = mentions.mention?.kind === "skill" ? mentions.mention.query : null;
   const fileMentionQuery = mentions.mention?.kind === "file" ? mentions.mention.query : undefined;
@@ -5276,7 +5278,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.172";
+  const appVersion = "1.11.173";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6556,13 +6558,23 @@ export default function App() {
               ref={composerInputRef}
               value={input}
               onChange={(event) => {
+                const text = event.currentTarget.value;
+                draftSelection.remember(event.currentTarget, text);
                 turnSteering.edit(composerKey);
                 if (dismissedSlash) setDismissedSlash(null);
-                setInput(event.target.value);
+                setInput(text);
                 mentions.refresh();
               }}
-              onBlur={dismissSlashOnBlur}
-              onSelect={mentions.refresh}
+              onFocus={event => draftSelection.restoreOnFocus(event.currentTarget)}
+              onPointerDown={event => { if (event.button === 0) draftSelection.followPointer(); }}
+              onBlur={event => {
+                draftSelection.remember(event.currentTarget);
+                dismissSlashOnBlur(event);
+              }}
+              onSelect={event => {
+                draftSelection.remember(event.currentTarget);
+                mentions.refresh();
+              }}
               placeholder={connection === "connected" ? "Напишите задачу Codex..." : "Сначала подключитесь к проекту"}
               disabled={connection !== "connected"}
               rows={1}
