@@ -33,7 +33,7 @@ import { testProfileModeValidation, testProfileSave } from "./test-profile-save.
 import { testProfileLiveTarget } from "./test-profile-live-target.mjs";
 import { testProfileTransfer } from "./test-profile-transfer.mjs";
 import { testFileMentions } from "./test-file-mentions.mjs";
-import { testJournalReport } from "./test-journal-report.mjs";
+import { testJournalReport, testJournalScroll } from "./test-journal-report.mjs";
 import { testSidebarWidth } from "./test-sidebar-width.mjs";
 import { testNarrowChatLayout } from "./test-narrow-chat-layout.mjs";
 import { testComposerSizing } from "./test-composer-sizing.mjs";
@@ -122,7 +122,8 @@ const focusedChecks = {
   "model-selection": testModelSelection,
   "model-catalog-focus": testModelCatalogFocus,
   "profile-transfer": testProfileTransfer,
-  "journal-report": (page, base) => testJournalReport(page, base, capture), "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
+  "journal-report": (page, base) => testJournalReport(page, base, capture), "journal-scroll": testJournalScroll,
+  "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
   "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput,
   "terminal-input": (page, base) => testTerminalInput(page, base, capture),
   "thread-order": testThreadOrder, "thread-pins": testThreadPins,

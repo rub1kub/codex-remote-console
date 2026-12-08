@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.157 - 2026-12-08
+
+- Tab reaches the event log so Page Down, Home, and End can scroll its entries.
+
 ## 1.11.156 - 2026-12-08
 
 - Tab and arrow keys reach slash suggestions from the draft. Escape returns to the editor, and the suggestion list stays inside the window at higher zoom.

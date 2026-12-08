@@ -1986,6 +1986,8 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 - task center/settings geometry;
 - `--only=task-center-zoom,task-center-focus`: фильтры Центра задач при 300%,
   пустая выдача и возврат фокуса после окончания задачи или Escape;
+- `--only=journal-scroll`: вход в прокручиваемый журнал по Tab, чтение
+  начала и конца с клавиатуры, возврат к черновику после Escape;
 - settings scroll reset;
 - atomic theme switch;
 - composer/footer alignment;

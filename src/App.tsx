@@ -5144,7 +5144,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.156";
+  const appVersion = "1.11.157";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7909,7 +7909,7 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <div className="journal-list">
+            <div className="journal-list" tabIndex={logs.length > 0 ? 0 : undefined} role="region" aria-label="Записи журнала">
               {logs.length > 0 ? logs.map((line, index) => (
                 <code key={`${line}-${index}`}>{line}</code>
               )) : (

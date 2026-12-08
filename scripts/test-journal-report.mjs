@@ -88,3 +88,73 @@ export async function testJournalReport(page, url, capture) {
   assert.equal(await editor.inputValue(), "Оставить черновик");
   assert.deepEqual(sends, []);
 }
+
+export async function testJournalScroll(page, base) {
+  page.setDefaultTimeout(4500);
+  await page.setViewportSize({ width: 574, height: 414 }); // 860×620 at 150%.
+  const profile = { id: "journal-scroll", mode: "local", name: "Длинный журнал", projectPath: "/fixture/journal" };
+  await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
+    animations: false, autoRefreshHistory: false, autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  let emit;
+  const sends = [];
+  await page.routeWebSocket("**/ws", socket => {
+    emit = payload => socket.send(JSON.stringify(payload));
+    socket.onMessage(raw => {
+      const request = JSON.parse(raw);
+      if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+      if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+      if (request.type === "sendMessage") sends.push(request.type);
+    });
+  });
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  const editor = page.locator(".composer textarea"), draft = "Черновик после журнала";
+  await editor.fill(draft);
+  const line = index => `Тестовое событие ${String(index).padStart(2, "0")}: проверка длинного журнала`;
+  for (let index = 1; index <= 50; index++) emit({ type: "log", line: line(index) });
+  await page.keyboard.press("Control+k");
+  await page.getByPlaceholder("Что сделать?").fill("Журнал событий");
+  await page.locator(".command-item").filter({ hasText: "Журнал событий" }).press("Enter");
+  const journal = page.getByRole("dialog", { name: "Журнал", exact: true });
+  const list = journal.locator(".journal-list");
+  const first = list.getByText(line(50), { exact: false }), last = list.getByText(line(1), { exact: false });
+  await first.waitFor();
+  assert.equal(await list.getByText(/^.*Тестовое событие \d+:/).count(), 50);
+  assert(await list.evaluate(el => el.scrollHeight > el.clientHeight + 200), "The fixture did not overflow");
+  const focused = locator => locator.evaluate(el => el === document.activeElement);
+  const copy = journal.getByRole("button", { name: "Скопировать отчёт", exact: true });
+  const close = journal.getByRole("button", { name: "Закрыть журнал событий", exact: true });
+  await page.keyboard.press("Tab"); assert(await focused(copy));
+  await page.keyboard.press("Tab"); assert(await focused(close));
+  await page.keyboard.press("Tab");
+  assert(await focused(list), "Tab skipped the scrollable journal");
+  assert(await list.evaluate(el => el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none"), "No visible focus on the journal");
+  assert.equal(await journal.getByRole("region", { name: "Записи журнала", exact: true }).count(), 1);
+
+  const scroll = async (key, destination) => {
+    await page.keyboard.press(key);
+    await page.waitForFunction(mode => {
+      const el = document.querySelector(".journal-list");
+      return mode === "above-start" ? el.scrollTop > 0 : mode === "bottom"
+        ? el.scrollHeight - el.clientHeight - el.scrollTop < 1 : el.scrollTop < 1;
+    }, destination);
+  };
+  const readable = item => item.evaluate(el => {
+    const listBox = el.parentElement.getBoundingClientRect(), box = el.getBoundingClientRect();
+    return box.top >= listBox.top - 1 && box.bottom <= listBox.bottom + 1;
+  });
+  await scroll("PageDown", "above-start");
+  await scroll("End", "bottom");
+  assert(await readable(last), "The oldest entry is still clipped after End");
+  await scroll("Home", "top");
+  assert(await readable(first), "The newest entry is still clipped after Home");
+  await page.keyboard.press("Tab"); assert(await focused(copy));
+  await page.keyboard.press("Shift+Tab"); assert(await focused(list));
+  await page.keyboard.press("Escape"); await journal.waitFor({ state: "detached" });
+  assert(await focused(editor));
+  await page.keyboard.insertText("!");
+  assert.equal(await editor.inputValue(), draft + "!");
+  assert.deepEqual(sends, []);
+}
