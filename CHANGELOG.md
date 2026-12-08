@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.181 - 2026-12-08
+
+- Show only the current task's file and command counts in Task Details. Separate the labels, numbers and status text.
+- Match the Stop button in Task Details to the active theme.
+
 ## 1.11.180 - 2026-12-08
 
 - Keep Enter inserting a newline in the current window if saving the disabled send shortcut fails. Retry from Settings even after dismissing the error.

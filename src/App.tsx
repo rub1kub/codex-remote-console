@@ -1995,6 +1995,8 @@ export default function App() {
   [workspaceState.tasks, selectedProfileId, activeThread?.id]);
   const lastTaskSummary = !isBusy && activeThread && recentSummary?.profileId === selectedProfileId &&
     recentSummary.threadId === activeThread.id && recentSummary.completedAt >= (recordedRun?.completedAt ?? 0) ? recentSummary : null;
+  const inspectorFiles = isBusy ? taskFilesRef.current : lastTaskSummary?.files;
+  const inspectorCommandCount = isBusy ? taskCommandsRef.current.length : lastTaskSummary?.commands.length ?? recordedRun?.metrics?.commandsRun;
   const planOwner = latestPlan?.threadId ?? activeTaskIdentityRef.current.threadId ?? lastTaskSummary?.threadId;
   const turnPlan = latestPlan?.profileId === selectedProfileId && planOwner === activeThread?.id ? latestPlan.steps : [];
   const finishedRun = isBusy ? undefined : lastTaskSummary ?? recordedRun;
@@ -5295,7 +5297,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.180";
+  const appVersion = "1.11.181";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
@@ -6824,9 +6826,10 @@ export default function App() {
             </section>
 
             <section className="inspector-section inspector-metrics">
-              <div><span>Файлы</span><strong>{lastTaskSummary?.files.length ?? timelineFileCount}</strong></div>
-              <div><span>Проверки</span><strong>{lastTaskSummary?.tests.length ?? 0}</strong></div>
-              <div><span>Команды</span><strong>{lastTaskSummary?.commands.length ?? timelineCommandCount}</strong></div>
+              <div><span>Файлы</span><strong>{inspectorFiles?.length ?? recordedRun?.metrics?.filesChanged ?? "—"}</strong></div>
+              <div><span>Проверки</span><strong>{isBusy ? taskCommandsRef.current.filter(command => isTestLikeCommand(command.command)).length :
+                lastTaskSummary?.tests.length ?? (inspectorCommandCount === 0 ? 0 : "—")}</strong></div>
+              <div><span>Команды</span><strong>{inspectorCommandCount ?? "—"}</strong></div>
               <div><span>Токены</span><strong>{visibleTokens?.total?.toLocaleString("ru") ?? "--"}</strong></div>
             </section>
 
@@ -6840,18 +6843,18 @@ export default function App() {
               </dl>
             </section>
 
-            {lastTaskSummary?.files.length ? (
+            {inspectorFiles?.length ? (
               <section className="inspector-section inspector-files">
                 <h3>Изменения</h3>
-                {lastTaskSummary.files.slice(0, 8).map((file) => (
-                  <ChangedFileButton key={file.key} inspector file={file} siblings={lastTaskSummary.files} open={openChangedFile} />
+                {inspectorFiles.slice(0, 8).map((file) => (
+                  <ChangedFileButton key={file.key} inspector file={file} siblings={inspectorFiles} open={openChangedFile} />
                 ))}
               </section>
             ) : null}
 
             {isBusy && (
-              <button type="button" className="inspector-stop" onClick={stopCurrentTask}>
-                <Square size={13} />
+              <button type="button" className="danger-button inspector-stop" onClick={stopCurrentTask}>
+                <Square size={13} aria-hidden="true" />
                 Остановить задачу
               </button>
             )}

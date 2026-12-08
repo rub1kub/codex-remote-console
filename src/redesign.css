@@ -2020,12 +2020,20 @@ html.theme-snap *::after {
 }
 
 .command-studio .response-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   min-height: 52px;
   padding: 0 13px;
   border-bottom: 1px solid var(--line);
 }
 
 .command-studio .response-inspector-head > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
   color: var(--ai-accent);
 }
 
@@ -2035,10 +2043,15 @@ html.theme-snap *::after {
 }
 
 .command-studio .response-inspector-head button {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
   width: 28px;
   height: 28px;
   border: 1px solid transparent;
   border-radius: 7px;
+  background: transparent;
   color: var(--text-2);
 }
 
@@ -2057,13 +2070,17 @@ html.theme-snap *::after {
 }
 
 .command-studio .inspector-status {
+  display: flex;
+  align-items: flex-start;
   gap: 9px;
   padding: 11px;
 }
 
 .command-studio .inspector-status-dot {
+  flex: 0 0 auto;
   width: 8px;
   height: 8px;
+  margin-block-start: 4px;
   border-radius: 50%;
   background: var(--text-3);
 }
@@ -2076,6 +2093,14 @@ html.theme-snap *::after {
 .command-studio .inspector-status strong {
   color: var(--text-1);
   font-size: 11px;
+}
+
+.command-studio .inspector-status > div {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
 }
 
 .command-studio .inspector-status small,
@@ -2098,16 +2123,21 @@ html.theme-snap *::after {
 }
 
 .command-studio .inspector-metrics {
+  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
 }
 
 .command-studio .inspector-metrics > div {
+  display: grid;
+  align-content: center;
+  gap: 3px;
   min-height: 48px;
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--surface-1);
+  overflow-wrap: anywhere;
 }
 
 .command-studio .inspector-metrics span,
@@ -2141,6 +2171,11 @@ html.theme-snap *::after {
 .command-studio .inspector-files button:hover {
   background: var(--surface-hover);
   color: var(--text-1);
+}
+
+.command-studio .inspector-stop {
+  max-width: calc(100% - 20px);
+  margin: 0 10px 10px;
 }
 
 .command-studio .changed-file > span {
