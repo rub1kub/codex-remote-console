@@ -1433,6 +1433,7 @@ export default function App() {
     loading: false
   });
   const listedDirectory = filePanel.listing?.currentPath || ".";
+  const fileSearchInput = useRef<HTMLInputElement>(null);
   const fileRequests = useRef({ preview: 0, names: 0, contents: 0 });
   const preview = useMemo(() => fileMatchPreview(filePanel.file, filePanel.selectedMatch), [filePanel.file, filePanel.selectedMatch]);
   const mcpSequence = useRef(0);
@@ -2696,6 +2697,12 @@ export default function App() {
     setFilePanel(current => kind === "names"
       ? { ...current, search: text, searchResults: undefined, searchLoading: false, error: undefined }
       : { ...current, contentQuery: text, contentResults: undefined, contentLoading: false, error: undefined });
+  }
+
+  function clearFileSearch(kind: "names" | "contents") {
+    // The clear button will unmount, so transfer focus while it is still present.
+    fileSearchInput.current?.focus({ preventScroll: true });
+    editFileSearch(kind, "");
   }
 
   async function loadProjectTree(pathValue: string) {
@@ -4991,7 +4998,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.132";
+  const appVersion = "1.11.133";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7229,6 +7236,7 @@ export default function App() {
                   >
                     <Search size={14} />
                     <input
+                      ref={fileSearchInput}
                       value={filePanel.contentQuery || ""}
                       placeholder="Поиск по содержимому (как grep)"
                       onChange={(event) => editFileSearch("contents", event.target.value)}
@@ -7236,7 +7244,7 @@ export default function App() {
                     {filePanel.contentQuery ? (
                       <button
                         type="button"
-                        aria-label="Очистить поиск по содержимому" onClick={() => editFileSearch("contents", "")}
+                        aria-label="Очистить поиск по содержимому" onClick={() => clearFileSearch("contents")}
                       >
                         <X size={13} />
                       </button>
@@ -7252,12 +7260,13 @@ export default function App() {
                   >
                     <Search size={14} />
                     <input
+                      ref={fileSearchInput}
                       value={filePanel.search || ""}
                       placeholder="Поиск файлов"
                       onChange={(event) => editFileSearch("names", event.target.value)}
                     />
                     {filePanel.search ? (
-                      <button type="button" aria-label="Очистить поиск файлов" onClick={() => editFileSearch("names", "")}>
+                      <button type="button" aria-label="Очистить поиск файлов" onClick={() => clearFileSearch("names")}>
                         <X size={13} />
                       </button>
                     ) : null}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.133 - 2026-12-08
+
+- Clearing a file search returns focus to the search field.
+
 ## 1.11.132 - 2026-12-08
 
 - An invalid Codex command opens the project setting that needs fixing.
