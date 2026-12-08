@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.179 - 2026-12-08
+
+- Keep task details below the chat toolbar and within the chat column in narrow windows.
+
 ## 1.11.178 - 2026-12-08
 
 - Make project command output scrollable by keyboard and keep the command summary readable in dark mode.

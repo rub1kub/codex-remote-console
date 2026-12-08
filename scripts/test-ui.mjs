@@ -38,7 +38,7 @@ import { testProfileTransfer } from "./test-profile-transfer.mjs";
 import { testFileMentions } from "./test-file-mentions.mjs";
 import { testJournalReport, testJournalScroll } from "./test-journal-report.mjs";
 import { testSidebarMotion, testSidebarWidth } from "./test-sidebar-width.mjs";
-import { testNarrowChatLayout } from "./test-narrow-chat-layout.mjs";
+import { testInspectorLayout, testNarrowChatLayout } from "./test-narrow-chat-layout.mjs";
 import { testComposerSizing } from "./test-composer-sizing.mjs";
 import { testChatTailLayout } from "./test-chat-tail-layout.mjs";
 import { testMcpRuntimeStatus } from "./test-mcp-runtime-status.mjs";
@@ -102,6 +102,7 @@ const focusedChecks = {
   "profile-mode-validation": (page, base) => testProfileModeValidation(page, base, dataDir, capture),
   "profile-live-target": (page, base) => testProfileLiveTarget(page, base, dataDir, capture),
   "narrow-chat-layout": testNarrowChatLayout,
+  "inspector-layout": (page, base) => testInspectorLayout(page, base, capture),
   "composer-sizing": (page, base) => testComposerSizing(page, base, capture),
   "chat-tail-layout": (page, base) => testChatTailLayout(page, base, capture),
   "reduced-transparency": (page, base) => testReducedTransparency(page, base, capture),

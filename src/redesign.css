@@ -2911,10 +2911,11 @@ html.theme-snap *::after {
 
   .command-studio .response-inspector {
     position: absolute;
-    right: 0;
-    bottom: 0;
-    width: min(300px, 84vw);
-    height: calc(100% - 58px);
+    /* The grid area starts below the header, including the native titlebar inset. */
+    grid-area: 2 / 1 / -1 / -1;
+    inset: 0 0 0 auto;
+    width: min(300px, 100%);
+    overflow: auto;
     box-shadow: var(--shadow-float);
   }
 
