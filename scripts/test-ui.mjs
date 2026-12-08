@@ -21,6 +21,7 @@ import { testThreadDeletion } from "./test-thread-deletion.mjs";
 import { testThreadHiding } from "./test-thread-hiding.mjs";
 import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
 import { testDraftWhitespace } from "./test-draft-whitespace.mjs";
+import { testTemplateUndo } from "./test-template-undo.mjs";
 import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
 import { testLocalizedShortcuts } from "./test-localized-shortcuts.mjs";
 import { testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
@@ -104,6 +105,7 @@ const focusedChecks = {
   "project-file-attachments": (page, base) => testProjectFileAttachments(page, base, dataDir, capture),
   "thread-titles": testThreadTitles,
   "draft-whitespace": testDraftWhitespace,
+  "template-undo": testTemplateUndo,
   "approval-source": (page, base) => testApprovalSource(page, base, capture),
   "task-center-focus": (page, base) => testTaskCenterFocus(page, base, capture),
   "settings-exit": testSettingsExit,

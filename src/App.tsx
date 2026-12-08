@@ -1625,16 +1625,30 @@ export default function App() {
   const compaction = useChatCompaction();
   const filePreviewRef = useRef<HTMLPreElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const focusAfterTemplate = useRef(false);
+  const pendingTemplate = useRef<{ owner: string; prompt: string } | null>(null);
   useLayoutEffect(() => {
-    if (templatesPanel.open || !focusAfterTemplate.current) return;
-    focusAfterTemplate.current = false;
+    if (templatesPanel.open || !pendingTemplate.current) return;
+    const request = pendingTemplate.current;
+    pendingTemplate.current = null;
     const editor = composerInputRef.current;
-    if (editor && !editor.disabled) {
-      editor.focus({ preventScroll: true });
-      editor.setSelectionRange(editor.value.length, editor.value.length);
-    }
-  }, [templatesPanel.open]);
+    if (!editor || editor.disabled || request.owner !== composerKey) return;
+    const before = editor.value;
+    const addition = (!before || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n") + request.prompt;
+    editor.focus({ preventScroll: true });
+    editor.setSelectionRange(before.length, before.length);
+
+    let cancelled = false;
+    queueMicrotask(() => {
+      const doc = editor.ownerDocument;
+      if (cancelled || editor !== composerInputRef.current || editor.disabled || doc.activeElement !== editor || editor.value !== before) return;
+      // Let the textarea record one native edit after the dialog closes.
+      // A direct value replacement discards Chromium's undo history.
+      try { doc.execCommand("insertText", false, addition); }
+      catch { /* The controlled update below also covers an unavailable edit command. */ }
+      setInput(current => current === before ? before + addition : current);
+    });
+    return () => { cancelled = true; };
+  }, [templatesPanel.open, composerKey]);
   const profileImportRef = useRef<HTMLInputElement | null>(null);
   const profileTransfer = useProfileTransfer(loadProfiles, addLog);
   const didCheckAppUpdateRef = useRef(false);
@@ -2918,8 +2932,7 @@ export default function App() {
   }
 
   function applyTaskTemplate(template: TaskTemplate) {
-    setInput(current => current + (!current || current.endsWith("\n\n") ? "" : current.endsWith("\n") ? "\n" : "\n\n") + template.prompt);
-    focusAfterTemplate.current = true;
+    pendingTemplate.current = { owner: composerKey, prompt: template.prompt };
     setTemplatesPanel({ open: false });
   }
 
@@ -5062,7 +5075,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.149";
+  const appVersion = "1.11.150";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.150 - 2026-12-08
+
+- Undo or redo a template insertion without losing the original draft or its attachments.
+
 ## 1.11.149 - 2026-12-08
 
 - Read full process commands alongside their PIDs and reach the process table with Tab.
