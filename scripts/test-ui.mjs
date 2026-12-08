@@ -26,7 +26,7 @@ import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs
 import { testLocalizedShortcuts } from "./test-localized-shortcuts.mjs";
 import { testHistoryLimit, testPreferenceSaves } from "./test-preference-saves.mjs";
 import { testHistoryLimitRefresh } from "./test-history-limit-refresh.mjs";
-import { testModelCatalogFocus, testModelSelection } from "./test-model-selection.mjs";
+import { testModelCatalogFocus, testModelMenuZoom, testModelSelection } from "./test-model-selection.mjs";
 import { testQuickCommands } from "./test-quick-commands.mjs";
 import { testProfileRemoval } from "./test-profile-removal.mjs";
 import { testProfileModeValidation, testProfileSave } from "./test-profile-save.mjs";
@@ -126,6 +126,7 @@ const focusedChecks = {
   "quick-commands": testQuickCommands,
   "model-selection": testModelSelection,
   "model-catalog-focus": testModelCatalogFocus,
+  "model-menu-zoom": (page, base) => testModelMenuZoom(page, base, capture),
   "profile-transfer": testProfileTransfer,
   "journal-report": (page, base) => testJournalReport(page, base, capture), "journal-scroll": testJournalScroll,
   "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,

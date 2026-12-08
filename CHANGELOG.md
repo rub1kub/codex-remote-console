@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.167 - 2026-12-08
+
+- Long model names wrap without overlapping. At high zoom in a short window, the picker stays on screen and scrolls as one list.
+
 ## 1.11.166 - 2026-12-08
 
 - Task cards show the chat and project, so you can tell identically titled tasks apart before opening them.

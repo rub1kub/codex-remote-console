@@ -5231,7 +5231,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.166";
+  const appVersion = "1.11.167";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6581,110 +6581,117 @@ export default function App() {
                   </button>
                   {isComposerMenuOpen && (
                     <div ref={composerSettingsPopoverRef} className="composer-popover settings-popover">
-                      <section className="popover-section">
-                        <div className="popover-section-head">
-                          <Brain size={14} />
-                          <span>Рассуждение</span>
-                        </div>
-                        {availableReasoningOptions.map((option) => (
+                      <div className="settings-popover-compact-head">
+                        <strong>Модель и режим ответа</strong>
+                        <button type="button" className="composer-icon-button" onClick={finishComposerChoice}
+                          aria-label="Закрыть выбор модели" title="Закрыть выбор модели"><X size={15} /></button>
+                      </div>
+                      <div className="settings-popover-body">
+                        <section className="popover-section">
+                          <div className="popover-section-head">
+                            <Brain size={14} />
+                            <span>Рассуждение</span>
+                          </div>
+                          {availableReasoningOptions.map((option) => (
+                            <button
+                              key={option.value}
+                              type="button"
+                              className="popover-option"
+                              onClick={() => {
+                                finishComposerChoice();
+                                void updatePreferences({ reasoningLevel: option.value });
+                              }}
+                            >
+                              <span>{option.label}</span>
+                              {reasoningLevel === option.value && <Check size={15} />}
+                            </button>
+                          ))}
+                        </section>
+
+                        <section className="popover-section">
                           <button
-                            key={option.value}
                             type="button"
-                            className="popover-option"
-                            onClick={() => {
-                              finishComposerChoice();
-                              void updatePreferences({ reasoningLevel: option.value });
-                            }}
+                            className={`popover-disclosure ${openComposerSubmenu === "model" ? "open" : ""}`}
+                            aria-expanded={openComposerSubmenu === "model"}
+                            onClick={() =>
+                              setOpenComposerSubmenu((current) =>
+                                current === "model" ? null : "model"
+                              )
+                            }
                           >
-                            <span>{option.label}</span>
-                            {reasoningLevel === option.value && <Check size={15} />}
+                            <span className="popover-disclosure-title">
+                              <Gauge size={14} />
+                              <span>Модель</span>
+                            </span>
+                            <span className="popover-current">
+                              {selectedModelOption?.label || selectedModelValue.replace(/^gpt-/, "") || "по умолчанию"}
+                            </span>
+                            {openComposerSubmenu === "model" ? (
+                              <ChevronDown size={15} />
+                            ) : (
+                              <ChevronRight size={15} />
+                            )}
                           </button>
-                        ))}
-                      </section>
-
-                      <section className="popover-section">
-                        <button
-                          type="button"
-                          className={`popover-disclosure ${openComposerSubmenu === "model" ? "open" : ""}`}
-                          aria-expanded={openComposerSubmenu === "model"}
-                          onClick={() =>
-                            setOpenComposerSubmenu((current) =>
-                              current === "model" ? null : "model"
-                            )
-                          }
-                        >
-                          <span className="popover-disclosure-title">
-                            <Gauge size={14} />
-                            <span>Модель</span>
-                          </span>
-                          <span className="popover-current">
-                            {selectedModelOption?.label || selectedModelValue.replace(/^gpt-/, "") || "по умолчанию"}
-                          </span>
-                          {openComposerSubmenu === "model" ? (
-                            <ChevronDown size={15} />
-                          ) : (
-                            <ChevronRight size={15} />
+                          {openComposerSubmenu === "model" && (
+                            <div className="popover-nested">
+                              {modelOptions.map((option) => (
+                                <button
+                                  key={option.value || "default"}
+                                  type="button"
+                                  className="popover-option"
+                                  onClick={() => void updateSelectedModel(option.value)}
+                                >
+                                  <span>{option.label}</span>
+                                  {selectedModelValue === option.value && <Check size={15} />}
+                                </button>
+                              ))}
+                            </div>
                           )}
-                        </button>
-                        {openComposerSubmenu === "model" && (
-                          <div className="popover-nested">
-                            {modelOptions.map((option) => (
-                              <button
-                                key={option.value || "default"}
-                                type="button"
-                                className="popover-option"
-                                onClick={() => void updateSelectedModel(option.value)}
-                              >
-                                <span>{option.label}</span>
-                                {selectedModelValue === option.value && <Check size={15} />}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </section>
+                        </section>
 
-                      <section className="popover-section">
-                        <button
-                          type="button"
-                          className={`popover-disclosure ${openComposerSubmenu === "speed" ? "open" : ""}`}
-                          aria-expanded={openComposerSubmenu === "speed"}
-                          onClick={() =>
-                            setOpenComposerSubmenu((current) =>
-                              current === "speed" ? null : "speed"
-                            )
-                          }
-                        >
-                          <span className="popover-disclosure-title">
-                            <Zap size={14} />
-                            <span>Скорость</span>
-                          </span>
-                          <span className="popover-current">{selectedSpeedLabel}</span>
-                          {openComposerSubmenu === "speed" ? (
-                            <ChevronDown size={15} />
-                          ) : (
-                            <ChevronRight size={15} />
+                        <section className="popover-section">
+                          <button
+                            type="button"
+                            className={`popover-disclosure ${openComposerSubmenu === "speed" ? "open" : ""}`}
+                            aria-expanded={openComposerSubmenu === "speed"}
+                            onClick={() =>
+                              setOpenComposerSubmenu((current) =>
+                                current === "speed" ? null : "speed"
+                              )
+                            }
+                          >
+                            <span className="popover-disclosure-title">
+                              <Zap size={14} />
+                              <span>Скорость</span>
+                            </span>
+                            <span className="popover-current">{selectedSpeedLabel}</span>
+                            {openComposerSubmenu === "speed" ? (
+                              <ChevronDown size={15} />
+                            ) : (
+                              <ChevronRight size={15} />
+                            )}
+                          </button>
+                          {openComposerSubmenu === "speed" && (
+                            <div className="popover-nested">
+                              {availableSpeedOptions.map((option) => (
+                                <button
+                                  key={option.value}
+                                  type="button"
+                                  className="popover-option stacked"
+                                  onClick={() => {
+                                    finishComposerChoice();
+                                    void updatePreferences({ responseSpeed: option.value });
+                                  }}
+                                >
+                                  <span>{option.label}</span>
+                                  <small>{option.description}</small>
+                                  {responseSpeed === option.value && <Check size={15} />}
+                                </button>
+                              ))}
+                            </div>
                           )}
-                        </button>
-                        {openComposerSubmenu === "speed" && (
-                          <div className="popover-nested">
-                            {availableSpeedOptions.map((option) => (
-                              <button
-                                key={option.value}
-                                type="button"
-                                className="popover-option stacked"
-                                onClick={() => {
-                                  finishComposerChoice();
-                                  void updatePreferences({ responseSpeed: option.value });
-                                }}
-                              >
-                                <span>{option.label}</span>
-                                <small>{option.description}</small>
-                                {responseSpeed === option.value && <Check size={15} />}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </section>
+                        </section>
+                      </div>
                     </div>
                   )}
                 </div>

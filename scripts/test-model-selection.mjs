@@ -1,6 +1,133 @@
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
 
+export async function testModelMenuZoom(page, url, capture) {
+  page.setDefaultTimeout(5000);
+  const profile = { id: "model-zoom", name: "Каталог при зуме", mode: "local", projectPath: "/fixture/model-zoom", model: "zoom-1" };
+  const prefix = "Синтетическая модель для сравнения результатов большого тестового проекта — ";
+  const north = prefix + "СЕВЕР", south = prefix + "ЮГ";
+  const models = Array.from({ length: 14 }, (_, i) => ({
+    id: `zoom-${i + 1}`, model: `zoom-${i + 1}`, displayName: i === 12 ? north : i === 13 ? south : `Модель ${i + 1}`,
+    isDefault: i === 0, defaultReasoningEffort: "medium",
+    supportedReasoningEfforts: [{ reasoningEffort: "medium", description: "" }],
+  }));
+  const writes = [], sends = [];
+  await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/profiles/model-zoom", async route => {
+    const body = route.request().postDataJSON();
+    writes.push(body.model);
+    await route.fulfill({ json: { profile: { ...profile, model: body.model } } });
+  });
+  await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
+    theme: "dark", reasoningLevel: "medium", animations: false, autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw);
+    const emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile, viewId: request.viewId });
+    if (request.type === "connect" || request.type === "listModels") emit({ type: "models", result: { data: models } });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+    if (request.type === "sendMessage") sends.push(request);
+  }));
+  const picker = page.getByTitle("Модель и режим ответа", { exact: true });
+  const popover = page.locator(".settings-popover");
+  const disclosure = popover.locator(".popover-disclosure").filter({ hasText: "Модель" });
+  const option = name => popover.getByRole("button", { name, exact: true });
+  const composer = page.locator(".composer textarea"), draft = "Черновик S219: выбранный чат остаётся открыт";
+  const focused = locator => locator.evaluate(el => el === document.activeElement);
+  async function tabTo(locator, limit = 22) {
+    for (let steps = 0; steps < limit && !await focused(locator); steps++) await page.keyboard.press("Tab");
+    assert(await focused(locator), "Tab did not reach the requested model control");
+  }
+  async function open() {
+    await picker.press("Enter");
+    await disclosure.waitFor();
+    await tabTo(disclosure);
+    await page.keyboard.press("Enter");
+    await option(south).waitFor({ state: "attached" });
+  }
+  const measure = locator => locator.evaluate(el => {
+    const label = el.querySelector("span");
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    const lines = [...text.getClientRects()];
+    const row = el.getBoundingClientRect();
+    const surface = el.closest(".settings-popover");
+    const menu = surface.getBoundingClientRect();
+    const clip = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      const style = getComputedStyle(parent), rect = parent.getBoundingClientRect();
+      if (style.display === "contents") continue;
+      const left = rect.left + parent.clientLeft, top = rect.top + parent.clientTop;
+      if (style.overflowX !== "visible") {
+        clip.left = Math.max(clip.left, left);
+        clip.right = Math.min(clip.right, left + parent.clientWidth);
+      }
+      if (style.overflowY !== "visible") {
+        clip.top = Math.max(clip.top, top);
+        clip.bottom = Math.min(clip.bottom, top + parent.clientHeight);
+      }
+      // The compact fixed popover can escape its positioned ancestors.
+      // Hit testing below checks actual clipping and stacking above it.
+      if (parent === surface) break;
+    }
+    const inside = (a, b) => a.left >= b.left - 1 && a.top >= b.top - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1;
+    const obstructed = lines.map(rect => ({ rect, hit: document.elementFromPoint(
+      (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2,
+    ) })).filter(({ rect, hit }) => !inside(rect, clip) || !label.contains(hit));
+    return {
+      rowHeight: row.height, textHeight: text.getBoundingClientRect().height,
+      fitsRow: lines.length > 1 && lines.every(rect => inside(rect, row)),
+      readable: !obstructed.length,
+      obstruction: obstructed.length ? obstructed.map(({ rect, hit }) => [rect.x, rect.y, hit?.className]) : undefined,
+      layout: obstructed.length ? [clip, ...[".chat", ".composer", ".composer-box", ".settings-popover"].map(selector => {
+        const node = el.closest(selector), style = getComputedStyle(node), rect = node.getBoundingClientRect();
+        return [selector, rect.x, rect.y, rect.width, rect.height, style.overflow, style.zIndex, style.backdropFilter, style.transform, style.contain];
+      })] : undefined,
+      menuFits: inside(menu, { left: 0, top: 0, right: innerWidth, bottom: innerHeight }),
+      focusVisible: el === document.activeElement && el.matches(":focus-visible"),
+      overflow: Math.max(document.documentElement.scrollWidth - innerWidth, Math.abs(scrollX)),
+    };
+  });
+
+  await page.goto(url);
+  await page.getByRole("button", { name: `Подключить «${profile.name}»`, exact: true }).click();
+  await composer.fill(draft);
+  // Effective CSS viewport of an 860×620 Electron window at 250%.
+  await page.setViewportSize({ width: 344, height: 248 });
+  await composer.evaluate(el => el.setSelectionRange(8, 8));
+  await open();
+  await tabTo(option(north));
+  const first = await measure(option(north));
+  await page.keyboard.press("Tab");
+  const last = await measure(option(south));
+  const found = [first, last].every(x => x.fitsRow && x.readable && x.menuFits && x.focusVisible && x.overflow === 0);
+  await capture?.(page.locator(".app-shell"), `s219-model-menu-250-${found ? "fixed" : "before"}`);
+  assert(found, `Long model names or focus were clipped or crossed row boundaries: ${JSON.stringify({ first, last })}`);
+  await page.keyboard.press("Escape");
+  await popover.waitFor({ state: "detached" });
+  assert(await focused(picker));
+  assert.equal(await composer.evaluate(el => el.selectionStart), 8);
+  assert.equal(await composer.inputValue(), draft);
+  assert.deepEqual(writes, []);
+
+  await open();
+  await tabTo(option(south));
+  const saved = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith("/api/profiles/model-zoom"));
+  await page.keyboard.press("Enter");
+  assert((await saved).ok());
+  await popover.waitFor({ state: "detached" });
+  assert(await focused(picker));
+  assert.deepEqual(writes, ["zoom-14"]);
+  assert.deepEqual(sends, []);
+  assert.equal(await composer.inputValue(), draft);
+  await picker.press("Enter");
+  await popover.getByRole("button", { name: "Закрыть выбор модели", exact: true }).click();
+  await popover.waitFor({ state: "detached" });
+  assert(await focused(picker));
+  assert.deepEqual(writes, ["zoom-14"]);
+}
+
 export async function testModelCatalogFocus(page, url) {
   page.setDefaultTimeout(4500);
   const profile = { id: "catalog-focus", name: "Каталог QA", mode: "local", projectPath: "/fixture/catalog-focus", model: "fixture-main" };
