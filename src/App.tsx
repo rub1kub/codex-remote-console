@@ -69,6 +69,7 @@ import { FileMentionPicker } from "./FileMentionPicker";
 import { FeedbackCopyButton, FileCopyActions, ReportCopyButton } from "./CopyActions";
 import { useApprovalGestures } from "./useApprovalGestures";
 import { useTerminalInput } from "./useTerminalInput";
+import { TerminalOutputFilter } from "./terminalOutputFilter";
 import { useThreadOrders } from "./useThreadOrders";
 import { DraftFileReads } from "./draftFileReads";
 import { useSkillCatalog } from "./useSkillCatalog";
@@ -575,22 +576,6 @@ function formatBytes(value?: number) {
   if (value < 1024) return `${value} Б`;
   if (value < 1024 * 1024) return `${Math.round(value / 1024)} КБ`;
   return `${(value / 1024 / 1024).toFixed(1)} МБ`;
-}
-
-// The remote terminal runs on a real PTY, but the output pane is a styled
-// <pre>, not a terminal emulator. SGR color/style sequences are kept in the
-// buffer and rendered as spans by renderTerminalOutput; everything else —
-// OSC titles (both BEL- and ST-terminated: shells emit e.g. \x1b]0;...\x07
-// and \x1b]3008;...\x1b\\), DCS/PM/APC blocks, cursor-movement CSI, charset
-// shifts and raw control bytes — is dropped at ingestion.
-function sanitizeTerminalChunk(text: string) {
-  return text
-    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
-    .replace(/\x1b[P^_][^\x1b]*\x1b\\/g, "")
-    .replace(/\x1b\[(?![0-9;:]*m)[0-9;:?]*[a-zA-Z]/g, "")
-    .replace(/\x1b[()][A-Za-z0-9]/g, "")
-    .replace(/\x1b(?!\[[0-9;:]*m)/g, "")
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1a\x1c-\x1f]/g, "");
 }
 
 const ANSI_STYLE_CODES: Record<number, string> = {
@@ -1438,11 +1423,13 @@ export default function App() {
   const [isTerminalOpen, setTerminalOpen] = useState(false);
   const [terminalSession, renderTerminalSession] = useState<TerminalSessionState | null>(null);
   const terminalSessionRef = useRef<TerminalSessionState | null>(null);
+  const terminalOutputFilter = useRef<TerminalOutputFilter | null>(null);
   const terminalLine = useTerminalInput(selectedProfileId);
   function setTerminalSession(change: TerminalSessionState | null | ((session: TerminalSessionState | null) => TerminalSessionState | null)) {
     const previous = terminalSessionRef.current;
     const next = typeof change === "function" ? change(previous) : change;
     if (previous === next) return;
+    if (previous?.id !== next?.id) terminalOutputFilter.current = next ? new TerminalOutputFilter() : null;
     terminalSessionRef.current = next;
     renderTerminalSession(next);
   }
@@ -2964,7 +2951,7 @@ export default function App() {
     const previous = terminalSessionRef.current;
     if (connectionRef.current === "connected" && profileId && !(previous?.running && previous.profileId === profileId)) {
       const sessionId = `term-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const previousOutput = previous?.profileId === profileId && !previous.error ? `${previous.output}\n` : "";
+      const previousOutput = previous?.profileId === profileId && !previous.error ? `${previous.output}\n\x1b[0m` : "";
       setTerminalSession({ id: sessionId, profileId, output: previousOutput, running: true });
       send({ type: "terminalOpen", sessionId });
     }
@@ -3446,7 +3433,9 @@ export default function App() {
     if (message.type === "terminalOutput") {
       setTerminalSession((current) => {
         if (!current || current.id !== message.sessionId) return current;
-        const next = current.output + sanitizeTerminalChunk(message.data);
+        const visible = terminalOutputFilter.current?.push(message.data);
+        if (!visible) return current;
+        const next = current.output + visible;
         return { ...current, output: next.length > 200_000 ? next.slice(-200_000) : next };
       });
       return;
@@ -4993,7 +4982,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.135";
+  const appVersion = "1.11.136";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>

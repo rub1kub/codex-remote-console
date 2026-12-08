@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.136 - 2026-12-08
+
+- Terminal colors and resets survive split output; title codes stay hidden.
+
 ## 1.11.135 - 2026-12-08
 
 - Code and reply copy buttons wait for the clipboard before accepting another press.

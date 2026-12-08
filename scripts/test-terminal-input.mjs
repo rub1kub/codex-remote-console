@@ -41,6 +41,52 @@ async function checkSgrOutput(output, append, capture) {
   await capture?.(output, "s154-terminal-sgr");
 }
 
+async function checkFragmentedOutput(output, append, capture) {
+  const issues = [];
+  const readAfter = async (data, marker) => {
+    append(data);
+    await output.getByText(new RegExp(marker)).waitFor();
+    return output.textContent();
+  };
+  const styleOf = marker => output.evaluate((element, key) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      if (!walker.currentNode.nodeValue.includes(key)) continue;
+      const style = getComputedStyle(walker.currentNode.parentElement);
+      return style.color + "/" + style.fontWeight;
+    }
+  }, marker);
+  const neutral = "До цвета", colored = "Цельный жирный красный";
+  await readAfter(`${neutral}\n\x1b[1;31m${colored}\x1b[0m\nНачало разрыва\n\x1b[1;`, "Начало разрыва");
+  if ((await output.textContent()).includes("[1;")) issues.push("unfinished CSI was painted");
+  const brokenColor = "Метка из частей";
+  const coloredText = await readAfter(`31m${brokenColor}\x1b`, brokenColor);
+  if (coloredText.includes("[1;31m")) issues.push("split SGR spelling leaked");
+  if (await styleOf(brokenColor) !== await styleOf(colored)) issues.push("split SGR lost style");
+
+  const reset = "После сброса частями";
+  await readAfter("\x1b[1;31mПеред сбросом\x1b", "Перед сбросом");
+  const resetText = await readAfter(`[0m\n${reset}\n\x1b[0m`, reset);
+  if (resetText.includes("[0m")) issues.push("split reset spelling leaked");
+  if (await styleOf(reset) !== await styleOf(neutral)) issues.push("split reset did not clear style");
+
+  await readAfter("Перед OSC\n\x1b]0;СКРЫТЫЙ", "Перед OSC");
+  if ((await output.textContent()).includes("СКРЫТЫЙ")) issues.push("unfinished OSC body was painted");
+  const afterBel = await readAfter(" ЗАГОЛОВОК\x07После BEL\n", "После BEL");
+  if (afterBel.includes("ЗАГОЛОВОК")) issues.push("OSC suffix before BEL leaked");
+  await readAfter("Перед ST\n\x1b]0;Другая строка\x1b", "Перед ST");
+  const afterSt = await readAfter("\\После ST\n", "После ST");
+  if (afterSt.includes("Другая строка") || afterSt.includes("\\После ST")) issues.push("split ST leaked");
+
+  await readAfter("Перед длинным CSI\n\x1b[" + "1;".repeat(80), "Перед длинным CSI");
+  const long = "После длинного CSI";
+  const afterLong = await readAfter(`m${long}\n\x1b[0m`, long);
+  if (afterLong.includes("1;1;1;")) issues.push("oversized CSI parameters leaked");
+  if (await styleOf(long) !== await styleOf(neutral)) issues.push("oversized SGR was applied");
+  assert.deepEqual(issues, []);
+  await capture?.(output, "terminal-fragments");
+}
+
 // Each synthetic terminal only echoes markers. No shell is started.
 export async function testTerminalInput(page, base, capture) {
   const profiles = ["Alpha", "Beta"].map(id => ({ id, name: id, projectPath: "/fixture/" + id, mode: "local" }));
@@ -82,6 +128,7 @@ export async function testTerminalInput(page, base, capture) {
   };
   await page.goto(base); await select("Alpha"); await open(); await output.getByText(/Сессия 1/).waitFor();
   await checkSgrOutput(output, data => emit({ type: "terminalOutput", sessionId: opened[0][1], data }), capture);
+  await checkFragmentedOutput(output, data => emit({ type: "terminalOutput", sessionId: opened[0][1], data }), capture);
   await line.fill("метка А"); await line.press("Enter"); await output.getByText(/Получено метка А/).waitFor();
   await line.fill("строка А"); await line.press("ArrowUp"); assert.equal(await line.inputValue(), "метка А");
   await line.press("ArrowDown"); assert.equal(await line.inputValue(), "строка А");
@@ -108,9 +155,11 @@ export async function testTerminalInput(page, base, capture) {
   await hide(); await open();
   assert.deepEqual(opened.map(([id]) => id), ["Alpha"]);
   assert((await output.innerText()).includes("Получено метка А")); assert.equal(await line.inputValue(), "строка А");
+  emit({ type: "terminalOutput", sessionId: opened[0][1], data: "До незакрытой строки\n\x1b]0;Только в А" });
+  await output.getByText(/До незакрытой строки/).waitFor();
   await hide(); await select("Beta"); await open(); await output.getByText(/Сессия 2/).waitFor();
   assert.equal(await line.inputValue(), ""); await line.press("ArrowUp"); assert.equal(await line.inputValue(), "");
-  emit({ type: "terminalOutput", sessionId: opened[0][1], data: "Старый вывод А\n" });
+  emit({ type: "terminalOutput", sessionId: opened[0][1], data: "Старый вывод А\x07\n" });
   await line.fill("метка Б"); await line.press("Enter"); await output.getByText(/Получено метка Б/).waitFor();
   assert(!(await output.innerText()).includes("Старый вывод А"));
   assert.deepEqual(written, [[opened[0][1], "метка А\n"], [opened[1][1], "метка Б\n"]]);
