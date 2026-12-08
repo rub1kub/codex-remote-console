@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.11.131 - 2026-12-08
+
+- The draft box grows to show several lines at once. Longer drafts scroll inside it.
+- Disconnect a project before changing its folder or SSH endpoint, so chat and files keep using the same location.
+
 ## 1.11.130 - 2026-12-08
 
 - Reduce Transparency now removes blur behind the editor, settings, and modal panels.

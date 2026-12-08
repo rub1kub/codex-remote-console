@@ -1293,9 +1293,9 @@ export default function App() {
   const sshPortError = profileSshError?.field === "port" ? profileSshError.message : undefined;
   const [profileHasLaterEdits, setProfileHasLaterEdits] = useState(false);
   const profileDraftRevision = useRef(0);
-  const profileErrorRef = useRef<HTMLParagraphElement>(null);
+  const profileFooterRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (profileSaveError) profileErrorRef.current?.scrollIntoView({ block: "nearest" });
+    if (profileSaveError) profileFooterRef.current?.scrollIntoView({ block: "nearest" });
   }, [profileSaveError]);
   useLayoutEffect(() => {
     if (!profileSshError) return;
@@ -1558,6 +1558,9 @@ export default function App() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const transcriptViewportHeight = useRef(0);
+  const draftLayoutFrame = useRef<number | null>(null);
+  const restoreClampedTail = useRef(false);
   const followingRef = useRef(true);
   const prependAnchor = useRef<{ element: Element; viewportTop: number } | null>(null);
   const viewId = useRef(0);
@@ -2242,6 +2245,36 @@ export default function App() {
       el.scrollTop = el.scrollHeight;
     }
   }, [messages]);
+
+  useLayoutEffect(() => {
+    const el = transcriptRef.current;
+    if (!el || !followingRef.current || draftLayoutFrame.current !== null) return;
+    // A clear and a paste can change the viewport and then restore its
+    // size within one frame. ResizeObserver won't see that clamp.
+    draftLayoutFrame.current = window.requestAnimationFrame(() => {
+      draftLayoutFrame.current = null;
+      if (!restoreClampedTail.current) return;
+      restoreClampedTail.current = false;
+      if (followingRef.current) el.scrollTop = el.scrollHeight;
+    });
+  }, [input]);
+
+  useEffect(() => {
+    const el = transcriptRef.current;
+    if (!el) return;
+    // Resizing the draft changes the history viewport without adding messages.
+    const observer = new ResizeObserver(() => {
+      transcriptViewportHeight.current = el.clientHeight;
+      if (followingRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      if (draftLayoutFrame.current !== null) window.cancelAnimationFrame(draftLayoutFrame.current);
+      draftLayoutFrame.current = null;
+      restoreClampedTail.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (
@@ -3291,6 +3324,11 @@ export default function App() {
 
   function handleServerMessage(message: ServerMessage) {
     if (message.type === "connection") {
+      const connectingProfile = message.status === "connecting" ? message.profile : undefined;
+      if (connectingProfile && connectingProfile.id === wantedProfile.current) {
+        setProfiles(current => current.map(profile => profile.id === connectingProfile.id &&
+          profile.updatedAt <= connectingProfile.updatedAt ? connectingProfile : profile));
+      }
       if (message.status === "idle") finishCreation();
       if (message.status !== "connecting") setRecoveringTransport(false);
       if (message.status === "idle") setApprovalRequests([]);
@@ -4929,7 +4967,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.130";
+  const appVersion = "1.11.131";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5844,7 +5882,15 @@ export default function App() {
         <div ref={transcriptRef} className={loadingThreadId || messages.length === 0 ? "messages empty" : "messages"}
           role="region" aria-label="История чата" tabIndex={!loadingThreadId && messages.length ? 0 : undefined}
           onScroll={({ currentTarget: el }) => {
-            const follow = el.scrollHeight - el.clientHeight - el.scrollTop < 56;
+            // A scroll event queued by the previous layout can arrive before ResizeObserver.
+            const height = el.clientHeight;
+            if (height !== transcriptViewportHeight.current) return;
+            const follow = el.scrollHeight - height - el.scrollTop < 56;
+            if (!follow && followingRef.current && draftLayoutFrame.current !== null &&
+                document.activeElement === composerInputRef.current) {
+              restoreClampedTail.current = true;
+              return;
+            }
             if (follow !== followingRef.current) { followingRef.current = follow; setFollowingOutput(follow); }
           }}>
           {loadingThreadId ? (
@@ -6752,24 +6798,27 @@ export default function App() {
               </div>
             </details>
 
-            {profileSaveError && <p ref={profileErrorRef} className="profile-save-error" role="alert">{profileSaveError}</p>}
-            {profileHasLaterEdits && <p className="profile-save-notice" role="status">Проект сохранён. Чтобы применить новые правки, нажмите «Сохранить» ещё раз.</p>}
-            <div className="modal-actions">
-              {editingProfile && (
-                <button
-                  type="button"
-                  className="danger-button"
-                  disabled={savingProfile}
-                  onClick={() => {
-                    setDeletingProfile(editingProfile);
-                    closeProfileEditor();
-                  }}
-                >
-                  <Trash2 size={15} />
-                  Удалить
-                </button>
-              )}
-              <button type="submit" className="primary-button" disabled={savingProfile}>{savingProfile ? "Сохраняю…" : "Сохранить"}</button>
+            <div className="profile-form-footer" ref={profileFooterRef}>
+              {profileSaveError && <p id="profile-save-error" className="profile-save-error" role="alert">{profileSaveError}</p>}
+              {profileHasLaterEdits && <p className="profile-save-notice" role="status">Проект сохранён. Чтобы применить новые правки, нажмите «Сохранить» ещё раз.</p>}
+              <div className="modal-actions">
+                {editingProfile && (
+                  <button
+                    type="button"
+                    className="danger-button"
+                    disabled={savingProfile}
+                    onClick={() => {
+                      setDeletingProfile(editingProfile);
+                      closeProfileEditor();
+                    }}
+                  >
+                    <Trash2 size={15} />
+                    Удалить
+                  </button>
+                )}
+                <button type="submit" className="primary-button" aria-disabled={savingProfile}
+                  aria-describedby={profileSaveError ? "profile-save-error" : undefined}>{savingProfile ? "Сохраняю…" : "Сохранить"}</button>
+              </div>
             </div>
           </form>
         </DialogBackdrop>

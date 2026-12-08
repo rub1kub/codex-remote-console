@@ -28,11 +28,13 @@ import { testModelSelection } from "./test-model-selection.mjs";
 import { testQuickCommands } from "./test-quick-commands.mjs";
 import { testProfileRemoval } from "./test-profile-removal.mjs";
 import { testProfileModeValidation, testProfileSave } from "./test-profile-save.mjs";
+import { testProfileLiveTarget } from "./test-profile-live-target.mjs";
 import { testProfileTransfer } from "./test-profile-transfer.mjs";
 import { testFileMentions } from "./test-file-mentions.mjs";
 import { testJournalReport } from "./test-journal-report.mjs";
 import { testSidebarWidth } from "./test-sidebar-width.mjs";
 import { testNarrowChatLayout } from "./test-narrow-chat-layout.mjs";
+import { testComposerSizing } from "./test-composer-sizing.mjs";
 import { testMcpRuntimeStatus } from "./test-mcp-runtime-status.mjs";
 import { testAccountRateLimits } from "./test-account-rate-limits.mjs";
 import { testSecretStatus } from "./test-secret-status.mjs";
@@ -75,7 +77,9 @@ const focusedChecks = {
   "account-rate-limits": (page, base) => testAccountRateLimits(page, base, capture),
   "secret-status": (page, base) => testSecretStatus(page, base, capture),
   "profile-mode-validation": (page, base) => testProfileModeValidation(page, base, dataDir, capture),
+  "profile-live-target": (page, base) => testProfileLiveTarget(page, base, dataDir, capture),
   "narrow-chat-layout": testNarrowChatLayout,
+  "composer-sizing": (page, base) => testComposerSizing(page, base, capture),
   "reduced-transparency": (page, base) => testReducedTransparency(page, base, capture),
   "thread-metadata-scope": testThreadMetadataScope,
   "thread-calendar": testThreadCalendar,

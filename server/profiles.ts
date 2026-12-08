@@ -271,7 +271,13 @@ export async function getProfile(id: string) {
   return (await readStore()).profiles.find((profile) => profile.id === id);
 }
 
-export async function saveProfile(input: ProfileInput, id?: string) {
+export async function getProfileForConnection(id: string) {
+  // A save already past its update check must finish before the bridge takes its snapshot.
+  await storeMutationQueue;
+  return getProfile(id);
+}
+
+export async function saveProfile(input: ProfileInput, id?: string, checkUpdate?: (previous: CodexProfile, next: CodexProfile) => void) {
   return mutateStore(async (store) => {
     const index = id
       ? store.profiles.findIndex((profile) => profile.id === id)
@@ -279,6 +285,7 @@ export async function saveProfile(input: ProfileInput, id?: string) {
     const profile = normalizeProfile(input, index >= 0 ? store.profiles[index] : undefined);
 
     if (index >= 0) {
+      checkUpdate?.(store.profiles[index], profile);
       if (endpointKey(store.profiles[index]) !== endpointKey(profile)) await forgetProfileSecret(profile.id);
       store.profiles[index] = profile;
     } else {

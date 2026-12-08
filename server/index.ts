@@ -24,6 +24,7 @@ import {
   deleteProfile,
   exportProfileBundle,
   getProfile,
+  getProfileForConnection,
   getPreferences,
   getThreadMetadata,
   moveProfileThread,
@@ -73,6 +74,12 @@ type ServerHandle = {
   url: string;
   close: () => Promise<void>;
 };
+
+class ProfileTargetInUseError extends Error {
+  constructor() {
+    super("Чтобы изменить папку или параметры подключения, сначала отключите этот проект во всех окнах.");
+  }
+}
 
 function send(ws: WebSocket, payload: unknown) {
   if (ws.readyState === ws.OPEN) {
@@ -197,6 +204,8 @@ export async function startServer(
     options.isProduction ?? process.env.NODE_ENV === "production";
 
   const app = express();
+  // Reserve the profile during preflight as well as for the open bridge.
+  const liveProfiles = new Map<WebSocket, string>();
   app.use((request, response, next) => {
     if (!isAllowedLocalRequest(request.headers.host, request.headers.origin)) {
       response.status(403).json({ error: "Local request required." });
@@ -530,7 +539,13 @@ export async function startServer(
 
   app.patch("/api/profiles/:id", async (request, response, next) => {
     try {
-      response.json({ profile: await saveProfile(request.body, request.params.id) });
+      const profile = await saveProfile(request.body, request.params.id, (previous, nextProfile) => {
+        const targetChanged = previous.projectPath !== nextProfile.projectPath ||
+          endpointKey(previous) !== endpointKey(nextProfile) ||
+          (nextProfile.mode === "ssh" && previous.identityFile !== nextProfile.identityFile);
+        if (targetChanged && Array.from(liveProfiles.values()).includes(previous.id)) throw new ProfileTargetInUseError();
+      });
+      response.json({ profile });
     } catch (error) {
       next(error);
     }
@@ -574,6 +589,7 @@ export async function startServer(
         send(ws, { type: "codexStatus", status });
         if (status === "closed" || status.startsWith("error:")) {
           bridge = undefined;
+          liveProfiles.delete(ws);
           send(ws, { type: "connection", status: "idle" });
         }
       });
@@ -582,6 +598,7 @@ export async function startServer(
     const closeBridge = () => {
       const previous = bridge;
       bridge = undefined;
+      liveProfiles.delete(ws);
       previous?.dispose();
       connectedProfile = undefined;
       connectedSecrets = undefined;
@@ -647,7 +664,9 @@ export async function startServer(
           epoch = ++connectionEpoch;
           closeBridge();
           if (!message.profileId) throw new Error("profileId is required.");
-          const profile = await getProfile(message.profileId);
+          liveProfiles.set(ws, message.profileId);
+          const profile = await getProfileForConnection(message.profileId);
+          if (epoch !== connectionEpoch) return;
           if (!profile) throw new Error("Profile not found.");
 
           const secrets = {
@@ -964,7 +983,7 @@ export async function startServer(
         });
         return;
       }
-      if (error instanceof GitPushBranchConflictError) {
+      if (error instanceof GitPushBranchConflictError || error instanceof ProfileTargetInUseError) {
         response.status(409).json({ error: error.message });
         return;
       }

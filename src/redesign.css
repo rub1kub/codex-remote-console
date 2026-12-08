@@ -1659,7 +1659,13 @@ html.theme-snap *::after {
 }
 
 .command-studio .composer textarea {
+  field-sizing: content;
+  width: 100%;
+  min-width: 0;
   min-height: 38px;
+  max-height: min(160px, 30vh);
+  overflow-y: auto;
+  resize: none;
   padding: 9px 8px 7px 0;
   background: transparent;
   color: var(--text-1);
@@ -2457,6 +2463,11 @@ html.theme-snap *::after {
   backdrop-filter: blur(18px) saturate(145%);
 }
 
+.app-portal.command-studio .profile-form-footer {
+  display: grid;
+  gap: 14px;
+}
+
 .app-portal.command-studio .profile-save-error {
   margin: 0;
   padding: 9px 12px;
@@ -2465,6 +2476,12 @@ html.theme-snap *::after {
   background: color-mix(in srgb, var(--danger-accent) 7%, var(--surface-3));
   color: var(--text-1);
   overflow-wrap: anywhere;
+}
+
+.app-portal.command-studio .profile-modal .primary-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.45;
+  box-shadow: none;
 }
 
 .app-portal.command-studio .profile-modal input[aria-invalid="true"] {
@@ -3028,6 +3045,7 @@ html.theme-snap *::after {
 
 /* A disabled primary action goes quiet; only enabled actions carry color. */
 .command-studio .command-runner-panel button[aria-disabled="true"],
+.app-portal.command-studio .profile-modal .primary-button[aria-disabled="true"],
 .command-studio .primary-button:disabled {
   border-color: transparent;
   background: color-mix(in srgb, var(--text-3) 26%, var(--surface-1));
