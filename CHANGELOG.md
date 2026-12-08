@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.142 - 2026-12-08
+
+- Context menus keep the focused item visible when zoom changes. Escape brings the original row back into view.
+
 ## 1.11.141 - 2026-12-08
 
 - Staging and unstaging files keep keyboard focus in the Git panel.

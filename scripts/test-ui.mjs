@@ -60,6 +60,7 @@ import { testTaskCenterFocus } from "./test-task-center-focus.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testGitFirstCommit } from "./test-git-first-commit.mjs";
 import { testGitConflicts } from "./test-git-conflicts.mjs";
+import { testThreadMenuZoom } from "./test-thread-menu-zoom.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
 import { testProjectFileAttachments } from "./test-project-file-attachments.mjs";
 import { testFileNavigation, testFileSearchFocus, testLongFileNames } from "./test-file-navigation.mjs";
@@ -76,6 +77,7 @@ const focusedChecks = {
   "chat-copy": (page, base) => testChatCopy(page, base, capture),
   "nested-message-lists": (page, base) => testNestedMessageLists(page, base, capture),
   "thread-drag-scroll": (page, base) => testThreadDragScroll(page, base, capture),
+  "thread-menu-zoom": testThreadMenuZoom,
   "history-limit-refresh": testHistoryLimitRefresh,
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "git-conflicts": (page, base) => testGitConflicts(page, base, dataDir),
