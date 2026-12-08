@@ -2494,6 +2494,75 @@ textarea:focus {
 
 .approval-modal .modal-actions { flex-wrap: wrap; }
 
+.mcp-elicitation-modal {
+  width: min(600px, calc(100vw - 40px));
+  overflow-wrap: anywhere;
+}
+
+.mcp-elicitation-question {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+.mcp-elicitation-hint {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.mcp-elicitation-fields { display: grid; gap: 12px; }
+
+.mcp-field {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.mcp-elicitation-modal .mcp-field > label,
+.mcp-field legend {
+  display: block;
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.mcp-field :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm, 7px);
+  background: var(--surface-1);
+  color: var(--text-1);
+  font: inherit;
+}
+
+.mcp-field-options {
+  margin: 0;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 7px);
+}
+
+.mcp-elicitation-modal .mcp-field .mcp-field-option {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: 7px;
+  padding-block: 4px;
+  font-weight: 400;
+}
+
+.mcp-field-option input { margin: 1px 0 0; accent-color: var(--ai-accent); }
+.mcp-field-required { color: var(--text-2); }
+.mcp-elicitation-modal .mcp-field small { color: var(--text-2); }
+.mcp-elicitation-modal .mcp-field .mcp-field-error { color: var(--danger-accent); }
+
 :is(.approval-source, .confirm-thread-details) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

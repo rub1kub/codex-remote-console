@@ -48,6 +48,7 @@ import { testProfileSecretHint, testSecretStatus } from "./test-secret-status.mj
 import { testTransportRecovery } from "./test-transport-recovery.mjs";
 import { testConnectCancellation } from "./test-connect-cancellation.mjs";
 import { testApprovalInput } from "./test-approval-input.mjs";
+import { testMcpElicitation } from "./test-mcp-elicitation.mjs";
 import { testTerminalInput, testTerminalSessionClose } from "./test-terminal-input.mjs";
 import { testNewChatAfterDisconnect, testNewChatDraft } from "./test-new-chat-draft.mjs";
 import { testSkillMentions } from "./test-skill-mentions.mjs";
@@ -101,6 +102,7 @@ const focusedChecks = {
   "runtime-processes": (page, base) => testRuntimeProcesses(page, base, capture),
   "runtime-logs": (page, base) => testRuntimeLogs(page, base, capture),
   "mcp-runtime-status": (page, base) => testMcpRuntimeStatus(page, base, capture),
+  "mcp-elicitation": (page, base) => testMcpElicitation(page, base, dataDir, capture),
   "account-rate-limits": (page, base) => testAccountRateLimits(page, base, capture),
   "account-rate-limit-updates": (page, base) => testAccountRateLimitUpdates(page, base, dataDir, capture),
   "secret-status": (page, base) => testSecretStatus(page, base, capture),

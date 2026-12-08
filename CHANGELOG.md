@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.193 - 2026-12-08
+
+- Show who sent an MCP form, render its fields, and send an answer only after required fields are filled.
+
 ## 1.11.192 - 2026-12-08
 
 - Keep Git tabs and branch details readable at high zoom, with full names and a label for the current branch.

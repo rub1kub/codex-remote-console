@@ -71,6 +71,8 @@ import { FileMentionPicker } from "./FileMentionPicker";
 import { FileRowLabel } from "./FileRowLabel";
 import { FeedbackCopyButton, FileCopyActions, ReportCopyButton } from "./CopyActions";
 import { useApprovalGestures } from "./useApprovalGestures";
+import { McpElicitationPanel } from "./McpElicitationPanel";
+import { mcpElicitationMethod, parseMcpElicitation, type McpElicitationContent } from "./mcpElicitation";
 import { useTerminalInput } from "./useTerminalInput";
 import { TerminalOutputFilter } from "./terminalOutputFilter";
 import { useThreadOrders } from "./useThreadOrders";
@@ -1828,6 +1830,8 @@ export default function App() {
     };
   }, [isComposerMenuOpen]);
   const approvalRequest = approvalRequests[0] ?? null;
+  const mcpElicitation = useMemo(() => approvalRequest?.method === mcpElicitationMethod
+    ? parseMcpElicitation(approvalRequest.params) : null, [approvalRequest]);
   const commandApprovalReason = approvalRequest?.method === "item/commandExecution/requestApproval" ? approvalRequest.params?.reason : undefined;
 
   useLayoutEffect(() => {
@@ -3926,7 +3930,7 @@ export default function App() {
           "item/commandExecution/requestApproval",
           "item/fileChange/requestApproval",
           "item/permissions/requestApproval",
-          "mcpServer/elicitation/request"
+          mcpElicitationMethod
         ].includes(notificationMethod)
       ) {
         if (connectionRef.current === "idle") return;
@@ -3994,12 +3998,16 @@ export default function App() {
     return params.reason || "Codex ожидает решение.";
   }
 
-  function respondApproval(decision: "accept" | "acceptForSession" | "decline" | "cancel") {
+  function respondApproval(decision: "accept" | "acceptForSession" | "decline" | "cancel", content?: McpElicitationContent) {
     if (!approvalRequest || connectionRef.current === "idle" || wsRef.current?.readyState !== WebSocket.OPEN) return;
     const params = approvalRequest.params ?? {};
     let result: unknown = { decision };
 
-    if (approvalRequest.method.includes("permissions")) {
+    if (mcpElicitation) {
+      if (decision === "acceptForSession" || (decision === "accept" &&
+        (mcpElicitation.kind === "unsupported" || (mcpElicitation.kind === "form" && !content)))) return;
+      result = { action: decision, content: decision === "accept" ? content ?? null : null };
+    } else if (approvalRequest.method.includes("permissions")) {
       result =
         decision === "accept" || decision === "acceptForSession"
           ? {
@@ -4008,8 +4016,6 @@ export default function App() {
               strictAutoReview: false
             }
           : { permissions: {}, scope: "turn", strictAutoReview: false };
-    } else if (approvalRequest.method.includes("mcpServer")) {
-      result = { action: decision === "accept" || decision === "acceptForSession" ? "accept" : decision === "cancel" ? "cancel" : "decline" };
     }
 
     send({
@@ -4022,7 +4028,8 @@ export default function App() {
     if (taskId && taskId === activeWorkspaceTaskIdRef.current) {
       // This decision resolves a single action. Only a terminal turn event supplies its outcome.
       const next = approvalRequests.find(item => item !== approvalRequest && item.source.taskId === taskId);
-      const summary = next ? approvalTitle(next.method) : decision === "cancel" ? "Ожидаю результата остановки" :
+      const summary = next ? approvalTitle(next.method) : decision === "cancel" ?
+        (mcpElicitation ? "Запрос MCP отменён, задача продолжается" : "Ожидаю результата остановки") :
         decision === "decline" ? "Действие отклонено, задача продолжается" : "Работа продолжена";
       updateWorkspaceTask(taskId, { status: next ? "waiting" : "running", summary, unread: !!next });
       if (!next) setTaskActivity(summary);
@@ -5323,7 +5330,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-const appVersion = "1.11.192";
+const appVersion = "1.11.193";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}{enterToSendRecovery && " Enter добавляет новую строку в этом окне."}</span>
@@ -7331,11 +7338,12 @@ const appVersion = "1.11.192";
       )}
 
       {approvalRequest && renderLayer(
-        <DialogBackdrop key={JSON.stringify(approvalRequest.requestId)} label="Запрос подтверждения" className="modal-backdrop approval-backdrop">
-          <section className="profile-modal approval-modal">
+        <DialogBackdrop key={JSON.stringify(approvalRequest.requestId)}
+          label={mcpElicitation ? "Запрос данных MCP" : "Запрос подтверждения"} className="modal-backdrop approval-backdrop">
+          <section className={mcpElicitation ? "profile-modal approval-modal mcp-elicitation-modal" : "profile-modal approval-modal"}>
             <div className="modal-head">
               <div>
-                <h2>{approvalTitle(approvalRequest.method)}</h2>
+                <h2>{mcpElicitation?.kind === "url" ? "Ссылка от MCP-сервера" : approvalTitle(approvalRequest.method)}</h2>
                 <p>
                   {approvalRequest.source.projectPath || "Проект не указан"}
                   {approvalRequests.length > 1 ? ` · ещё ${approvalRequests.length - 1}` : ""}
@@ -7346,44 +7354,50 @@ const appVersion = "1.11.192";
               </button>
             </div>
             <dl className="approval-source" aria-label="Источник запроса">
+              {mcpElicitation && <><dt>MCP-сервер</dt><dd><bdi dir="auto">{mcpElicitation.serverName || "Имя не передано"}</bdi></dd></>}
               <dt>Чат</dt>
               <dd title={approvalRequest.source.threadId}>{approvalRequest.source.chat || "Сервер не указал чат"}</dd>
               {approvalRequest.source.task ? <><dt>Задача</dt><dd>{approvalRequest.source.task}</dd></> :
                 approvalRequest.source.turnId && <><dt>Ход</dt><dd>{approvalRequest.source.turnId}</dd></>}
             </dl>
-            {typeof commandApprovalReason === "string" && commandApprovalReason.trim() && (
-              <div className="approval-meta approval-reason">
-                <span>Причина запроса</span>
-                <p>{commandApprovalReason}</p>
-              </div>
-            )}
-            <div className="approval-body">
-              <ShieldAlert size={18} />
-              <pre>{approvalBody(approvalRequest)}</pre>
-            </div>
-            {approvalRequest.params?.cwd && (
-              <div className="approval-meta">
-                <span>Рабочая папка</span>
-                <code>{approvalRequest.params.cwd}</code>
-              </div>
-            )}
-            <div className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => respondApproval("decline")}>
-                Отклонить
-              </button>
-              <button type="button" className="secondary-button" onClick={() => respondApproval("cancel")}>
-                Остановить задачу
-              </button>
-              {!approvalRequest.method.includes("permissions") && (
-                <button type="button" className="secondary-button" onClick={() => respondApproval("acceptForSession")}>
-                  Разрешить на сессию
-                </button>
+            {mcpElicitation ? (
+              <McpElicitationPanel request={mcpElicitation} onAccept={content => respondApproval("accept", content)}
+                onDecline={() => respondApproval("decline")} onCancel={() => respondApproval("cancel")} />
+            ) : <>
+              {typeof commandApprovalReason === "string" && commandApprovalReason.trim() && (
+                <div className="approval-meta approval-reason">
+                  <span>Причина запроса</span>
+                  <p>{commandApprovalReason}</p>
+                </div>
               )}
-              <button type="button" className="primary-button" onClick={() => respondApproval("accept")}>
-                <Check size={15} />
-                Разрешить
-              </button>
-            </div>
+              <div className="approval-body">
+                <ShieldAlert size={18} />
+                <pre>{approvalBody(approvalRequest)}</pre>
+              </div>
+              {approvalRequest.params?.cwd && (
+                <div className="approval-meta">
+                  <span>Рабочая папка</span>
+                  <code>{approvalRequest.params.cwd}</code>
+                </div>
+              )}
+              <div className="modal-actions">
+                <button type="button" className="secondary-button" onClick={() => respondApproval("decline")}>
+                  Отклонить
+                </button>
+                <button type="button" className="secondary-button" onClick={() => respondApproval("cancel")}>
+                  Остановить задачу
+                </button>
+                {!approvalRequest.method.includes("permissions") && (
+                  <button type="button" className="secondary-button" onClick={() => respondApproval("acceptForSession")}>
+                    Разрешить на сессию
+                  </button>
+                )}
+                <button type="button" className="primary-button" onClick={() => respondApproval("accept")}>
+                  <Check size={15} />
+                  Разрешить
+                </button>
+              </div>
+            </>}
           </section>
         </DialogBackdrop>
       )}
