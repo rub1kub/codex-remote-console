@@ -39,6 +39,96 @@ export async function testFileNavigation(page, base, dataDir) {
   assert.equal(await panel.locator(".folder-error").count(), 0);
 }
 
+export async function testFilePreviewZoom(page, base, dataDir, capture) {
+  page.setDefaultTimeout(5000);
+  await page.setViewportSize({ width: 860, height: 620 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  const projectPath = await mkdtemp(path.join(dataDir, "file-preview-zoom-"));
+  const name = "Заметка.txt", firstLine = "Тест окончен";
+  await writeFile(path.join(projectPath, name), [firstLine, "Есть ответ", "Нет ошибок", "Готово"].join("\n"));
+  const saved = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Масштаб QA", projectPath } });
+  assert.equal(saved.status(), 201);
+  const { profile } = await saved.json();
+  await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
+    theme: "system", autoCheckUpdates: false, autoCheckAppUpdates: false, animations: false,
+  } } }));
+  const sends = [];
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+    if (request.type === "sendMessage") sends.push(request);
+  }));
+
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  const editor = page.locator(".composer textarea"), draft = "Черновик для предпросмотра";
+  await editor.fill(draft);
+  await editor.press("Home");
+  const commands = page.getByRole("button", { name: "Команды", exact: true });
+  await commands.click();
+  await page.getByRole("dialog", { name: "Команды", exact: true }).getByRole("button", { name: /Файлы проекта/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Файлы проекта", exact: true });
+  const modal = dialog.locator(".file-panel"), tree = dialog.locator(".file-tree-panel"), preview = dialog.locator(".file-preview-panel");
+  const row = tree.getByRole("button", { name, exact: true });
+  await row.press("Enter");
+  const content = preview.locator(".file-preview-content").filter({ hasText: firstLine });
+  await content.waitFor();
+  const attach = preview.getByRole("button", { name: "Вложить", exact: true });
+  const copy = preview.getByRole("button", { name: "Скопировать текст файла", exact: true });
+  const isFocused = locator => locator.evaluate(el => el === document.activeElement);
+  assert((await preview.boundingBox()).x > (await tree.boundingBox()).x, "Wide layout should keep tree and preview side by side");
+  await capture?.(dialog, "s200-01-file-preview-100");
+
+  // Effective CSS viewport of the same Electron window at 200%; don't close the panel.
+  await page.setViewportSize({ width: 430, height: 310 });
+  assert(await isFocused(row), "Changing viewport must not move focus off the open file");
+  await page.keyboard.press("Tab");
+  assert(await isFocused(attach), "Tab must reach the first preview action from the tree");
+  await page.keyboard.press("Shift+Tab");
+  assert(await isFocused(row), "Shift+Tab must return from preview to the open file");
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+  assert(await isFocused(copy), "Copy text must also be reachable from the tree");
+  await content.scrollIntoViewIfNeeded();
+
+  const reading = await content.evaluate((el, line) => {
+    const node = el.firstChild, offset = node.textContent.indexOf(line);
+    const range = document.createRange();
+    range.setStart(node, offset);
+    range.setEnd(node, offset + line.length);
+    const text = range.getBoundingClientRect();
+    const clips = [el, el.closest(".file-preview-panel"), el.closest(".file-panel")].map(clip => {
+      const left = clip.getBoundingClientRect().left + clip.clientLeft;
+      return { left, right: left + clip.clientWidth };
+    });
+    const left = Math.max(text.left, ...clips.map(clip => clip.left));
+    const right = Math.min(text.right, ...clips.map(clip => clip.right));
+    return { full: Math.round(text.width), visible: Math.round(Math.max(0, right - left)), overflow: el.scrollWidth - el.clientWidth };
+  }, firstLine);
+  const controls = await preview.getByRole("button").evaluateAll(buttons => buttons.map(button => {
+    const pane = button.closest(".file-preview-panel"), left = pane.getBoundingClientRect().left + pane.clientLeft;
+    const bounds = button.getBoundingClientRect();
+    return { label: button.textContent, clipped: Math.round(Math.max(0, left - bounds.left, bounds.right - (left + pane.clientWidth))) };
+  }));
+  const overflow = await modal.evaluate(el => el.scrollWidth - el.clientWidth);
+  const treeBounds = await tree.boundingBox(), previewBounds = await preview.boundingBox();
+  await capture?.(dialog, reading.visible === reading.full && controls.every(button => button.clipped <= 1)
+    ? "s200-03-file-preview-200-fixed" : "s200-02-file-preview-200-before");
+
+  assert(reading.visible >= reading.full - 1 && reading.overflow <= 1,
+    `Short line is clipped (${reading.visible} of ${reading.full} CSS px visible); clipped actions: ${JSON.stringify(controls)}`);
+  assert.deepEqual(controls.filter(button => button.clipped > 1), [], "Preview actions must not be clipped");
+  assert(overflow <= 1, `Dialog overflows horizontally by ${overflow} CSS px`);
+  assert(previewBounds.y >= treeBounds.y + treeBounds.height - 1 && Math.abs(previewBounds.x - treeBounds.x) <= 1,
+    "Narrow layout should put the preview below the file tree");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(await editor.inputValue(), draft);
+  assert.equal(await editor.evaluate(el => el.selectionStart), 0);
+  assert.deepEqual(sends, []);
+}
+
 export async function testFileSearchFocus(page, base, dataDir) {
   page.setDefaultTimeout(5000);
   const projectPath = await mkdtemp(path.join(dataDir, "file-search-focus-"));

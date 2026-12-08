@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.163 - 2026-12-08
+
+- The Files panel puts the preview below the file list when zoom or window size leaves too little room for both side by side.
+
 ## 1.11.162 - 2026-12-08
 
 - The Files panel keeps the current search mode, opened result, and preview line visible in forced-colors mode.

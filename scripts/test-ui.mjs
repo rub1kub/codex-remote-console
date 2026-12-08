@@ -67,7 +67,7 @@ import { testThreadMenuZoom } from "./test-thread-menu-zoom.mjs";
 import { testHistoryPageFocus } from "./test-history-page-focus.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
 import { testProjectFileAttachments } from "./test-project-file-attachments.mjs";
-import { testFileNavigation, testFileSearchFocus, testLongFileNames } from "./test-file-navigation.mjs";
+import { testFileNavigation, testFilePreviewZoom, testFileSearchFocus, testLongFileNames } from "./test-file-navigation.mjs";
 import { testAppUpdates } from "./test-app-updates.mjs";
 import { testProjectDestinations } from "./test-project-destinations.mjs";
 import { testProjectDirectoryFocus } from "./test-project-directory-focus.mjs";
@@ -101,6 +101,7 @@ const focusedChecks = {
   "thread-selection": (page, base) => testThreadSelection(page, base, capture),
   "project-chat-restore": testProjectChatRestore,
   "file-navigation": (page, base) => testFileNavigation(page, base, dataDir),
+  "file-preview-zoom": (page, base) => testFilePreviewZoom(page, base, dataDir, capture),
   "file-search-focus": (page, base) => testFileSearchFocus(page, base, dataDir),
   "file-long-names": (page, base) => testLongFileNames(page, base, dataDir),
   "project-file-attachments": (page, base) => testProjectFileAttachments(page, base, dataDir, capture),

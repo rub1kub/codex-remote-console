@@ -2855,6 +2855,35 @@ textarea:focus {
   padding: 5px;
 }
 
+@media (max-width: 520px) {
+  .file-panel .modal-head {
+    gap: 8px;
+  }
+
+  .file-panel .modal-head > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .file-panel .modal-head .icon-button {
+    flex-shrink: 0;
+  }
+
+  .file-browser-layout {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .file-tree-list {
+    max-height: min(300px, 36vh);
+  }
+
+  .file-preview-head > div:last-child {
+    min-width: 0;
+    justify-content: flex-start;
+  }
+}
+
 .content-match-group {
   display: grid;
   margin-bottom: 6px;
