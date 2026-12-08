@@ -16,7 +16,7 @@
   --line: rgba(0, 0, 0, 0.08);
   --line-strong: rgba(0, 0, 0, 0.16);
   --ai-accent: #007aff;
-  --ai-accent-strong: #0066d6;
+  --ai-accent-strong: #0062ce;
   --ai-accent-soft: rgba(0, 122, 255, 0.12);
   --connected-accent: #248a3d;
   --warning-accent: #c93400;
@@ -177,7 +177,7 @@ html.theme-snap *::after {
 .command-studio button:focus-visible,
 .command-studio [role="button"]:focus-visible,
 .app-portal.command-studio button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ai-accent) 72%, transparent);
+  outline: 2px solid var(--ai-accent-strong);
   outline-offset: 2px;
 }
 
@@ -1201,6 +1201,10 @@ html.theme-snap *::after {
   font-weight: 780;
 }
 
+.command-studio .message.assistant .message-avatar {
+  color: var(--ai-accent-strong);
+}
+
 .command-studio .message-body {
   min-width: 0;
   color: var(--text-1);
@@ -1400,7 +1404,7 @@ html.theme-snap *::after {
 }
 
 .command-studio .code-block-lang {
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 10px;
   font-weight: 740;
   letter-spacing: 0.06em;
@@ -1412,7 +1416,7 @@ html.theme-snap *::after {
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: var(--text-3);
+  color: var(--text-2);
   font-size: 11px;
   font-weight: 650;
   cursor: pointer;
@@ -1420,7 +1424,7 @@ html.theme-snap *::after {
 
 .command-studio .code-block-copy:hover {
   background: var(--surface-3);
-  color: var(--ai-accent);
+  color: var(--ai-accent-strong);
 }
 
 .command-studio .code-block .message-code {

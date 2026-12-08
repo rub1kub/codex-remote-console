@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 
 // Resolve the actual cascade, including translucent controls and color-mix().
 // Reading one canvas pixel keeps this independent of CSS serialization.
-export function paint(element) {
+export function paint(element, property = "color") {
   const style = getComputedStyle(element);
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   const layers = [];
-  for (let n = element; n; n = n.parentElement) layers.push(getComputedStyle(n).backgroundColor);
+  for (let n = property === "outlineColor" ? element.parentElement : element; n; n = n.parentElement) {
+    layers.push(getComputedStyle(n).backgroundColor);
+  }
   const fill = color => { ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1); };
   const luminance = () => {
     const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, c => {
@@ -19,11 +21,11 @@ export function paint(element) {
   };
   fill("white"); layers.reverse().forEach(fill);
   const bg = luminance();
-  fill(style.color);
+  fill(style[property]);
   const fg = luminance();
   return {
     contrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05),
-    fill: style.backgroundColor, ink: style.color,
+    fill: style.backgroundColor, ink: style[property],
     focusRing: element.matches(":focus-visible") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2
   };
 }
@@ -120,4 +122,92 @@ export async function testControlStates(page, url, capture) {
     await checkControl(page, confirm.getByRole("button", { name: "Удалить" }), name + " destructive");
     await confirm.getByRole("button", { name: "Отмена" }).click();
   }
+}
+
+export async function testAccentContrast(page, url, capture) {
+  page.setDefaultTimeout(5000);
+  const profile = { id: "contrast", name: "Цвет акцента", mode: "local", projectPath: "/fixture/accent" };
+  const thread = { id: "colors", name: "Читаемость", cwd: profile.projectPath, createdAt: 1, updatedAt: 1, source: "cli",
+    turns: [{ id: "a", status: "completed", items: [{ type: "agentMessage", id: "color-reply", text: "```text\nСтрока для проверки оформления.\n```" }] }],
+  };
+  let preferences = { theme: "light", accentColor: "", animations: false, autoCheckUpdates: false, autoCheckAppUpdates: false };
+  const sends = [];
+  await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", r => {
+    if (r.request().method() === "PATCH") preferences = { ...preferences, ...r.request().postDataJSON() };
+    return r.fulfill({ json: { preferences } });
+  });
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const q = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
+    if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (q.type === "listThreads") emit({ type: "threads", viewId: q.viewId, result: { data: [thread] } });
+    if (q.type === "readThread") emit({ type: "thread", viewId: q.viewId, result: { thread } });
+    if (q.type === "sendMessage") sends.push(q);
+  }));
+  await page.goto(url); await page.locator(".project-open").click(); await page.locator(".thread-main").click();
+  const copy = page.locator(".code-block-copy"), archive = page.locator(".search-filter-button");
+  const avatar = page.locator(".message.assistant .message-avatar");
+  await copy.waitFor();
+  const editor = page.locator(".composer textarea"), draft = "Черновик при смене цвета";
+  await editor.fill(draft);
+  const settings = page.getByRole("dialog", { name: "Настройки", exact: true });
+  const color = settings.getByLabel("Акцент", { exact: true });
+  const issues = [], measurements = [];
+  const waitPatch = key => page.waitForResponse(r => r.url().endsWith("/api/preferences") &&
+    r.request().method() === "PATCH" && Object.hasOwn(r.request().postDataJSON(), key));
+  const changeAppearance = async (choice, hex) => {
+    await page.getByRole("button", { name: "Настройки", exact: true }).click();
+    await settings.getByRole("button", { name: "Внешний вид", exact: true }).click();
+    if (choice && preferences.theme !== choice) {
+      const applied = waitPatch("theme");
+      await settings.getByRole("button", { name: { light: "Светлая", dark: "Темная", system: "Система" }[choice], exact: true }).click();
+      await applied;
+    }
+    if (hex !== undefined) {
+      const applied = waitPatch("accentColor");
+      if (hex) await color.fill(hex);
+      else await settings.getByRole("button", { name: "Сбросить цвета", exact: true }).click();
+      await applied;
+      assert.equal(preferences.accentColor, hex, "the choice itself must be saved without adjustment");
+      if (hex) assert.equal(await color.inputValue(), hex);
+    }
+    await page.keyboard.press("Escape"); await settings.waitFor({ state: "detached" });
+  };
+  const requireContrast = (data, min, label) => {
+    if (data.contrast < min) issues.push(`${label}: ${data.contrast.toFixed(2)}:1 < ${min}:1`);
+  };
+  const measure = async (mode, custom = false) => {
+    const hovered = [];
+    for (const [label, element, min] of [["copy", copy, 4.5], ["archive", archive, 3]]) {
+      await page.mouse.move(1, 1);
+      requireContrast(await element.evaluate(paint), min, `${mode} ${label} rest`);
+      await element.hover();
+      const hover = await element.evaluate(paint);
+      requireContrast(hover, min, `${mode} ${label} hover`);
+      hovered.push(hover.contrast.toFixed(2));
+      if (custom && capture) await capture(element, `accent-${mode}-${label}`);
+      await page.mouse.down();
+      try { requireContrast(await element.evaluate(paint), min, `${mode} ${label} pressed`); }
+      finally { await page.mouse.move(1, 1); await page.mouse.up(); }
+      await page.keyboard.press("Tab"); await element.focus();
+      const outline = await element.evaluate(paint, "outlineColor");
+      if (!outline.focusRing) issues.push(`${mode} ${label}: no keyboard outline`);
+      requireContrast(outline, 3, `${mode} ${label} outline`);
+      await element.blur();
+    }
+    requireContrast(await avatar.evaluate(paint), 4.5, `${mode} avatar`);
+    requireContrast(await page.locator(".code-block-lang").evaluate(paint), 4.5, `${mode} code language`);
+    measurements.push(`${mode} ${hovered.join("/")}`);
+  };
+
+  await measure("light");
+  await changeAppearance("light", "#fff4aa"); await measure("light-custom", true);
+  await changeAppearance("light", ""); await measure("light-reset");
+  await changeAppearance("dark"); await measure("dark");
+  await changeAppearance("dark", "#171717"); await measure("dark-custom", true);
+  await changeAppearance("dark", ""); await measure("dark-reset");
+  assert.equal(await editor.inputValue(), draft);
+  assert.deepEqual(sends, []);
+  assert.deepEqual(issues, []);
+  console.log("code copy/archive hover (contrast): " + measurements.join(", "));
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.134 - 2026-12-08
+
+- Keep code copy, archive, and keyboard focus visible with custom accent colors.
+
 ## 1.11.133 - 2026-12-08
 
 - Clearing a file search returns focus to the search field.

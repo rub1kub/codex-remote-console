@@ -1802,11 +1802,19 @@ redesign.css с меньшей специфичностью — проверят
 Темная и system-dark темы переопределяют полный набор tokens. Custom user
 colors прокидываются из preferences.
 
+Выбранный акцент хранится без изменений. Если оттенку не хватает контраста
+на обычных поверхностях темы, `src/themeColors.ts` подбирает его яркость
+отдельно для графики (`--ai-accent`) и текста/фокуса (`--ai-accent-strong`).
+Расчёт обновляется при смене цвета или темы; DOM не измеряется. Проверка
+`node scripts/test-ui.mjs --only=accent-contrast` измеряет фактические
+цвета «Копировать» и архива, в том числе при наведении, нажатии и фокусе.
+
 Окно и порталы используют одни классы кнопок внутри `.command-studio`.
 Фон и текст кнопки задаются парой; hover/pressed не должны менять выключенную
 кнопку. `scripts/test-control-states.mjs` проверяет результат CSS-каскада в
 Chromium: 4,5:1 для обычных надписей и 3:1 для самостоятельных иконок, в
-светлой, тёмной и системной темах. [Критерий W3C для текста](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html).
+светлой, тёмной и системной темах. [Контраст текста](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html),
+[контраст иконок и фокуса](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html).
 
 ### Motion/accessibility
 

@@ -7,7 +7,7 @@ import path from "node:path";
 import { chromium } from "playwright";
 import { testChat } from "./test-chat.mjs";
 import { testNestedMessageLists } from "./test-nested-message-lists.mjs";
-import { testControlStates } from "./test-control-states.mjs";
+import { testAccentContrast, testControlStates } from "./test-control-states.mjs";
 import { testReducedTransparency } from "./test-reduced-transparency.mjs";
 import { testThreadDragScroll, testThreadOrder } from "./test-thread-order.mjs";
 import { testThreadCalendar } from "./test-thread-calendar.mjs";
@@ -68,6 +68,8 @@ import { testTurnSteering } from "./test-turn-steering.mjs";
 import { testReviewLifecycle } from "./test-review-lifecycle.mjs";
 
 const focusedChecks = {
+  "control-states": (page, base) => testControlStates(page, base, capture),
+  "accent-contrast": (page, base) => testAccentContrast(page, base, capture),
   "chat-follow": (page, base) => testChat(page, base, capture, { stopAfterFollow: true }),
   "nested-message-lists": (page, base) => testNestedMessageLists(page, base, capture),
   "thread-drag-scroll": (page, base) => testThreadDragScroll(page, base, capture),
@@ -442,6 +444,6 @@ async function runFull() {
   await testProfileRemoval(removal, baseUrl);
   await removal.close();
   for (const [name, check] of Object.entries(focusedChecks)) {
-    if (name !== "chat-follow") await runFocused(check); // testChat above already checks following output.
+    if (name !== "chat-follow" && name !== "control-states") await runFocused(check);
   }
 }

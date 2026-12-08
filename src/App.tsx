@@ -57,6 +57,7 @@ import { threadDateGroup, useLocalCalendarDay } from "./threadCalendar";
 import { uiStorage, type DesktopUiState } from "./uiStorage";
 import { MessageContent } from "./messageMarkdown";
 import { ElapsedTime } from "./ElapsedTime";
+import { bubbleInk, readableAccent } from "./themeColors";
 import { useDialogFocus } from "./useDialogFocus";
 import { useProjectCommands } from "./useProjectCommands";
 import { useProjectInspection } from "./useProjectInspection";
@@ -519,14 +520,6 @@ const dateFormatter = new Intl.DateTimeFormat("ru", {
   });
 const formatDate = (seconds: number) => dateFormatter.format(seconds * 1000);
 const logFormatter = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-
-function bubbleInk(hex: string) {
-  const [r, g, b] = [1, 3, 5].map(i => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
-}
 
 function formatDuration(ms: number) {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
@@ -1873,6 +1866,8 @@ export default function App() {
     speedOptions.find((option) => option.value === responseSpeed)?.label ||
     "скорость";
   const colorFallbackIsDark = preferences.theme === "dark" || (preferences.theme === "system" && systemThemeIsDark);
+  const customAccent = useMemo(() => preferences.accentColor && readableAccent(preferences.accentColor, colorFallbackIsDark),
+    [preferences.accentColor, colorFallbackIsDark]);
   const accentPickerValue = preferences.accentColor || (colorFallbackIsDark ? "#0a84ff" : "#007aff");
   const connectionPickerValue = preferences.connectionColor || (colorFallbackIsDark ? "#30d158" : "#248a3d");
   const userMessagePickerValue = preferences.userMessageColor || (colorFallbackIsDark ? "#293546" : "#e8eff8");
@@ -4988,17 +4983,17 @@ export default function App() {
     .join(" ");
   const portalClassName = rootClassName.replace("app-shell", "app-portal");
   const themeTokenStyle = {
-    ...(preferences.accentColor
+    ...(customAccent
       ? {
-          "--ai-accent": preferences.accentColor,
-          "--ai-accent-strong": preferences.accentColor
+          "--ai-accent": customAccent.accent,
+          "--ai-accent-strong": customAccent.ink
         }
       : {}),
     ...(preferences.connectionColor ? { "--connected-accent": preferences.connectionColor } : {}),
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.133";
+  const appVersion = "1.11.134";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -8305,7 +8300,7 @@ export default function App() {
                     type="color"
                     value={accentPickerValue}
                     onChange={(event) => void updatePreferences({ accentColor: event.target.value })}
-                    title="Цвет активных элементов"
+                    title="Цвет активных элементов; яркость зависит от темы"
                   />
                 </label>
                 <label className="theme-color-field">
