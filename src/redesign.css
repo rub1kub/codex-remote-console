@@ -1154,6 +1154,8 @@ html.theme-snap *::after {
   box-shadow: var(--shadow-float);
 }
 .command-studio .history-earlier:hover, .command-studio .follow-output:hover, .command-studio .steer-button:hover { color: var(--text-1); border-color: var(--line-strong); }
+.command-studio .history-earlier[aria-disabled="true"] { color: var(--text-3); border-color: var(--line); cursor: not-allowed; transform: none; }
+.command-studio .history-earlier[aria-busy="true"] { cursor: progress; }
 .command-studio .reply-copy {
   display: inline-flex; align-items: center; gap: 5px; min-width: 28px; min-height: 28px; margin-top: 3px;
   padding: 3px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--text-2); cursor: pointer;

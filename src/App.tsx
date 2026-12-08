@@ -1568,6 +1568,8 @@ export default function App() {
 
   const wsRef = useRef<WebSocket | null>(null);
   const transcriptRef = useRef<HTMLDivElement | null>(null);
+  const historyEarlierRef = useRef<HTMLButtonElement | null>(null);
+  const olderPendingRef = useRef(false);
   const transcriptViewportHeight = useRef(0);
   const draftLayoutFrame = useRef<number | null>(null);
   const restoreClampedTail = useRef(false);
@@ -2491,16 +2493,28 @@ export default function App() {
     }
   }
 
+  function setHistoryPagePending(pending: boolean) {
+    olderPendingRef.current = pending;
+    setOlderPending(pending);
+  }
+
   function resetHistoryView() {
     viewId.current = ++viewSequence.current;
     setHistoryFailed(false);
     setHistoryError("");
     setOlderCursor(null);
-    setOlderPending(false);
+    setHistoryPagePending(false);
     setLoadingThreadId("");
     prependAnchor.current = null;
     followingRef.current = true;
     setFollowingOutput(true);
+  }
+
+  function loadOlderHistory() {
+    if (!activeThread || !olderCursor || olderPendingRef.current || connectionRef.current !== "connected" ||
+        wsRef.current?.readyState !== WebSocket.OPEN) return;
+    setHistoryPagePending(true);
+    send({ type: "olderTurns", threadId: activeThread.id, cursor: olderCursor, viewId: viewId.current });
   }
 
   function send(payload: { type: string; [key: string]: unknown }) {
@@ -3524,7 +3538,7 @@ export default function App() {
       if (!forked && message.viewId !== undefined && message.viewId !== viewId.current) return;
       setHistoryFailed(false);
       setHistoryError("");
-      setOlderPending(false);
+      setHistoryPagePending(false);
       setOlderCursor(message.result.nextCursor || null);
       setActiveThread(message.result.thread);
       setMessages(threadToMessages(message.result.thread));
@@ -3561,14 +3575,19 @@ export default function App() {
       if (message.viewId !== viewId.current || current?.id !== message.threadId) return;
       setHistoryError("");
       const earlier = threadToMessages({ ...current, turns: message.result.turns });
-      const anchor = transcriptRef.current?.querySelector(".turn-group");
+      const transcript = transcriptRef.current;
+      const anchor = transcript?.querySelector(".turn-group");
       if (anchor) prependAnchor.current = { element: anchor, viewportTop: anchor.getBoundingClientRect().top };
+      const button = historyEarlierRef.current;
+      if (olderPendingRef.current && button && transcript?.ownerDocument.activeElement === button) {
+        transcript.focus({ preventScroll: true });
+      }
       setMessages((items) => {
         const present = new Set(items.map((m) => m.id));
         return [...earlier.filter((m) => !present.has(m.id)), ...items];
       });
       setOlderCursor(message.result.nextCursor);
-      setOlderPending(false);
+      setHistoryPagePending(false);
       return;
     }
 
@@ -3696,7 +3715,7 @@ export default function App() {
       }
       if (message.viewId !== undefined) {
         if (message.viewId !== viewId.current) return;
-        if (message.operation === "olderTurns") setOlderPending(false);
+        if (message.operation === "olderTurns") setHistoryPagePending(false);
         else {
           setLoadingThreadId("");
           setHistoryFailed(message.operation === "readThread");
@@ -5002,7 +5021,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.142";
+  const appVersion = "1.11.143";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5999,8 +6018,9 @@ export default function App() {
             </div>
           ) : (
             <>
-              {olderCursor && activeThread && <button className="history-earlier" disabled={olderPending || connection !== "connected"}
-                onClick={() => { setOlderPending(true); send({ type: "olderTurns", threadId: activeThread.id, cursor: olderCursor, viewId: viewId.current }); }}>
+              {olderCursor && activeThread && <button ref={historyEarlierRef} type="button" className="history-earlier"
+                aria-disabled={olderPending || connection !== "connected"} aria-busy={olderPending || undefined}
+                tabIndex={olderPending || connection !== "connected" ? -1 : undefined} onClick={loadOlderHistory}>
                 {olderPending ? <Loader2 size={14} className="spin" /> : <History size={14} />}
                 {olderPending ? "Загружаю историю…" : "Предыдущие сообщения"}
               </button>}

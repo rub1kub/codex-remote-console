@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.143 - 2026-12-08
+
+- Keep reading with PageUp and Home after loading earlier messages.
+
 ## 1.11.142 - 2026-12-08
 
 - Context menus keep the focused item visible when zoom changes. Escape brings the original row back into view.
