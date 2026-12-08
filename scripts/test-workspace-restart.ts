@@ -21,7 +21,8 @@ const task = (id: string, status: WorkspaceTaskRecord["status"], startedAt?: num
 try {
   const first = openWorkspaceView();
   const tasks = [task("active", "running", 2), task("approval", "waiting", 2), task("queued", "waiting"),
-    { ...task("done", "completed", 2), completedAt: 3 }, { ...task("failed", "failed", 2), completedAt: 3 }];
+    { ...task("done", "completed", 2), completedAt: 3, chatTitle: "  Модуль оплаты  " },
+    { ...task("failed", "failed", 2), completedAt: 3 }];
   const drafts = { "qa:chat": { text: "Не отправлять", updatedAt: 4 } };
   assert(first.save({ ...first.initial, tasks, drafts }));
   const secondWindow = openWorkspaceView();
@@ -33,6 +34,8 @@ try {
   assert(reopened.initial.tasks.slice(0, 3).every(t => !t.completedAt));
   assert.deepEqual(reopened.initial.drafts, drafts);
   assert.deepEqual(reopened.initial.tasks.slice(3), secondWindow.initial.tasks.slice(3));
+  assert.equal(reopened.initial.tasks[3].chatTitle, "Модуль оплаты");
+  assert.equal(reopened.initial.tasks[4].chatTitle, undefined);
   const next = task("new", "running", 5);
   assert(reopened.save({ ...reopened.initial, tasks: [next, ...reopened.initial.tasks] }));
   assert.deepEqual(openWorkspaceView().initial.tasks.map(t => t.status), ["running", "unconfirmed", "unconfirmed", "interrupted", "completed", "failed"]);

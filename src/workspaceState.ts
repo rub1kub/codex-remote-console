@@ -46,6 +46,7 @@ export type WorkspaceTaskRecord = {
   id: string;
   profileId: string;
   threadId?: string;
+  chatTitle?: string;
   title: string;
   path?: string;
   status: WorkspaceTaskStatus;
@@ -201,7 +202,11 @@ function parseTask(value: unknown): WorkspaceTaskRecord | null {
   const metrics = parseMetrics(value.metrics);
   const checkpoint = parseCheckpoint(value.checkpoint);
   const summary = cleanString(value.summary, MAX_SUMMARY_LENGTH);
-  if (threadId) task.threadId = threadId;
+  if (threadId) {
+    task.threadId = threadId;
+    const chatTitle = cleanString(value.chatTitle, MAX_LABEL_LENGTH);
+    if (chatTitle) task.chatTitle = chatTitle;
+  }
   if (path) task.path = path;
   if (startedAt !== undefined) task.startedAt = startedAt;
   if (completedAt !== undefined) task.completedAt = completedAt;

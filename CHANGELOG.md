@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.166 - 2026-12-08
+
+- Task cards show the chat and project, so you can tell identically titled tasks apart before opening them.
+
 ## 1.11.165 - 2026-12-08
 
 - Cancel a pending project connection without waiting for it to time out. You can then retry or choose another project.

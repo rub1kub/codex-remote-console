@@ -3254,7 +3254,8 @@ export default function App() {
     if ((!text.trim() && inputItems.length === 0) || connectionRef.current !== "connected") return;
 
     const profileId = selectedProfileIdRef.current;
-    const threadId = activeThreadRef.current?.id;
+    const chat = workspaceTaskChatContext(profileId, activeThreadRef.current);
+    const { threadId } = chat;
     const outgoing = { chatKey: workspaceChatKey(profileId, threadId ?? "new"), text, attachments: taskAttachments, phase: "checkpoint" as const };
     pendingSends.current.set(workspaceTaskId, outgoing);
     const title = previewText(text || attachmentSummary(taskAttachments) || "Вложения");
@@ -3262,7 +3263,7 @@ export default function App() {
     upsertWorkspaceTask({
       id: workspaceTaskId,
       profileId,
-      threadId,
+      ...chat,
       title,
       path: selectedProfileRef.current?.projectPath,
       status: "running",
@@ -3342,7 +3343,7 @@ export default function App() {
     upsertWorkspaceTask({
       id: workspaceTaskId,
       profileId: selectedProfileIdRef.current,
-      threadId: activeThreadRef.current?.id,
+      ...workspaceTaskChatContext(selectedProfileIdRef.current, activeThreadRef.current),
       title,
       path: selectedProfileRef.current?.projectPath,
       status: "waiting",
@@ -3585,6 +3586,7 @@ export default function App() {
       const nextThreads = message.result.data || [];
       setListStatus({ phase: "ready" });
       setThreads(nextThreads);
+      rememberWorkspaceTaskChatNames(selectedProfileIdRef.current, nextThreads);
       setActiveThread((current) => {
         if (!current) return current;
         const refreshed = nextThreads.find((thread) => thread.id === current.id);
@@ -3624,6 +3626,7 @@ export default function App() {
         adoptCreatedDraft(creation.profileId, message.result.thread.id);
       }
       if (!forked && message.viewId !== undefined && message.viewId !== viewId.current) return;
+      rememberWorkspaceTaskChatNames(selectedProfileIdRef.current, [message.result.thread]);
       setHistoryFailed(false);
       setHistoryError("");
       setHistoryPagePending(false);
@@ -3985,7 +3988,7 @@ export default function App() {
         const key = workspaceChatKey(selectedProfileIdRef.current, params.thread.id);
         const newKey = workspaceChatKey(selectedProfileIdRef.current, "new");
         replaceQueue(taskQueueRef.current.map(t => t.chatKey === newKey ? { ...t, chatKey: key } : t));
-        updateWorkspaceTask(activeWorkspaceTaskIdRef.current, { threadId: params.thread.id });
+        updateWorkspaceTask(activeWorkspaceTaskIdRef.current, workspaceTaskChatContext(selectedProfileIdRef.current, params.thread));
       }
       // Only a list reply can add a server match to a search or archived view.
       if (!listScope.current?.term.trim() && !listScope.current?.archived) {
@@ -4411,6 +4414,38 @@ export default function App() {
     }));
   }
 
+  function workspaceTaskChatContext(profileId: string, thread: CodexThread | null) {
+    const chatTitle = thread && (metadataByProfile[profileId]?.[thread.id]?.title || thread.name || thread.preview)?.trim();
+    return { threadId: thread?.id, chatTitle: chatTitle || undefined };
+  }
+
+  function rememberWorkspaceTaskChatNames(profileId: string, items: readonly CodexThread[]) {
+    if (!items.length || !workspaceStateRef.current.tasks.some(task => task.profileId === profileId && task.threadId)) return;
+    const names = new Map<string, string>();
+    for (const thread of items) {
+      const { chatTitle } = workspaceTaskChatContext(profileId, thread);
+      if (chatTitle) names.set(thread.id, chatTitle);
+    }
+    if (!names.size) return;
+    setWorkspaceState(current => {
+      let changed = false;
+      const tasks = current.tasks.map(task => {
+        const chatTitle = task.profileId === profileId && task.threadId ? names.get(task.threadId) : undefined;
+        if (!chatTitle || chatTitle === task.chatTitle) return task;
+        changed = true;
+        return { ...task, chatTitle };
+      });
+      return changed ? { ...current, tasks } : current;
+    });
+  }
+
+  function workspaceTaskChatName(task: WorkspaceTaskRecord) {
+    const { profileId, threadId } = task;
+    if (!threadId) return undefined;
+    return metadataByProfile[profileId]?.[threadId]?.title?.trim() || task.chatTitle ||
+      workspaceState.openTabs.find(tab => tab.profileId === profileId && tab.threadId === threadId)?.title;
+  }
+
   function updateWorkspaceTask(taskId: string, patch: Partial<WorkspaceTaskRecord>) {
     if (!taskId) return;
     setWorkspaceState((current) => ({
@@ -4439,7 +4474,7 @@ export default function App() {
     if (activateWorkspaceTab({
       profileId: task.profileId,
       threadId: task.threadId,
-      title: task.title,
+      title: workspaceTaskChatName(task) || "Чат",
       path: task.path || ""
     })) setTaskCenterOpen(false);
   }
@@ -4703,7 +4738,7 @@ export default function App() {
       if (!(composerKey in old)) return old;
       const next = { ...old }; delete next[composerKey]; return next;
     });
-    upsertWorkspaceTask({ id, profileId: selectedProfileId, threadId: activeThread?.id,
+    upsertWorkspaceTask({ id, profileId: selectedProfileId, ...workspaceTaskChatContext(selectedProfileId, activeThread),
       path: selectedProfile?.projectPath, title: "Ревью изменений", status: "running",
       createdAt: now, updatedAt: now, startedAt: now, unread: false });
     activeTaskIdentityRef.current = { threadId: activeThread?.id };
@@ -5196,7 +5231,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.165";
+  const appVersion = "1.11.166";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -8236,6 +8271,10 @@ export default function App() {
           onSelectTask={selectWorkspaceTask}
           onMarkRead={markWorkspaceTaskRead}
           onMarkAllRead={markAllWorkspaceTasksRead}
+          getTaskContext={task => {
+            const profile = profiles.find(item => item.id === task.profileId);
+            return { chat: workspaceTaskChatName(task), project: profile ? projectTitleOf(profile) : undefined };
+          }}
           getDraftContext={task => {
             const profile = profiles.find(item => item.id === task.profileId);
             return { project: profile ? projectTitleOf(profile) : task.path || "Исходный проект", text: workspaceDraft(task.profileId) };

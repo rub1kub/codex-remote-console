@@ -29,6 +29,7 @@ export type TaskCenterProps = {
   onSelectTask?: (task: WorkspaceTaskRecord) => void;
   onMarkRead?: (taskId: string) => void;
   onMarkAllRead?: () => void;
+  getTaskContext: (task: WorkspaceTaskRecord) => { project?: string; chat?: string };
   getDraftContext?: (task: WorkspaceTaskRecord) => { project: string; text: string };
   className?: string;
   style?: CSSProperties;
@@ -161,6 +162,7 @@ export function TaskCenter({
   onSelectTask,
   onMarkRead,
   onMarkAllRead,
+  getTaskContext,
   getDraftContext,
   className,
   style
@@ -308,6 +310,11 @@ export function TaskCenter({
           const metrics = metricLabels(task);
           const missingProfile = !availableProfileIds.has(task.profileId);
           const opensChat = !missingProfile && Boolean(task.threadId);
+          const context = getTaskContext(task);
+          const chat = context.chat || (task.threadId && (
+            task.threadId.length > 8 ? `…${task.threadId.slice(-8)}` : task.threadId
+          ));
+          const contextLabel = [chat && `Чат: ${chat}`, context.project && `Проект: ${context.project}`].filter(Boolean).join(" · ");
           const summary = task.status === "unconfirmed"
             ? opensChat ? "Приложение было закрыто до получения результата. Проверьте историю чата." : "Приложение было закрыто до получения результата."
             : task.summary;
@@ -341,6 +348,7 @@ export function TaskCenter({
               <span style={{ display: "grid", width: 22, height: 22, placeItems: "center" }}><StatusIcon status={task.status} /></span>
               <span style={{ display: "grid", minWidth: 0, gap: 4 }}>
                 <strong style={{ overflow: "hidden", fontSize: 12, lineHeight: 1.35, textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{task.title}</strong>
+                {contextLabel && <span className="task-center-context" title={contextLabel}>{contextLabel}</span>}
                 {summary && (
                   <span style={{ display: "-webkit-box", overflow: "hidden", fontSize: 11, lineHeight: 1.35, WebkitBoxOrient: "vertical", WebkitLineClamp: expanded ? undefined : 2, ...mutedStyle }}>{summary}</span>
                 )}
