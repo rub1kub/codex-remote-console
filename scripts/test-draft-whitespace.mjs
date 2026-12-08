@@ -45,5 +45,40 @@ export async function testDraftWhitespace(page, base) {
   await users.filter({ hasText: "second()" }).waitFor();
   await page.locator(".task-status-main").filter({ hasText: "Начинаю задачу" }).waitFor();
   assert.equal(sends.length, 2); assert.equal(sends[1].text, queued); assert.equal(sends[1].input[0].text, queued);
-  assert.equal(await users.last().textContent(), queued); done(2);
+  assert.equal(await users.last().textContent(), queued);
+
+  const pending = ["\tПервое задание  ", "  Второе задание"], later = "Текущий черновик";
+  const names = ["первая-заметка.txt", "вторая-заметка.txt"];
+  const chip = name => page.locator(".attachment-chip").filter({ hasText: name });
+  for (const [index, text] of pending.entries()) {
+    await editor.fill(text);
+    await page.locator('.composer-box input[type="file"]').setInputFiles({
+      name: names[index], mimeType: "text/plain", buffer: Buffer.from(text),
+    });
+    await chip(names[index]).waitFor();
+    await page.locator(".send-button.queue").click();
+    await page.getByText(`В очереди ${index + 1}`, { exact: true }).waitFor();
+  }
+  await editor.fill(later);
+  const restore = page.getByRole("button", { name: "Вернуть в черновик", exact: true });
+  const restored = [...pending, later].join("\n\n");
+  await restore.focus();
+  await page.keyboard.down("Enter");
+  try {
+    await restore.waitFor({ state: "detached" });
+    assert.equal(await editor.inputValue(), restored);
+    assert(await editor.evaluate(el => el === document.activeElement), "restoring the queue lost editor focus");
+    await page.keyboard.down("Enter"); // The same key is still held when the editor receives focus.
+  } finally {
+    await page.keyboard.up("Enter");
+  }
+  assert.equal(await restore.count(), 0, "holding Enter queued the restored draft again");
+  assert.equal(await editor.inputValue(), restored);
+  await page.keyboard.type("x");
+  assert.equal(await editor.inputValue(), restored + "x");
+  for (const name of names) assert.equal(await chip(name).count(), 1);
+  assert.equal(await page.locator(".attachment-chip").count(), 2);
+  done(2);
+  await page.locator(".composer .send-button:not(.queue):not(.stop)").waitFor();
+  assert.equal(sends.length, 2, "returning a queue to the editor sent a new turn");
 }

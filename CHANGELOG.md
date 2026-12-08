@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.153 - 2026-12-08
+
+- Returning the queue to the draft focuses the editor. Holding Enter won't queue the restored draft again.
+
 ## 1.11.152 - 2026-12-08
 
 - The delete confirmation shows the chat's last update and source so chats with the same title can be told apart.

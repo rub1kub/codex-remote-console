@@ -5075,7 +5075,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.152";
+  const appVersion = "1.11.153";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6245,7 +6245,11 @@ export default function App() {
             >
               Прервать и отправить
             </button>
-            <button type="button" onClick={clearQueuedContext}>Вернуть в черновик</button>
+            <button type="button" onClick={event => {
+              const returnFocus = event.currentTarget === document.activeElement;
+              clearQueuedContext();
+              if (returnFocus) composerInputRef.current?.focus({ preventScroll: true });
+            }}>Вернуть в черновик</button>
           </div>
         )}
 
@@ -6354,7 +6358,8 @@ export default function App() {
               onKeyDown={(event) => {
                 if (preferences.enterToSend && event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
                   event.preventDefault();
-                  submit(event);
+                  // A button can hand focus back before the user releases Enter.
+                  if (!event.repeat) submit(event);
                 }
               }}
             />
