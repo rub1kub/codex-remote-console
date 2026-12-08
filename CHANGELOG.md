@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.141 - 2026-12-08
+
+- Staging and unstaging files keep keyboard focus in the Git panel.
+
 ## 1.11.140 - 2026-12-08
 
 - The Git panel explains why conflicts block a commit. Unresolved files no longer count as staged.

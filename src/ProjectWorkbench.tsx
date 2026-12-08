@@ -529,6 +529,8 @@ export function ProjectWorkbench({
   const allFilesSelected = selectablePaths.length > 0 && selectablePaths.every((path) => selectedPaths.includes(path));
   const stagedSelection = gitStatus?.files.filter(file => file.staged && selectedPaths.includes(file.path)) ?? [];
   const unstagedSelection = gitStatus?.files.filter(file => file.unstaged && selectedPaths.includes(file.path)) ?? [];
+  const stageDisabled = !unstagedSelection.length || gitAction !== null;
+  const unstageDisabled = !stagedSelection.length || gitAction !== null;
   const stagedCount = gitStatus?.files.filter((file) => file.staged).length ?? 0;
   const hasUnresolvedConflicts = gitStatus?.files.some(file => file.kind === "unmerged") ?? false;
   const gitBranch = gitStatus?.branch;
@@ -608,7 +610,7 @@ export function ProjectWorkbench({
     if (!focusRoot) return;
     const focusable = Array.from(focusRoot.querySelectorAll<HTMLElement>(
       "button:not([disabled]), input:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex='-1'])"
-    )).filter((element) => !element.hasAttribute("hidden"));
+    )).filter((element) => element.tabIndex >= 0 && !element.hasAttribute("hidden"));
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -947,7 +949,8 @@ export function ProjectWorkbench({
                         type="button"
                         className="secondary-button"
                         onClick={() => void updateIndex("stage", unstagedSelection)}
-                        disabled={!unstagedSelection.length || Boolean(gitAction)}
+                        aria-disabled={stageDisabled || undefined}
+                        tabIndex={stageDisabled ? -1 : undefined}
                       >
                         {gitAction === "stage" ? <Loader2 className="spin" size={14} /> : <GitCommitHorizontal size={14} />}
                         В индекс {unstagedSelection.length || ""}
@@ -956,7 +959,8 @@ export function ProjectWorkbench({
                         type="button"
                         className="secondary-button"
                         onClick={() => void updateIndex("unstage", stagedSelection)}
-                        disabled={!stagedSelection.length || Boolean(gitAction)}
+                        aria-disabled={unstageDisabled || undefined}
+                        tabIndex={unstageDisabled ? -1 : undefined}
                       >
                         {gitAction === "unstage" ? <Loader2 className="spin" size={14} /> : <RotateCcw size={14} />}
                         Убрать {stagedSelection.length || ""}

@@ -2553,6 +2553,14 @@ html.theme-snap *::after {
 .app-portal.command-studio .project-workbench-toolbar-actions .icon-button[aria-disabled="true"] {
   cursor: progress;
 }
+.app-portal.command-studio .project-workbench-selection-actions button[aria-disabled="true"] {
+  border-color: var(--line);
+  background: var(--surface-1);
+  color: var(--text-3);
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
 .app-portal.command-studio .project-workbench :is(.project-workbench-branch-summary span, .project-workbench-section-title span,
   .project-workbench-muted, .project-workbench-status-code, .project-workbench-form-meta, .project-workbench-editor-meta) {
   color: var(--text-2);

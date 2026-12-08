@@ -12,7 +12,9 @@ export async function testGitFirstCommit(page, base, dataDir) {
   const res = await page.request.post(base + "/api/profiles", { data: { mode: "local", name: "Первый коммит QA", projectPath } });
   assert(res.ok()); const { profile } = await res.json();
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
-  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
+  await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: {
+    autoCheckUpdates: false, autoCheckAppUpdates: false, animations: false,
+  } } }));
   await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
     const q = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
     if (q.type === "connect") emit({ type: "connection", status: "connected", profile });
@@ -20,11 +22,23 @@ export async function testGitFirstCommit(page, base, dataDir) {
   }));
   const pushes = [];
   page.on("request", r => { if (new URL(r.url()).pathname === "/api/project/git/push") pushes.push(r); });
+  const indexRequests = [], held = new Map(), focusIssues = [];
+  await page.route(/\/api\/project\/git\/(?:stage|unstage)$/, async route => {
+    const operation = new URL(route.request().url()).pathname.split("/").at(-1);
+    indexRequests.push({ operation, paths: route.request().postDataJSON().paths });
+    const pending = held.get(operation);
+    if (pending) {
+      held.delete(operation);
+      await pending;
+    }
+    await route.continue();
+  });
   await page.goto(base); await page.locator(".project-open").click();
   const draft = page.locator(".composer textarea");
   await draft.fill("Мой черновик");
   await page.keyboard.press("Control+Shift+g");
   const panel = page.getByRole("tabpanel", { name: "Git", exact: true });
+  const workbench = page.locator(".project-workbench"), busy = page.locator('.project-workbench[aria-busy="true"]');
   await panel.getByText("Статус Git не загружен.", { exact: true }).waitFor();
   const push = panel.getByRole("button", { name: "Push", exact: true });
   assert.equal(await push.count(), 0);
@@ -47,13 +61,47 @@ export async function testGitFirstCommit(page, base, dataDir) {
   git("remote", "add", "origin", remote);
 
   const selection = panel.getByLabel("Выбрать " + file, { exact: true });
+  const stage = panel.getByRole("button", { name: /^В индекс(?: 1)?$/ });
+  const unstage = panel.getByRole("button", { name: /^Убрать(?: 1)?$/ });
+  const focusState = button => button.evaluate(el => el === document.activeElement
+    ? (el.matches(":focus-visible") ? "visible focus" : "hidden focus")
+    : document.activeElement?.tagName);
+  async function applyWithKeyboard(button, operation, key, done) {
+    let release;
+    held.set(operation, new Promise(resolve => { release = resolve; }));
+    try {
+      const request = page.waitForRequest(r => new URL(r.url()).pathname === "/api/project/git/" + operation);
+      await button.press(key);
+      await request;
+      await busy.waitFor();
+      const pendingFocus = await focusState(button);
+      if (pendingFocus !== "visible focus") focusIssues.push(operation + " pending: " + pendingFocus);
+      assert(await button.isDisabled());
+      await page.keyboard.press(key);
+    } finally {
+      held.delete(operation);
+      release();
+    }
+    await page.getByText(done, { exact: true }).waitFor();
+    await busy.waitFor({ state: "detached" });
+    const returnedFocus = await focusState(button);
+    if (returnedFocus !== "visible focus") focusIssues.push(operation + " complete: " + returnedFocus);
+    assert(await button.isDisabled());
+  }
   await selection.check();
-  const stage = panel.getByRole("button", { name: "В индекс 1", exact: true });
-  await stage.click();
-  await page.getByText("Добавлено в индекс: 1.", { exact: true }).waitFor();
+  await applyWithKeyboard(stage, "stage", "Enter", "Добавлено в индекс: 1.");
+  await page.keyboard.press("Tab");
+  if (!await workbench.evaluate(el => el.contains(document.activeElement))) focusIssues.push("Tab left the modal");
   await selection.check();
-  await panel.getByRole("button", { name: "Убрать 1", exact: true }).click();
-  await page.getByText("Убрано из индекса: 1.", { exact: true }).waitFor();
+  await applyWithKeyboard(unstage, "unstage", "Space", "Убрано из индекса: 1.");
+  await page.keyboard.press("Escape");
+  if (await panel.isVisible()) {
+    focusIssues.push("Escape did not close the panel after unstaging");
+    await workbench.getByRole("button", { name: "Закрыть панель проекта" }).click();
+  }
+  await panel.waitFor({ state: "detached" });
+  assert.equal(await draft.inputValue(), "Мой черновик");
+  await draft.focus(); await page.keyboard.press("Control+Shift+g");
   assert.equal(git("diff", "--cached", "--name-only", "-z"), "");
   assert.equal(await readFile(path.join(projectPath, file), "utf8"), "локальный текст\n");
   await selection.check(); await stage.click();
@@ -103,5 +151,7 @@ export async function testGitFirstCommit(page, base, dataDir) {
   await page.keyboard.press("Escape"); await panel.waitFor({ state: "detached" });
   assert.equal(await draft.inputValue(), "Мой черновик");
   assert.deepEqual(pushes, []);
+  assert.deepEqual(indexRequests, ["stage", "unstage", "stage"].map(operation => ({ operation, paths: [file] })));
   assert.equal(git("--git-dir=" + remote, "for-each-ref").trim(), "");
+  assert.deepEqual(focusIssues, []);
 }
