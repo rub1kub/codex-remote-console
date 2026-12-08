@@ -1427,6 +1427,10 @@ html.theme-snap *::after {
   color: var(--ai-accent-strong);
 }
 
+.command-studio :is(.code-block-copy, .reply-copy)[aria-disabled="true"] {
+  cursor: progress;
+}
+
 .command-studio .code-block .message-code {
   border-top-left-radius: 0;
   border-top-right-radius: 0;

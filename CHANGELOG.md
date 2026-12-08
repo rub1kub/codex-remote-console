@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.135 - 2026-12-08
+
+- Code and reply copy buttons wait for the clipboard before accepting another press.
+
 ## 1.11.134 - 2026-12-08
 
 - Keep code copy, archive, and keyboard focus visible with custom accent colors.

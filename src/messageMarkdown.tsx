@@ -49,17 +49,33 @@ function highlightedCode(code: string, language: string, keyPrefix: string): Rea
 }
 
 function CopyText({ text, label, compact = false }: { text: string; label: string; compact?: boolean }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const [state, setState] = useState<"idle" | "pending" | "copied" | "failed">("idle");
+  const pending = useRef<symbol | null>(null);
   const timer = useRef<number>();
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const title = state === "copied" ? "Скопировано" : state === "failed" ? "Не удалось скопировать" : label;
+  useEffect(() => () => {
+    pending.current = null;
+    window.clearTimeout(timer.current);
+  }, []);
+
+  async function copy() {
+    if (pending.current) return;
+    // Lock synchronously; another activation can arrive before React renders pending.
+    const request = Symbol();
+    pending.current = request;
+    window.clearTimeout(timer.current);
+    setState("pending");
+    let result: "copied" | "failed";
+    try { await navigator.clipboard.writeText(text); result = "copied"; }
+    catch { result = "failed"; }
+    if (pending.current !== request) return;
+    pending.current = null;
+    setState(result);
+    timer.current = window.setTimeout(() => setState("idle"), 1800);
+  }
+
+  const title = state === "pending" ? "Копирую…" : state === "copied" ? "Скопировано" : state === "failed" ? "Не удалось скопировать" : label;
   return <button type="button" className={compact ? "reply-copy" : "code-block-copy"} title={title} aria-label={title}
-    onClick={async () => {
-      try { await navigator.clipboard.writeText(text); setState("copied"); }
-      catch { setState("failed"); }
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setState("idle"), 1800);
-    }}>
+    aria-disabled={state === "pending"} onClick={() => void copy()}>
     {compact && (state === "copied" ? <Check size={14} /> : <Copy size={14} />)}
     {(!compact || state !== "idle") && title}
   </button>;
