@@ -2581,7 +2581,7 @@ html.theme-snap *::after {
   overflow-wrap: anywhere;
 }
 
-.app-portal.command-studio .profile-transfer-card .secondary-button[aria-disabled="true"] {
+.app-portal.command-studio :is(.profile-transfer-card, .mcp-panel .panel-toolbar) .secondary-button[aria-disabled="true"] {
   border-color: var(--line);
   background: var(--surface-1);
   color: var(--text-3);

@@ -3,14 +3,19 @@ import { EventEmitter, once } from "node:events";
 
 export async function testMcpRuntimeStatus(page, base, capture) {
   page.setDefaultTimeout(4500);
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   const profile = { id: "mcp-fixture", name: "Проверка MCP", mode: "local", projectPath: "/fixture/mcp" };
   const name = "fixture-local";
   const configured = [{ name, raw: name, status: "enabled" }];
   const requests = new EventEmitter();
-  let emit, servers = [];
+  let emit, servers = [], shellReads = 0, shellGate;
   await page.route("**/api/profiles", r => r.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/preferences", r => r.fulfill({ json: { preferences: { autoCheckUpdates: false, autoCheckAppUpdates: false } } }));
-  await page.route("**/api/codex/mcp", r => r.fulfill({ json: { mcp: { servers, raw: "", exitCode: 0 } } }));
+  await page.route("**/api/codex/mcp", async route => {
+    shellReads++;
+    if (shellGate) await shellGate;
+    return route.fulfill({ json: { mcp: { servers, raw: "", exitCode: 0 } } });
+  });
   await page.routeWebSocket("**/ws", socket => {
     emit = payload => socket.send(JSON.stringify(payload));
     socket.onMessage(raw => {
@@ -22,6 +27,9 @@ export async function testMcpRuntimeStatus(page, base, capture) {
   });
   const dialog = page.getByRole("dialog", { name: "MCP серверы", exact: true });
   const refresh = dialog.getByRole("button", { name: "Обновить", exact: true });
+  const add = dialog.getByRole("button", { name: "Добавить", exact: true });
+  const close = dialog.getByRole("button", { name: "Закрыть список MCP-серверов", exact: true });
+  const focusVisible = locator => locator.evaluate(el => el === document.activeElement && el.matches(":focus-visible"));
   const noServers = dialog.getByText("MCP серверы не настроены.", { exact: true });
   const failure = dialog.getByRole("status").filter({ hasText: "Не удалось проверить текущее состояние MCP" });
   const auth = dialog.getByText(/OAuth.*1 инструментов.*v1\.2\.0/);
@@ -42,19 +50,43 @@ export async function testMcpRuntimeStatus(page, base, capture) {
   emit({ type: "mcpServerStatus", viewId: empty, result: { data: [] } });
   await noServers.waitFor(); assert.equal(await failure.count(), 0);
 
+  await page.setViewportSize({ width: 574, height: 414 });
   servers = configured;
-  const failed = await turn(() => refresh.click());
+  const before = shellReads;
+  const failed = await turn(async () => {
+    let release;
+    shellGate = new Promise(resolve => { release = resolve; });
+    try {
+      await close.focus(); await page.keyboard.press("Tab");
+      assert(await focusVisible(refresh));
+      await page.keyboard.press("Enter");
+      await dialog.locator('.panel-toolbar button:is([disabled], [aria-disabled="true"])').waitFor();
+      const focused = await focusVisible(refresh);
+      await capture?.(dialog, `s227-mcp-refresh-focus-${focused ? "fixed" : "before"}`);
+      assert(focused, "Starting a refresh sends focus to the body instead of keeping it on Refresh");
+      await page.keyboard.press("Enter");
+    } finally { release(); shellGate = undefined; }
+  });
+  await dialog.getByText(/читаю статус…/).waitFor();
+  assert.equal(shellReads, before + 1, "A second Enter must not restart the configuration read");
+  assert(await focusVisible(refresh), "Focus must stay on Refresh while runtime pages are pending");
   disabledNative(failed); await painted();
   assert(await failure.isVisible(), "enabled from CLI hides the unavailable runtime status");
   assert(await dialog.getByText(name, { exact: true }).isVisible());
   assert(await dialog.getByText("enabled", { exact: true }).isVisible());
   assert.equal(await auth.count(), 0);
+  assert(await focusVisible(refresh), "Refresh loses focus after the status result");
+  await page.keyboard.press("Tab"); assert(await focusVisible(add), "Tab must continue to Add instead of restarting at Close");
 
-  const recovered = await turn(() => refresh.click());
+  const recovered = await turn(async () => {
+    await page.keyboard.press("Shift+Tab"); assert(await focusVisible(refresh));
+    await page.keyboard.press("Enter");
+  });
   emit({ type: "mcpServerStatus", viewId: recovered, result: { data: [{
     name, authStatus: "oAuth", tools: { sample: {} }, resources: [], resourceTemplates: [], serverInfo: { version: "1.2.0" },
   }] } });
   await auth.waitFor(); assert.equal(await failure.count(), 0);
+  assert(await focusVisible(refresh), "A successful refresh moved focus");
   disabledNative(failed); await painted();
   assert(await auth.isVisible()); assert.equal(await failure.count(), 0);
 

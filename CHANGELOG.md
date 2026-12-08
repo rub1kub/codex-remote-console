@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.172 - 2026-12-08
+
+- Refreshing MCP servers keeps keyboard focus on Refresh, so Tab can continue to Add.
+
 ## 1.11.171 - 2026-12-08
 
 - Long attachment lists scroll inside the composer so the draft, limit message, and controls stay visible at high zoom.

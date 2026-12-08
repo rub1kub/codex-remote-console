@@ -5276,7 +5276,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.171";
+  const appVersion = "1.11.172";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7820,7 +7820,8 @@ export default function App() {
               </button>
             </div>
             <div className="panel-toolbar">
-              <button type="button" className="secondary-button" onClick={() => void refreshMcpPanel()} disabled={mcpPanel.loading}>
+              <button type="button" className="secondary-button" aria-disabled={mcpPanel.loading || undefined}
+                onClick={() => { if (!mcpPanel.loading) void refreshMcpPanel(); }}>
                 {mcpPanel.loading ? <Loader2 size={15} className="spin" /> : <RefreshCw size={15} />}
                 Обновить
               </button>
