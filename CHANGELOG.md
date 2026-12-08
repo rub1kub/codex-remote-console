@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.155 - 2026-12-08
+
+- When zooming or narrowing the window hides the focused sidebar divider, focus moves to the sidebar toggle.
+
 ## 1.11.154 - 2026-12-08
 
 - Task Center filters wrap onto two rows at high zoom so their labels and counts remain readable. The empty-results message stays in view at 300% in the minimum-size window.

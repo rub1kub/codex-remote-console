@@ -1557,6 +1557,7 @@ export default function App() {
     () => typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches)
   );
   const shellRef = useRef<HTMLElement | null>(null);
+  const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const sidebarSeparatorRef = useRef<HTMLDivElement>(null);
   const sidebarSpringRef = useRef<{
     frame: number | null;
@@ -5075,7 +5076,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.154";
+  const appVersion = "1.11.155";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5679,6 +5680,7 @@ export default function App() {
     <main className={rootClassName} style={themeTokenStyle} ref={shellRef} {...approvalGestures}>
       <div className="window-titlebar">
         <button
+          ref={sidebarToggleRef}
           type="button"
           className="titlebar-sidebar-toggle"
           onClick={toggleSidebar}
@@ -5704,6 +5706,13 @@ export default function App() {
           aria-label="Изменить ширину боковой панели"
           title="Ширина панели: ← и →. Enter — свернуть или развернуть"
           onKeyDown={resizeSidebarByKey}
+          onBlur={event => {
+            // Zoom or a narrow window can hide the separator while it owns focus.
+            if (!event.relatedTarget && document.activeElement === document.body &&
+              !event.currentTarget.getClientRects().length) {
+              sidebarToggleRef.current?.focus({ preventScroll: true });
+            }
+          }}
           onPointerDown={handleSidebarResizeStart}
           onPointerMove={handleSidebarResizeMove}
           onPointerUp={handleSidebarResizeEnd}
