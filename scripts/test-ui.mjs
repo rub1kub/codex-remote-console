@@ -84,7 +84,7 @@ const focusedChecks = {
   "history-limit-refresh": testHistoryLimitRefresh,
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "git-conflicts": (page, base) => testGitConflicts(page, base, dataDir),
-  "mcp-runtime-status": testMcpRuntimeStatus,
+  "mcp-runtime-status": (page, base) => testMcpRuntimeStatus(page, base, capture),
   "account-rate-limits": (page, base) => testAccountRateLimits(page, base, capture),
   "secret-status": (page, base) => testSecretStatus(page, base, capture),
   "profile-mode-validation": (page, base) => testProfileModeValidation(page, base, dataDir, capture),

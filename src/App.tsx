@@ -5062,7 +5062,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.146";
+  const appVersion = "1.11.147";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -7614,10 +7614,10 @@ export default function App() {
                             </span>
                           )}
                         </div>
-                        <button type="button" onClick={() => openProjectCommands(codexCommand(`mcp login ${name}`))}>
+                        <button type="button" aria-label={`Войти в ${name}`} onClick={() => openProjectCommands(codexCommand(`mcp login ${name}`))}>
                           Войти
                         </button>
-                        <button type="button" onClick={() => openProjectCommands(codexCommand(`mcp remove ${name}`))}>
+                        <button type="button" aria-label={`Удалить ${name}`} onClick={() => openProjectCommands(codexCommand(`mcp remove ${name}`))}>
                           Удалить
                         </button>
                       </div>

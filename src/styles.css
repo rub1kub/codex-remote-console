@@ -3158,7 +3158,6 @@ textarea:focus {
   gap: 3px;
 }
 
-.mcp-row strong,
 .mcp-row span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3168,6 +3167,7 @@ textarea:focus {
 .mcp-row strong {
   color: #2c2c2e;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .mcp-row span {

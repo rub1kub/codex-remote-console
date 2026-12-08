@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.147 - 2026-12-08
+
+- Long MCP server names wrap, so servers with the same prefix can be told apart. The login and remove buttons include the server name for screen readers.
+
 ## 1.11.146 - 2026-12-08
 
 - Command approvals show the reason alongside the command and keep decision buttons inside the dialog at high zoom.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter, once } from "node:events";
 
-export async function testMcpRuntimeStatus(page, base) {
+export async function testMcpRuntimeStatus(page, base, capture) {
   page.setDefaultTimeout(4500);
   const profile = { id: "mcp-fixture", name: "Проверка MCP", mode: "local", projectPath: "/fixture/mcp" };
   const name = "fixture-local";
@@ -66,4 +66,33 @@ export async function testMcpRuntimeStatus(page, base) {
   await failure.waitFor();
   await dialog.getByText("В списке Codex CLI нет MCP-серверов.", { exact: true }).waitFor();
   assert.equal(await noServers.count(), 0);
+
+  await page.setViewportSize({ width: 574, height: 414 });
+  const prefix = "qa-documentation-review-preview-validation-for-synthetic-fixture-sidecar-";
+  const cliOnly = prefix + "cli-only", runtimeOnly = prefix + "runtime-only";
+  servers = [{ name: cliOnly, raw: cliOnly, status: "enabled" }];
+  const delayed = await turn(() => refresh.click());
+  const rows = dialog.locator(".mcp-row");
+  const cliRow = rows.filter({ hasText: cliOnly });
+  const cliLogin = cliRow.getByRole("button", { name: /^Войти/ });
+  await cliLogin.focus();
+  emit({ type: "mcpServerStatus", viewId: delayed, result: { data: [{
+    name: runtimeOnly, authStatus: "oAuth", tools: { sample: {} }, resources: [], resourceTemplates: [],
+    serverInfo: { version: "1.2.0" },
+  }] } });
+  await dialog.getByText(runtimeOnly, { exact: true }).waitFor();
+  const namesFit = await rows.locator("strong").evaluateAll(elements => elements.length === 2 && elements.every(el => {
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const box = el.getBoundingClientRect();
+    return [...text.getClientRects()].every(line => line.left >= box.left - 1 && line.right <= box.right + 1);
+  }));
+  await capture?.(dialog, namesFit ? "mcp-long-names-visible" : "mcp-long-names-clipped");
+  assert(namesFit, "CLI-only and runtime-only MCP names are clipped until they look the same");
+  assert(await cliLogin.evaluate(el => el === document.activeElement), "the delayed runtime result moved focus");
+  const runtimeRow = rows.filter({ hasText: runtimeOnly });
+  for (const [row, label] of [[cliRow, `Удалить ${cliOnly}`], [runtimeRow, `Войти в ${runtimeOnly}`], [runtimeRow, `Удалить ${runtimeOnly}`]]) {
+    await page.keyboard.press("Tab");
+    assert(await row.getByRole("button", { name: label, exact: true }).evaluate(el => el === document.activeElement));
+  }
 }
