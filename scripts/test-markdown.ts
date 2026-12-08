@@ -50,6 +50,17 @@ assert(multiLevel === '<ol class="message-list" start="10"><li>Родитель<
 const shallow = html(renderMarkdownBlock("10. Шаг\n   - Отдельно\n11. Конец", "shallow", false));
 assert(shallow.includes('Шаг</li></ol><ul class="message-list"><li>Отдельно</li></ul>'),
   "a marker left of the parent text became its child");
+const quotedSteps = html(renderMarkdownBlock("4. Подготовка\n   - Подшаг А\n     > Текст **цитаты**\n     > Продолжение\n   - Подшаг Б\n5. Итог", "quoted-steps", false));
+assert(quotedSteps === '<ol class="message-list" start="4"><li>Подготовка<ul class="message-list"><li>Подшаг А' +
+  '<blockquote class="message-quote">Текст <strong>цитаты</strong> Продолжение</blockquote></li><li>Подшаг Б</li></ul></li><li>Итог</li></ol>',
+"a quote split the list instead of staying in its substep: " + quotedSteps);
+const outerQuote = html(renderMarkdownBlock("1. Шаг\n   - Подшаг\n   > Цитата шага\n2. Итог\n> Отдельная цитата", "outer-quote", false));
+assert(outerQuote === '<ol class="message-list"><li>Шаг<ul class="message-list"><li>Подшаг</li></ul>' +
+  '<blockquote class="message-quote">Цитата шага</blockquote></li><li>Итог</li></ol>' +
+  '<blockquote class="message-quote">Отдельная цитата</blockquote>', "the quote attached to a list item with the wrong indent");
+const literalQuote = html(renderMarkdownBlock("1. Шаг\n    > не цитата", "literal-quote", false, true));
+assert(literalQuote.endsWith('</li></ol><pre class="message-code">    &gt; не цитата</pre>'),
+  "an indented input line stopped being literal text");
 const literal = html(renderMarkdownBlock("1. Шаг\n    2. pasted_source", "literal", false, true));
 assert(literal.includes('Шаг</li></ol><pre class="message-code">    2. pasted_source</pre>'),
   "an indented line from pasted user code was parsed as a step");

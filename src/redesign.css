@@ -2832,6 +2832,10 @@ html.theme-snap *::after {
     display: none;
   }
 
+  .command-studio .message:not(.user) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .command-studio .message.user {
     padding-left: 24px;
   }

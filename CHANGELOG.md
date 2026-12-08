@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.148 - 2026-12-08
+
+- Replies use the chat width when avatars are hidden. Quotes stay in their list items without splitting the surrounding list.
+
 ## 1.11.147 - 2026-12-08
 
 - Long MCP server names wrap, so servers with the same prefix can be told apart. The login and remove buttons include the server name for screen readers.

@@ -183,6 +183,7 @@ export function renderInlineText(text: string, keyPrefix: string) {
 
 type MarkdownLineKind = "heading" | "list" | "quote" | "text" | "blank";
 const listMarker = /^([ \t]*)([-+*]|\d{1,9}[.)])([ \t]+)(?=\S)/;
+const quoteMarker = /^([ \t]*)>[ \t]?/;
 const maxListDepth = 8;
 
 function indentColumn(spaces: string, column = 0) {
@@ -209,8 +210,30 @@ function skipBlankLines(lines: string[], index: number) {
   return index;
 }
 
+function readQuoteLine(line: string) {
+  const marker = quoteMarker.exec(line);
+  return marker ? { indent: indentColumn(marker[1]), text: line.slice(marker[0].length) } : null;
+}
+
+type QuoteAt = (index: number) => ReturnType<typeof readQuoteLine>;
+
+function renderMarkdownQuote(index: number, key: string, quoteAt: QuoteAt, minIndent = 0, maxIndent = Infinity) {
+  const quoted: string[] = [];
+  while (true) {
+    const line = quoteAt(index);
+    if (!line || line.indent < minIndent || line.indent >= maxIndent) break;
+    quoted.push(line.text);
+    index += 1;
+  }
+  if (!quoted.length) return null;
+  return {
+    node: <blockquote key={key} className="message-quote">{renderInlineText(quoted.join(" ").trim(), key)}</blockquote>,
+    index,
+  };
+}
+
 function renderMarkdownList(lines: string[], index: number, key: string, first: NonNullable<ReturnType<typeof readListMarker>>,
-  markerAt: (index: number) => ReturnType<typeof readListMarker>, baseIndent = 0, depth = 1): { node: ReactNode; index: number } {
+  markerAt: (index: number) => ReturnType<typeof readListMarker>, quoteAt: QuoteAt, baseIndent = 0, depth = 1): { node: ReactNode; index: number } {
   const ListTag = first.start === undefined ? "ul" : "ol";
   const maxSiblingIndent = Math.max(first.indent, baseIndent + 3);
   const items: ReactNode[] = [];
@@ -224,10 +247,17 @@ function renderMarkdownList(lines: string[], index: number, key: string, first: 
     while (true) {
       const childIndex = skipBlankLines(lines, index);
       const child = markerAt(childIndex);
-      // The parent marker, including its number and following space, sets
-      // the content column at which its sublist can begin.
-      if (!child || child.indent < marker.textColumn) break;
       const childKey = `${itemKey}-child-${childIndex}`;
+      // The parent marker, including its number and following space, sets
+      // the content column for a sublist or quote belonging to this item.
+      if (!child) {
+        const quote = renderMarkdownQuote(childIndex, childKey, quoteAt, marker.textColumn, marker.textColumn + 4);
+        if (!quote) break;
+        children.push(quote.node);
+        index = quote.index;
+        continue;
+      }
+      if (child.indent < marker.textColumn) break;
       const literalIndent = depth >= maxListDepth ? marker.textColumn : marker.textColumn + 4;
       if (child.indent >= literalIndent) {
         // Very deep lists and code-level indentation stay readable as source.
@@ -242,7 +272,7 @@ function renderMarkdownList(lines: string[], index: number, key: string, first: 
         children.push(<pre key={childKey} className="message-code">{lines.slice(childIndex, end).join("\n")}</pre>);
         index = end;
       } else {
-        const nested = renderMarkdownList(lines, childIndex, childKey, child, markerAt, marker.textColumn, depth + 1);
+        const nested = renderMarkdownList(lines, childIndex, childKey, child, markerAt, quoteAt, marker.textColumn, depth + 1);
         children.push(nested.node);
         index = nested.index;
       }
@@ -268,7 +298,7 @@ function markdownLineKind(line: string): MarkdownLineKind {
   if (!line.trim()) return "blank";
   if (/^#{1,6}\s+\S/.test(line)) return "heading";
   if (listMarker.test(line)) return "list";
-  if (/^\s*>\s?/.test(line)) return "quote";
+  if (quoteMarker.test(line)) return "quote";
   return "text";
 }
 
@@ -278,6 +308,7 @@ export function renderMarkdownBlock(text: string, keyPrefix: string, muted: bool
   const textClass = `message-text ${muted ? "muted" : ""}`;
   const isIndentedInput = (line: string) => userInput && /^(?: {4}| {0,3}\t)/.test(line);
   const markerAt = (at: number) => at < lines.length && !isIndentedInput(lines[at]) ? readListMarker(lines[at]) : null;
+  const quoteAt: QuoteAt = at => at < lines.length && !isIndentedInput(lines[at]) ? readQuoteLine(lines[at]) : null;
   let index = 0;
   let blockIndex = 0;
 
@@ -313,23 +344,16 @@ export function renderMarkdownBlock(text: string, keyPrefix: string, muted: bool
     }
 
     if (kind === "list") {
-      const list = renderMarkdownList(lines, index, key, markerAt(index)!, markerAt);
+      const list = renderMarkdownList(lines, index, key, markerAt(index)!, markerAt, quoteAt);
       blocks.push(list.node);
       index = list.index;
       continue;
     }
 
     if (kind === "quote") {
-      const quoted: string[] = [];
-      while (index < lines.length && markdownLineKind(lines[index]) === "quote") {
-        quoted.push(lines[index].replace(/^\s*>\s?/, ""));
-        index += 1;
-      }
-      blocks.push(
-        <blockquote key={key} className="message-quote">
-          {renderInlineText(quoted.join(" ").trim(), key)}
-        </blockquote>
-      );
+      const quote = renderMarkdownQuote(index, key, quoteAt)!;
+      blocks.push(quote.node);
+      index = quote.index;
       continue;
     }
 

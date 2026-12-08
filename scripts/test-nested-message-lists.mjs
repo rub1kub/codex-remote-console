@@ -5,10 +5,17 @@ export async function testNestedMessageLists(page, base, capture) {
   const profile = { id: "list-project", mode: "local", name: "Тест списков", projectPath: "/fixture/lists" };
   const reply = ["План", "", "4. Подготовка", "   - Проверить А", "   - Проверить Б", "5. Итог", "",
     "Контроль", "", "4. Подготовка", "   1. Проверить А", "   2. Проверить Б", "5. Итог  ", ""].join("\n");
+  const address = `https://example.invalid/${"segment0123456789".repeat(19)}/S176-END`;
+  const quotedReply = ["1. Родительский шаг.", "   - Подпункт до цитаты.", "     > Текст перед адресом.",
+    `     > [${address}](${address})`, "     > Текст после адреса.", "   - Соседний подпункт.", "2. Следующий шаг."].join("\n");
   const thread = { id: "list-chat", name: "Список шагов", cwd: profile.projectPath, status: "idle", source: "cli",
-    createdAt: 1, updatedAt: 1, turns: [{ id: "list-turn", status: "completed", items: [
-      { type: "agentMessage", id: "list-reply", text: reply },
-    ] }] };
+    createdAt: 1, updatedAt: 1, turns: [
+      { id: "list-turn", status: "completed", items: [{ type: "agentMessage", id: "list-reply", text: reply }] },
+      { id: "quote-turn", status: "completed", items: [
+        { type: "userMessage", id: "quote-prompt", content: [{ type: "text", text: "Пример цитаты в подпункте" }] },
+        { type: "agentMessage", id: "quoted-reply", text: quotedReply },
+      ] },
+    ] };
   await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
   await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
     theme: "dark", animations: false, autoCheckUpdates: false, autoCheckAppUpdates: false, autoRefreshHistory: false,
@@ -53,5 +60,39 @@ export async function testNestedMessageLists(page, base, capture) {
   await answer.getByRole("button", { name: "Скопировать ответ", exact: true }).click();
   await answer.getByRole("button", { name: "Скопировано", exact: true }).waitFor();
   assert.equal(copied, reply, "Copy changed the original Markdown indentation or trailing whitespace");
+
+  const quoted = page.locator(".message.assistant").filter({ hasText: "Текст перед адресом." });
+  const quote = quoted.locator("blockquote");
+  const marker = quote.locator(".file-reference");
+  await quote.waitFor();
+  const layout = () => quote.evaluate(el => {
+    const article = el.closest("article"), body = el.closest(".message-body"), history = el.closest(".messages");
+    const range = document.createRange();
+    range.selectNodeContents(el.querySelector(".file-reference"));
+    const width = Math.round(body.getBoundingClientRect().width), available = Math.round(article.getBoundingClientRect().width);
+    return { width, available, lines: range.getClientRects().length, overflow: history.scrollWidth > history.clientWidth,
+      nested: !!el.closest("li") };
+  });
+  const wide = await layout();
+  assert(wide.width > wide.available - 60 && wide.lines < 15 && !wide.overflow, JSON.stringify(wide));
+  const draft = page.locator(".composer textarea");
+  await draft.fill("Неотправленный черновик S176");
+  await page.setViewportSize({ width: 491, height: 354 }); // 860×620 at 175% native zoom.
+  const narrow = await layout();
+  await quote.evaluate(el => el.scrollIntoView({ block: "start" }));
+  await capture?.(page.locator(".messages"), narrow.nested && narrow.width >= narrow.available - 1 ? "s176-zoom-fixed" : "s176-zoom-narrow");
+  assert(narrow.width >= narrow.available - 1 && narrow.lines < 25 && !narrow.overflow && narrow.nested,
+    "a quoted reply did not use the available width or stay in its substep: " + JSON.stringify(narrow));
+  const steps = quoted.locator(".message-content > ol > li");
+  assert.equal(await steps.count(), 2);
+  assert.equal(await steps.first().locator("ul > li").count(), 2);
+  assert.equal(await steps.last().textContent(), "Следующий шаг.");
+  assert.equal(await marker.textContent(), address);
+  assert.equal(await marker.getAttribute("title"), address);
+  assert.equal(await quoted.getByRole("link").count(), 0);
+  await page.getByRole("button", { name: "Свернуть боковую панель", exact: true }).click();
+  const collapsed = await layout();
+  assert(collapsed.width > narrow.width && collapsed.lines <= narrow.lines && !collapsed.overflow, JSON.stringify(collapsed));
+  assert.equal(await draft.inputValue(), "Неотправленный черновик S176");
   assert(!sent.includes("sendMessage"));
 }
