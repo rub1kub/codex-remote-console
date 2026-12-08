@@ -1815,7 +1815,15 @@ html.theme-snap *::after {
 }
 
 .command-studio .attachment-strip {
+  max-height: min(132px, 26vh);
+  min-width: 0;
+  align-content: flex-start;
   gap: 5px;
+  padding: 4px;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 4px;
+  scrollbar-width: thin;
 }
 
 .command-studio .attachment-notice {

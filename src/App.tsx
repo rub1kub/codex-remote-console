@@ -5276,7 +5276,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.170";
+  const appVersion = "1.11.171";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6539,7 +6539,7 @@ export default function App() {
             )}
 
             {attachments.length > 0 && (
-              <div className="attachment-strip">
+              <div className="attachment-strip" role="group" aria-label="Вложения черновика">
                 {attachments.map((attachment) => (
                   <ComposerAttachmentChip key={attachment.id} attachment={attachment}
                     label={attachmentLabel(attachment, attachments)} siblings={attachments} remove={removeAttachment} renderLayer={renderLayer} />

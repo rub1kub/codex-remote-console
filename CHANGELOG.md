@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.171 - 2026-12-08
+
+- Long attachment lists scroll inside the composer so the draft, limit message, and controls stay visible at high zoom.
+
 ## 1.11.170 - 2026-12-08
 
 - Project import and export buttons keep keyboard focus while a transfer is in progress.

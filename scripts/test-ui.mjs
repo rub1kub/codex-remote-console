@@ -20,6 +20,7 @@ import { testThreadMetadataScope } from "./test-thread-metadata-scope.mjs";
 import { testThreadDeletion } from "./test-thread-deletion.mjs";
 import { testThreadHiding } from "./test-thread-hiding.mjs";
 import { testAttachmentDelivery } from "./test-attachment-delivery.mjs";
+import { testAttachmentTray } from "./test-attachment-tray.mjs";
 import { testDraftWhitespace } from "./test-draft-whitespace.mjs";
 import { testTemplateUndo } from "./test-template-undo.mjs";
 import { testPaletteComposition, testUserJourney } from "./test-user-journey.mjs";
@@ -137,6 +138,7 @@ const focusedChecks = {
   "thread-order": testThreadOrder, "thread-pins": testThreadPins,
   "thread-deletion": (page, base) => testThreadDeletion(page, base, capture),
   "attachment-delivery": (page, base) => testAttachmentDelivery(page, base, dataDir),
+  "attachment-tray": (page, base) => testAttachmentTray(page, base, capture),
   "new-chat-draft": testNewChatDraft, "skill-mentions": testSkillMentions,
   "instruction-save": (page, base) => testInstructionSave(page, base, dataDir),
   "match-preview": (page, base) => testMatchPreview(page, base, dataDir),
