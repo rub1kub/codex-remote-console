@@ -3127,3 +3127,23 @@ Playwright подтвердил совпадение имён кнопок на 
 
 Дефект не воспроизвёлся. Проверяли скрытие и показ окна с одним
 синтетическим ходом; температуру и энергопотребление не измеряли.
+
+## S218: стенд продолжает прокрутку после отмены переноса
+
+На 1.11.166 потянули чат №2 к нижнему краю списка из 26 чатов. Escape
+вызвал `dragend` с `dropEffect=none` до отпускания мыши. Линия вставки
+исчезла, но список прошёл ещё 315 CSS px. Порядок, открытый чат и черновик
+сохранились; записи порядка не было. Следующее действие через Shift+F10
+дало один PATCH «№11 перед №10» и вернуло фокус на №11.
+
+Контроль в одном Electron 43 / Chromium 150.0.7871.46, на обычном
+прокручиваемом списке без кода приложения: Escape через Playwright дал
+210 CSS px после отмены. Прямой `Input.cancelDragging` после мыши без
+перехвата дал `dragleave → dragend` и 0 CSS px до отпускания мыши.
+[Playwright](https://raw.githubusercontent.com/microsoft/playwright/v1.61.1/packages/playwright-core/src/server/chromium/crDragDrop.ts)
+посылает `dispatchDragEvent: dragCancel`; в этой версии Chromium эта
+ветка не уведомляет цель, в отличие от
+[браузерной отмены](https://raw.githubusercontent.com/chromium/chromium/150.0.7871.46/content/browser/devtools/protocol/input_handler.cc).
+Во втором случае [очистка цели останавливает автопрокрутку](https://raw.githubusercontent.com/chromium/chromium/150.0.7871.46/third_party/blink/renderer/core/input/event_handler.cc).
+Код приложения не меняли. Физическую клавишу macOS не проверяли;
+контроль полного пути в приложении передан S219.
