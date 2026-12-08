@@ -1372,7 +1372,8 @@ export default function App() {
     text: string; threadId: string; operation: "archiveThread" | "unarchiveThread";
   }>("");
   const error = typeof bannerError === "string" ? bannerError : bannerError.text;
-  const [logs, setLogs] = useState<string[]>([]);
+  const [logs, setLogs] = useState<Array<{ id: number; text: string }>>([]);
+  const logSequence = useRef(0);
   const [runtimeBusy, setBusy] = useState(false);
   const [taskStartedAt, setTaskStartedAt] = useState<number | null>(null);
   const [taskCompletedAt, setTaskCompletedAt] = useState<number | null>(null);
@@ -2609,7 +2610,9 @@ export default function App() {
 
   function addLog(line: string) {
     const stamp = logFormatter.format(Date.now());
-    setLogs((current) => [`${stamp} · ${line}`.trim(), ...current].filter(Boolean).slice(0, 80));
+    // Keep existing rows mounted so the browser can anchor the reading position.
+    const entry = { id: ++logSequence.current, text: `${stamp} · ${line}`.trim() };
+    setLogs((current) => [entry, ...current].slice(0, 80));
   }
 
   function buildErrorReport(reason: string) {
@@ -2625,7 +2628,7 @@ export default function App() {
       `thread=${activeThreadRef.current?.id || "none"}`,
       "",
       "recent events:",
-      ...(logs.length ? logs.slice(0, 30) : ["none"])
+      ...(logs.length ? logs.slice(0, 30).map(entry => entry.text) : ["none"])
     ].join("\n");
   }
 
@@ -5149,8 +5152,8 @@ export default function App() {
     ...(preferences.connectionColor ? { "--connected-accent": preferences.connectionColor } : {}),
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
-  const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.159";
+  const lastLogLine = logs[0]?.text || "нет событий";
+  const appVersion = "1.11.160";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5385,7 +5388,7 @@ export default function App() {
       {
         id: "journal",
         label: "Журнал событий",
-        detail: logs[0] || "тихая диагностика",
+        detail: logs[0]?.text || "тихая диагностика",
         icon: <History size={15} />,
         run: () => setJournalOpen(true)
       },
@@ -6676,8 +6679,8 @@ export default function App() {
         {preferences.showDiagnostics && logs.length > 0 && (
           <details className="diagnostics">
             <summary>Журнал</summary>
-            {logs.map((line, index) => (
-              <code key={`${line}-${index}`}>{line}</code>
+            {logs.map(entry => (
+              <code key={entry.id}>{entry.text}</code>
             ))}
           </details>
         )}
@@ -7914,8 +7917,8 @@ export default function App() {
               </div>
             </div>
             <div className="journal-list" tabIndex={logs.length > 0 ? 0 : undefined} role="region" aria-label="Записи журнала">
-              {logs.length > 0 ? logs.map((line, index) => (
-                <code key={`${line}-${index}`}>{line}</code>
+              {logs.length > 0 ? logs.map(entry => (
+                <code key={entry.id}>{entry.text}</code>
               )) : (
                 <span>Событий пока нет.</span>
               )}

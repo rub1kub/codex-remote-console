@@ -75,6 +75,7 @@ export async function testJournalReport(page, url, capture) {
   for (const report of reports) {
     assert(report.split("\n").includes("error=" + reason));
     assert(report.includes(detail));
+    assert(report.includes("Подключено: " + profile.name), "A recent event was lost from the report");
     assert.equal(report.split("Codex Remote error report").length, 2);
   }
   await dismiss.press("Enter"); await banner.waitFor({ state: "detached" });
@@ -134,11 +135,15 @@ export async function testJournalScroll(page, base) {
   assert.equal(await journal.getByRole("region", { name: "Записи журнала", exact: true }).count(), 1);
 
   const scroll = async (key, destination) => {
+    await list.evaluate(el => {
+      window.journalScrollEnded = false;
+      el.addEventListener("scrollend", () => { window.journalScrollEnded = true; }, { once: true });
+    });
     await page.keyboard.press(key);
     await page.waitForFunction(mode => {
       const el = document.querySelector(".journal-list");
-      return mode === "above-start" ? el.scrollTop > 0 : mode === "bottom"
-        ? el.scrollHeight - el.clientHeight - el.scrollTop < 1 : el.scrollTop < 1;
+      return window.journalScrollEnded && (mode === "above-start" ? el.scrollTop > 0 : mode === "bottom"
+        ? el.scrollHeight - el.clientHeight - el.scrollTop < 1 : el.scrollTop < 1);
     }, destination);
   };
   const readable = item => item.evaluate(el => {
@@ -150,6 +155,35 @@ export async function testJournalScroll(page, base) {
   assert(await readable(last), "The oldest entry is still clipped after End");
   await scroll("Home", "top");
   assert(await readable(first), "The newest entry is still clipped after Home");
+
+  // Measure a settled reading position, separate from the keyboard's smooth scroll.
+  await list.evaluate(el => {
+    el.scrollTop = el.clientHeight * 2;
+    return new Promise(resolve => requestAnimationFrame(() => resolve()));
+  });
+  const anchor = await list.evaluate(el => {
+    const clip = el.getBoundingClientRect();
+    const row = [...el.querySelectorAll("code")].find(item => {
+      const box = item.getBoundingClientRect();
+      return box.top >= clip.top && box.bottom <= clip.bottom;
+    });
+    return row && { label: row.textContent, offset: row.getBoundingClientRect().top - clip.top };
+  });
+  assert(anchor && anchor.label.includes("Тестовое событие"), "No reading anchor in the fixture");
+  for (let index = 51; index <= 53; index++) emit({ type: "log", line: line(index) });
+  await list.getByText(line(53), { exact: false }).waitFor();
+  const offset = await list.getByText(anchor.label, { exact: true }).evaluate(el =>
+    el.getBoundingClientRect().top - el.parentElement.getBoundingClientRect().top);
+  assert(Math.abs(offset - anchor.offset) <= 1, `Incoming events moved the reading anchor by ${offset - anchor.offset} px`);
+  assert(await focused(list), "Incoming events changed focus");
+  await scroll("Home", "top");
+  for (let index = 0; index < 2; index++) emit({ type: "log", line: line(54) });
+  await page.waitForFunction(text => Array.from(document.querySelectorAll(".journal-list code"))
+    .filter(row => row.textContent.includes(text)).length === 2, line(54));
+  const identical = list.getByText(line(54), { exact: false });
+  assert(await readable(identical.first()), "New events did not appear at the top");
+  assert.equal(await list.evaluate(el => el.scrollTop), 0);
+
   await page.keyboard.press("Tab"); assert(await focused(copy));
   await page.keyboard.press("Shift+Tab"); assert(await focused(list));
   await page.keyboard.press("Escape"); await journal.waitFor({ state: "detached" });

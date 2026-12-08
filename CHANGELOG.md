@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.160 - 2026-12-08
+
+- New events no longer shift the reading position when the event log is scrolled away from the top.
+
 ## 1.11.159 - 2026-12-08
 
 - The sidebar respects system Reduce Motion changes immediately, including while it is moving.
