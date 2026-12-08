@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.154 - 2026-12-08
+
+- Task Center filters wrap onto two rows at high zoom so their labels and counts remain readable. The empty-results message stays in view at 300% in the minimum-size window.
+
 ## 1.11.153 - 2026-12-08
 
 - Returning the queue to the draft focuses the editor. Holding Enter won't queue the restored draft again.

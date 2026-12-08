@@ -85,3 +85,89 @@ export async function testTaskCenterFocus(page, base, capture) {
   assert.equal(await editor.inputValue(), "Другой черновик");
   assert.deepEqual(sends.map(request => request.threadId), [thread.id, thread.id]);
 }
+
+export async function testTaskCenterZoom(page, base, capture) {
+  page.setDefaultTimeout(4500);
+  const profile = { id: "zoom-tasks", name: "Задачи при масштабе", mode: "local", projectPath: "/fixture/tasks" };
+  const thread = { id: "zoom-task-chat", name: "Чат задач", cwd: profile.projectPath, source: "cli",
+    status: "idle", createdAt: 1, updatedAt: 1, turns: [] };
+  const tasks = Array.from({ length: 16 }, (_, index) => ({
+    id: `task-${index}`, profileId: profile.id, threadId: thread.id, title: `Задача ${index + 1}`,
+    status: index < 13 ? "completed" : "failed", unread: index >= 13,
+    createdAt: 1, updatedAt: index + 2, completedAt: index + 2,
+  }));
+  await page.addInitScript(records => localStorage.setItem("codex-remote-workspace-state", JSON.stringify({
+    version: 1, data: { tasks: records, drafts: {}, openTabs: [], activeChatKey: null },
+  })), tasks);
+  await page.route("**/api/profiles", route => route.fulfill({ json: { profiles: [profile] } }));
+  await page.route("**/api/preferences", route => route.fulfill({ json: { preferences: {
+    animations: false, autoRefreshHistory: false, autoCheckUpdates: false, autoCheckAppUpdates: false,
+  } } }));
+  const operations = [];
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw);
+    const emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [thread] } });
+    if (request.type === "readThread") emit({ type: "thread", viewId: request.viewId, result: { thread } });
+    if (["readThread", "sendMessage"].includes(request.type)) operations.push(request.type);
+  }));
+
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  await page.locator(`[data-thread-id="${thread.id}"] .thread-main`).click();
+  await page.getByRole("heading", { name: "В этом чате пока нет сообщений" }).waitFor();
+  const editor = page.locator(".composer textarea"), draft = "Черновик переживает смену масштаба";
+  await editor.fill(draft);
+  const opener = page.getByTitle("Центр задач", { exact: true });
+  await opener.click();
+  const dialog = page.getByRole("dialog", { name: "Центр задач", exact: true });
+  const tabs = dialog.getByRole("tab"), results = dialog.getByRole("tabpanel");
+  const tab = name => dialog.getByRole("tab", { name, exact: true });
+  const measure = () => tabs.evaluateAll(items => items.map(button => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const outer = button.getBoundingClientRect(), text = range.getBoundingClientRect();
+    return { label: button.textContent, row: Math.round(outer.top),
+      overflow: Math.max(outer.left - text.left, text.right - outer.right, outer.top - text.top, text.bottom - outer.bottom) };
+  }));
+  const isFocused = locator => locator.evaluate(el => el === document.activeElement);
+  await tab("Все 16").waitFor();
+  assert.equal(new Set((await measure()).map(button => button.row)).size, 1, "Filters should stay on one row at normal size");
+  // Effective CSS viewport of the 860×620 Electron window at 300%.
+  await page.setViewportSize({ width: 287, height: 207 });
+  await tab("Все 16").focus();
+  await page.keyboard.press("End");
+  assert(await isFocused(tab("Готово 13")));
+  const zoomed = await measure();
+  await capture?.(dialog, "s186-task-filters-300");
+  assert.deepEqual(zoomed.filter(button => button.overflow > 1), [], "Filter labels must fit inside their buttons at 300%");
+  assert.equal(new Set(zoomed.map(button => button.row)).size, 2);
+
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowRight");
+  assert(await isFocused(tab("В работе 0")));
+  const emptyHeading = results.getByText("В этом фильтре задач нет", { exact: true });
+  await emptyHeading.waitFor();
+  for (const label of [emptyHeading, results.getByText("Выберите другой статус.", { exact: true })]) {
+    assert(await label.evaluate(el => {
+      const text = el.getBoundingClientRect(), panel = el.closest('[role="tabpanel"]');
+      const top = panel.getBoundingClientRect().top + panel.clientTop;
+      return text.top >= top - 1 && text.bottom <= Math.min(innerHeight, top + panel.clientHeight) + 1;
+    }), "Both lines of the empty state must be visible without scrolling");
+  }
+  await capture?.(dialog, "s186-task-filter-empty-300");
+  await page.keyboard.press("Tab");
+  assert(await isFocused(results));
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("ArrowRight");
+  assert(await isFocused(tab("Внимание 3")));
+  await page.keyboard.press("End");
+  await page.keyboard.press("Tab");
+  assert(await isFocused(results.locator(".task-center-item").first()));
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert(await isFocused(opener));
+  assert.equal(await editor.inputValue(), draft);
+  assert.deepEqual(operations, ["readThread"]);
+}

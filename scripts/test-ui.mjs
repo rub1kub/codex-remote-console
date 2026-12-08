@@ -57,7 +57,7 @@ import { testCliCommandRecovery, testCliDiagnostics } from "./test-cli-diagnosti
 import { testArchivedTaskChat } from "./test-archived-task-chat.mjs";
 import { testSettingsExit } from "./test-settings-exit.mjs";
 import { testApprovalSource } from "./test-approval-source.mjs";
-import { testTaskCenterFocus } from "./test-task-center-focus.mjs";
+import { testTaskCenterFocus, testTaskCenterZoom } from "./test-task-center-focus.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testGitFirstCommit } from "./test-git-first-commit.mjs";
 import { testGitConflicts } from "./test-git-conflicts.mjs";
@@ -108,6 +108,7 @@ const focusedChecks = {
   "template-undo": testTemplateUndo,
   "approval-source": (page, base) => testApprovalSource(page, base, capture),
   "task-center-focus": (page, base) => testTaskCenterFocus(page, base, capture),
+  "task-center-zoom": (page, base) => testTaskCenterZoom(page, base, capture),
   "settings-exit": testSettingsExit,
   "archived-task-chat": testArchivedTaskChat,
   "cli-command-path": (page, base) => testCliCommandPath(page, base, dataDir),

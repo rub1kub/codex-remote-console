@@ -259,7 +259,7 @@ export function TaskCenter({
         )}
       </header>
 
-      <div role="tablist" aria-label="Фильтр задач" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 3, margin: "10px 12px", padding: 3, border: "1px solid var(--sidebar-border, #dfe3df)", borderRadius: 8, background: "var(--sidebar-bg, #f0f2ef)" }}>
+      <div className="task-center-filters" role="tablist" aria-label="Фильтр задач">
         {filterOptions.map((option, index) => {
           const selected = option.value === activeFilter;
           const count = tasks.filter((task) => matchesFilter(task, option.value)).length;
@@ -282,7 +282,7 @@ export function TaskCenter({
                 selectFilter(filterOptions[next].value);
                 event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
               }}
-              style={{ minWidth: 0, height: 28, padding: "0 5px", borderRadius: 6, background: selected ? "var(--primary-bg, #202422)" : "transparent", color: selected ? "var(--primary-color, #ffffff)" : "inherit", cursor: "pointer", fontSize: 11, fontWeight: 750, whiteSpace: "nowrap" }}
+              style={{ background: selected ? "var(--primary-bg, #202422)" : "transparent", color: selected ? "var(--primary-color, #ffffff)" : "inherit" }}
               onClick={() => selectFilter(option.value)}
             >
               {option.label} {count}
@@ -295,7 +295,7 @@ export function TaskCenter({
         tabIndex={visibleTasks.length ? undefined : 0}
         style={{ display: "grid", alignContent: "start", gap: 7, minHeight: 0, overflowY: "auto", padding: "0 12px 12px" }}>
         {visibleTasks.length === 0 ? (
-          <div style={{ display: "grid", minHeight: 220, placeItems: "center", alignContent: "center", gap: 9, padding: 24, textAlign: "center", ...mutedStyle }}>
+          <div className="task-center-empty" style={mutedStyle}>
             <Inbox size={25} strokeWidth={1.6} aria-hidden="true" />
             <strong style={{ fontSize: 13, color: "inherit" }}>
               {tasks.length ? "В этом фильтре задач нет" : "Задач пока нет"}

@@ -2476,6 +2476,7 @@ html.theme-snap *::after {
   min-height: 280px;
   max-height: min(720px, calc(100vh - 36px));
   overflow: hidden;
+  container: task-center / inline-size;
 }
 
 .app-portal.command-studio.motion-on .task-center {
@@ -2587,6 +2588,64 @@ html.theme-snap *::after {
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--surface-1);
+}
+
+.task-center-filters {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+  margin: 10px 12px;
+  padding: 3px;
+  border: 1px solid var(--sidebar-border, #dfe3df);
+  border-radius: 8px;
+  background: var(--sidebar-bg, #f0f2ef);
+}
+
+.task-center-filters > [role="tab"] {
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px 5px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.task-center-empty {
+  display: grid;
+  min-height: 220px;
+  place-items: center;
+  align-content: center;
+  gap: 9px;
+  padding: 24px;
+  text-align: center;
+}
+
+@container task-center (max-width: 380px) {
+  .task-center-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-height: 320px) {
+  .task-center-filters {
+    margin-block: 4px;
+  }
+
+  .task-center-empty {
+    min-height: 0;
+    align-content: start;
+    gap: 2px;
+    padding: 2px 8px 6px;
+  }
+
+  .task-center-empty > svg {
+    display: none;
+  }
 }
 
 .app-portal.command-studio .project-workbench-tab,

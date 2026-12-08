@@ -1981,6 +1981,8 @@ Chromium: 4,5:1 для обычных надписей и 3:1 для самос�
 - overlay close и exit animation;
 - compact model popover и fallback models;
 - task center/settings geometry;
+- `--only=task-center-zoom,task-center-focus`: фильтры Центра задач при 300%,
+  пустая выдача и возврат фокуса после окончания задачи или Escape;
 - settings scroll reset;
 - atomic theme switch;
 - composer/footer alignment;
