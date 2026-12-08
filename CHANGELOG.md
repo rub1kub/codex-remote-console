@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.158 - 2026-12-08
+
+- Reconnecting during a request for older messages keeps keyboard focus in chat history so the request can be retried without a mouse.
+
 ## 1.11.157 - 2026-12-08
 
 - Tab reaches the event log so Page Down, Home, and End can scroll its entries.

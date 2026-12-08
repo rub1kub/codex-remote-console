@@ -2550,7 +2550,15 @@ export default function App() {
     setOlderPending(pending);
   }
 
+  function moveFocusOffEarlierButton() {
+    const button = historyEarlierRef.current;
+    const transcript = transcriptRef.current;
+    if (button && transcript?.ownerDocument.activeElement === button) transcript.focus({ preventScroll: true });
+  }
+
   function resetHistoryView() {
+    // Reconnect clears the pending button before the same chat is read again.
+    moveFocusOffEarlierButton();
     viewId.current = ++viewSequence.current;
     setHistoryFailed(false);
     setHistoryError("");
@@ -3635,10 +3643,7 @@ export default function App() {
       const transcript = transcriptRef.current;
       const anchor = transcript?.querySelector(".turn-group");
       if (anchor) prependAnchor.current = { element: anchor, viewportTop: anchor.getBoundingClientRect().top };
-      const button = historyEarlierRef.current;
-      if (olderPendingRef.current && button && transcript?.ownerDocument.activeElement === button) {
-        transcript.focus({ preventScroll: true });
-      }
+      if (olderPendingRef.current) moveFocusOffEarlierButton();
       setMessages((items) => {
         const present = new Set(items.map((m) => m.id));
         return [...earlier.filter((m) => !present.has(m.id)), ...items];
@@ -5144,7 +5149,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0] || "нет событий";
-  const appVersion = "1.11.157";
+  const appVersion = "1.11.158";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -6070,7 +6075,7 @@ export default function App() {
         )}
 
         <div ref={transcriptRef} className={loadingThreadId || messages.length === 0 ? "messages empty" : "messages"}
-          role="region" aria-label="История чата" tabIndex={!loadingThreadId && messages.length ? 0 : undefined}
+          role="region" aria-label="История чата" tabIndex={!loadingThreadId && messages.length ? 0 : -1}
           onScroll={({ currentTarget: el }) => {
             // A scroll event queued by the previous layout can arrive before ResizeObserver.
             const height = el.clientHeight;

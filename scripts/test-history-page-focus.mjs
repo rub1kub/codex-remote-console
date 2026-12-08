@@ -98,4 +98,34 @@ export async function testHistoryPageFocus(page, base) {
   assert.deepEqual(historyRequests.map(q => [q.threadId, q.cursor]), chats.map(chat => [chat.id, "earlier-" + chat.id]));
   assert.deepEqual(sends, []);
   assert.deepEqual(issues, []);
+
+  await page.locator('.composer input[type="file"]').setInputFiles({
+    name: "история.txt", mimeType: "text/plain", buffer: Buffer.from("synthetic draft attachment"),
+  });
+  const attachment = page.locator(".attachment-chip").filter({ hasText: "история.txt" });
+  await attachment.waitFor();
+  await start();
+  await history.getByRole("button", { name: "Загружаю историю…", exact: true }).waitFor();
+  // The CLI exited before it could return the page. The loopback socket remains open.
+  emit({ type: "connection", status: "idle" });
+  const reconnect = page.locator(".reconnect-banner").getByText(/Соединение потеряно/);
+  await reconnect.waitFor();
+  await reconnect.waitFor({ state: "detached" });
+  await history.getByRole("button", { name: "Предыдущие сообщения", exact: true }).waitFor();
+  assert(await focused(history), "Reconnect lost reading focus when it removed the pending button");
+  assert.equal(await editor.inputValue(), draftB);
+  assert.equal(await attachment.count(), 1);
+  assert.equal(historyRequests.length, 3, "Reconnect must not silently replay a page request");
+  await page.keyboard.press("Home");
+  await page.waitForFunction(() => document.querySelector(".messages").scrollTop <= 1);
+  await page.keyboard.press("Tab");
+  assert(await focused(earlier), "The restored transcript could not reach Earlier messages");
+  const retried = once(events, "page", { signal: AbortSignal.timeout(4500) });
+  await page.keyboard.press("Enter");
+  const [afterReconnect] = await retried;
+  assert.equal(afterReconnect.threadId, chats[1].id);
+  assert.equal(afterReconnect.cursor, "earlier-" + chats[1].id);
+  reply(afterReconnect, null); await hasOlderText();
+  assert.equal(await history.locator(".turn-group").count(), 28);
+  assert.deepEqual(sends, []);
 }
