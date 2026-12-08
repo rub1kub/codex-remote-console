@@ -2933,6 +2933,30 @@ html.theme-snap *::after {
   }
 }
 
+@media (max-height: 400px) {
+  .command-studio .messages:not(.empty) {
+    padding-block: 10px 6px;
+    scroll-padding-block: 4px;
+  }
+
+  .command-studio .messages > .turn-group:last-child {
+    margin-bottom: 0;
+  }
+
+  .command-studio .task-status {
+    margin-bottom: 6px;
+  }
+
+  .command-studio .composer {
+    padding-block: 4px 8px;
+  }
+
+  .command-studio .composer textarea {
+    /* Let a long draft scroll before the header and status squeeze out the answer. */
+    max-height: min(30vh, max(38px, calc(100vh - 250px)));
+  }
+}
+
 @media (max-width: 640px) {
   .command-studio.platform-win .chat-header,
   .command-studio.platform-linux .chat-header {

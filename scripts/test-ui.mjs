@@ -39,6 +39,7 @@ import { testJournalReport, testJournalScroll } from "./test-journal-report.mjs"
 import { testSidebarMotion, testSidebarWidth } from "./test-sidebar-width.mjs";
 import { testNarrowChatLayout } from "./test-narrow-chat-layout.mjs";
 import { testComposerSizing } from "./test-composer-sizing.mjs";
+import { testChatTailLayout } from "./test-chat-tail-layout.mjs";
 import { testMcpRuntimeStatus } from "./test-mcp-runtime-status.mjs";
 import { testAccountRateLimits } from "./test-account-rate-limits.mjs";
 import { testSecretStatus } from "./test-secret-status.mjs";
@@ -100,6 +101,7 @@ const focusedChecks = {
   "profile-live-target": (page, base) => testProfileLiveTarget(page, base, dataDir, capture),
   "narrow-chat-layout": testNarrowChatLayout,
   "composer-sizing": (page, base) => testComposerSizing(page, base, capture),
+  "chat-tail-layout": (page, base) => testChatTailLayout(page, base, capture),
   "reduced-transparency": (page, base) => testReducedTransparency(page, base, capture),
   "thread-metadata-scope": testThreadMetadataScope,
   "thread-calendar": testThreadCalendar,

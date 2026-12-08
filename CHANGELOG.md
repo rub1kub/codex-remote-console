@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.177 - 2026-12-08
+
+- Keep the last line of the reply and its copy button visible at high zoom with a long draft and the completion status showing.
+
 ## 1.11.176 - 2026-12-08
 
 - Keep keyboard focus in the chat list when archiving or restoring the focused chat removes its row.
