@@ -570,12 +570,13 @@ export async function startServer(
 
   wss.on("connection", (ws) => {
     let connectionEpoch = 0;
+    let connectingPreflight: AbortController | undefined;
     let bridge: CodexBridge | undefined;
     let connectedProfile: CodexProfile | undefined;
     let connectedSecrets: ConnectionSecrets | undefined;
     const terminalSessionIds = new Set<string>();
 
-    const wireBridge = (nextBridge: CodexBridge) => {
+    const wireBridge = (nextBridge: CodexBridge, viewId?: number) => {
       nextBridge.on("notification", (message) => {
         if (bridge !== nextBridge) return;
         send(ws, { type: "notification", message });
@@ -586,16 +587,18 @@ export async function startServer(
       });
       nextBridge.on("status", (status) => {
         if (bridge !== nextBridge) return;
-        send(ws, { type: "codexStatus", status });
+        send(ws, { type: "codexStatus", status, viewId });
         if (status === "closed" || status.startsWith("error:")) {
           bridge = undefined;
           liveProfiles.delete(ws);
-          send(ws, { type: "connection", status: "idle" });
+          send(ws, { type: "connection", status: "idle", viewId });
         }
       });
     };
 
     const closeBridge = () => {
+      connectingPreflight?.abort();
+      connectingPreflight = undefined;
       const previous = bridge;
       bridge = undefined;
       liveProfiles.delete(ws);
@@ -675,12 +678,16 @@ export async function startServer(
           const preferences = await getPreferences();
           if (epoch !== connectionEpoch) return;
           reply({ type: "connection", status: "connecting", profile });
+          const preflightAbort = new AbortController();
+          connectingPreflight = preflightAbort;
           const preflight = await preflightCodexCli(
             profile,
             secrets,
-            preferences
+            preferences,
+            preflightAbort.signal
           );
           if (epoch !== connectionEpoch) return;
+          connectingPreflight = undefined;
           reply({
             type: "codexCli",
             phase: "checked",
@@ -692,7 +699,7 @@ export async function startServer(
           }
           const current = new CodexBridge(profile, secrets);
           bridge = current;
-          wireBridge(current);
+          wireBridge(current, viewId);
           await current.start();
           if (epoch !== connectionEpoch || bridge !== current) return;
           connectedProfile = profile;

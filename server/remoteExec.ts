@@ -362,7 +362,7 @@ export function findWindowsBash(): string | null {
 const windowsBashMissingMessage =
   "Для локальных проектов на Windows нужен Git Bash. Установите Git для Windows (git-scm.com) и перезапустите приложение.";
 
-function runLocalCommand(profile: CodexProfile, command: string) {
+function runLocalCommand(profile: CodexProfile, command: string, signal?: AbortSignal) {
   if (process.platform === "win32") {
     const bash = findWindowsBash();
     if (!bash) {
@@ -370,16 +370,18 @@ function runLocalCommand(profile: CodexProfile, command: string) {
     }
     const child = spawn(bash, ["-lc", command], {
       cwd: expandLocalPath(profile.projectPath),
-      windowsHide: true
+      windowsHide: true,
+      signal
     });
     return collectChild(child, command);
   }
 
   const child = spawn("bash", ["-lc", command], {
-    cwd: expandLocalPath(profile.projectPath)
+    cwd: expandLocalPath(profile.projectPath),
+    detached: Boolean(signal)
   });
 
-  return collectChild(child, command);
+  return collectChild(child, command, COMMAND_TIMEOUT_MS, signal);
 }
 
 // Each pipe keeps its own incomplete UTF-8 character between data events.
@@ -390,15 +392,33 @@ function readUtf8(stream: Readable | null, onText: (text: string) => void) {
 function collectChild(
   child: ReturnType<typeof spawn>,
   command: string,
-  timeoutMs = COMMAND_TIMEOUT_MS
+  timeoutMs = COMMAND_TIMEOUT_MS,
+  groupSignal?: AbortSignal
 ) {
   return new Promise<CommandResult>((resolve, reject) => {
     let stdout = "";
     let stderr = "";
-    const timer = setTimeout(() => {
+    const kill = () => {
+      // Only a cancellable local preflight starts its own process group.
+      if (groupSignal && child.pid && child.exitCode === null && child.signalCode === null) {
+        try { process.kill(-child.pid, "SIGTERM"); return; } catch { /* Already gone; fall back to the child handle. */ }
+      }
       child.kill("SIGTERM");
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      kill();
       reject(new Error(`Command timed out after ${timeoutMs}ms.`));
     }, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      groupSignal?.removeEventListener("abort", abort);
+    };
+    const abort = () => {
+      cleanup();
+      kill();
+      reject(groupSignal?.reason ?? new Error("Connection cancelled."));
+    };
 
     readUtf8(child.stdout, (text) => {
       stdout += text;
@@ -407,17 +427,19 @@ function collectChild(
       stderr += text;
     });
     child.on("error", (error) => {
-      clearTimeout(timer);
+      cleanup();
       reject(error);
     });
     child.on("close", (exitCode) => {
-      clearTimeout(timer);
+      cleanup();
       resolve({ command, stdout, stderr, exitCode });
     });
+    if (groupSignal?.aborted) abort();
+    else groupSignal?.addEventListener("abort", abort, { once: true });
   });
 }
 
-function runSystemSshCommand(profile: CodexProfile, command: string) {
+function runSystemSshCommand(profile: CodexProfile, command: string, signal?: AbortSignal) {
   const args = [
     "-T",
     "-o",
@@ -437,13 +459,14 @@ function runSystemSshCommand(profile: CodexProfile, command: string) {
   ].join(" && ");
   args.push(profile.sshTarget, `bash -lc ${shellQuote(remoteCommand)}`);
 
-  return collectChild(spawn("ssh", args, { cwd: process.cwd() }), command);
+  return collectChild(spawn("ssh", args, { cwd: process.cwd(), signal }), command);
 }
 
 function runSsh2Command(
   profile: CodexProfile,
   secrets: ConnectionSecrets,
-  command: string
+  command: string,
+  signal?: AbortSignal
 ) {
   const { host, username, port } = parseSshTarget(
     profile.sshTarget,
@@ -459,15 +482,31 @@ function runSsh2Command(
     let stdout = "";
     let stderr = "";
     const timer = setTimeout(() => {
+      cleanup();
       client.end();
       reject(new Error(`Command timed out after ${COMMAND_TIMEOUT_MS}ms.`));
     }, COMMAND_TIMEOUT_MS);
 
-    const cleanup = () => clearTimeout(timer);
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    };
+    const abort = () => {
+      cleanup();
+      client.end();
+      reject(signal?.reason ?? new Error("Connection cancelled."));
+    };
+    if (signal?.aborted) { abort(); return; }
+    signal?.addEventListener("abort", abort, { once: true });
 
     client
       .on("ready", () => {
+        if (signal?.aborted) return;
         client.exec(`bash -lc ${shellQuote(remoteCommand)}`, (error, stream) => {
+          if (signal?.aborted) {
+            stream?.close();
+            return;
+          }
           if (error) {
             cleanup();
             reject(error);
@@ -505,15 +544,16 @@ function runSsh2Command(
 export function runProfileCommand(
   profile: CodexProfile,
   secrets: ConnectionSecrets,
-  command: string
+  command: string,
+  signal?: AbortSignal
 ) {
   if (profile.mode === "local") {
-    return runLocalCommand(profile, command);
+    return runLocalCommand(profile, command, signal);
   }
   if (secrets.password) {
-    return runSsh2Command(profile, secrets, command);
+    return runSsh2Command(profile, secrets, command, signal);
   }
-  return runSystemSshCommand(profile, command);
+  return runSystemSshCommand(profile, command, signal);
 }
 
 function validateProjectCommand(command: string) {
@@ -1046,11 +1086,12 @@ export async function checkCodexCli(
 export async function preflightCodexCli(
   profile: CodexProfile,
   secrets: ConnectionSecrets,
-  preferences: AppPreferences
+  preferences: AppPreferences,
+  signal?: AbortSignal
 ): Promise<CodexCliStatus> {
   const command = buildCodexStatusCommand(profile, false);
 
-  const result = await runProfileCommand(profile, secrets, command);
+  const result = await runProfileCommand(profile, secrets, command, signal);
   if (result.exitCode !== 0 && !result.stdout.includes("installed=")) {
     throw new Error(result.stderr.trim() || "Не удалось проверить Codex CLI.");
   }

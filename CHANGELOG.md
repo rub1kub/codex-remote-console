@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.165 - 2026-12-08
+
+- Cancel a pending project connection without waiting for it to time out. You can then retry or choose another project.
+
 ## 1.11.164 - 2026-12-08
 
 - An open work-steps group keeps its keyboard focus when new steps and the reply arrive. Assistive technology can tell whether the group is open or closed.

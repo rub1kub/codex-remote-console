@@ -339,12 +339,17 @@ WebSocket `/ws` управляет одним `CodexBridge` на соедине�
 
 С 1.11.0 renderer передаёт `clientListsThreads: true` при подключении и сам запрашивает список с текущим поиском и фильтром архива. Старый клиент по-прежнему получает исходный список от backend. У запросов навигации и списка независимые счётчики `viewId`. Ответы и ошибки возвращают тот же идентификатор, и renderer принимает только актуальные. Это не JSON-RPC `requestId` подтверждения. Разрыв WebSocket вызывает повторное открытие с ограниченной задержкой. Проект переподключается только при сохранённом намерении подключения.
 
+С 1.11.165 у `connect`/`disconnect` свой `viewId`. Он отличает ответы,
+ошибки и статус старой попытки от новой, даже если исходный пакет уже
+был в очереди WebSocket. Backend дополнительно проверяет эпоху соединения
+и снимает незавершённый preflight при закрытии или смене соединения.
+
 ### Renderer -> backend
 
 | `type` | Обязательные поля | Действие |
 |---|---|---|
 | `connect` | `profileId` | preflight CLI, bridge start, models, history |
-| `disconnect` | — | dispose bridge |
+| `disconnect` | — | отмена preflight и закрытие bridge |
 | `checkCodexCli` | `profileId` | version/path/latest diagnostics |
 | `updateCodexCli` | `profileId` | install/update, затем повторная проверка |
 | `listModels` | — | `model/list` с pagination |
@@ -1242,7 +1247,7 @@ stateDiagram-v2
   [*] --> idle
   idle --> connecting: click project
   connecting --> connected: preflight + initialize succeed
-  connecting --> idle: error
+  connecting --> idle: error or manual cancellation
   connected --> idle: manual disconnect
   connected --> idle: bridge/socket close
   idle --> connecting: auto reconnect when eligible
@@ -1255,6 +1260,13 @@ stateDiagram-v2
 - отправляет `connect`;
 - backend выполняет CLI preflight;
 - после bridge ready присылает models и history.
+
+Во время прямого подключения «Отменить подключение» возвращает UI к
+выбору проекта. Если подключение начали с клавиатуры на строке проекта,
+фокус переходит на отмену и остаётся доступным после её нажатия.
+Удержание Enter не выполняет встречное действие. Автоматический повтор
+по-прежнему останавливается своей кнопкой в баннере. Проверка на локальных
+подставных CLI: `node scripts/test-ui.mjs --only=connect-cancellation,transport-recovery`.
 
 При обычном подключении восстанавливается лишь последний выбранный чат
 этого проекта, если он есть в полученном списке и не скрыт. У нового

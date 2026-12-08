@@ -1571,6 +1571,9 @@ export default function App() {
   const shellRef = useRef<HTMLElement | null>(null);
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
   const activeProjectButtonRef = useRef<HTMLButtonElement>(null);
+  const welcomeConnectionButtonRef = useRef<HTMLButtonElement>(null);
+  const connectionFocusSource = useRef<HTMLButtonElement | null>(null);
+  const connectionView = useRef(0);
   const sidebarSeparatorRef = useRef<HTMLDivElement>(null);
   const sidebarMotionQueryRef = useRef<MediaQueryList | null>(null);
   const sidebarSpringRef = useRef<{
@@ -2262,11 +2265,12 @@ export default function App() {
         setSocketReady(true);
         if (restoreOnSocketOpen.current && !manualDisconnectRef.current && wantedProfile.current) {
           restoreOnSocketOpen.current = false;
-          liveCallbacks.current.connectProject(wantedProfile.current);
+          liveCallbacks.current.connectProject(wantedProfile.current, "retry");
         } else setRecoveringTransport(false);
       };
       socket.onclose = () => {
         if (disposed || wsRef.current !== socket) return;
+        rememberConnectionFocus(welcomeConnectionButtonRef.current);
         finishCreation();
         skillCatalog.reset();
         setTerminalSession(null);
@@ -3415,7 +3419,7 @@ export default function App() {
       window.clearTimeout(reconnectTimerRef.current);
     }
     reconnectTimerRef.current = window.setTimeout(() => {
-      connectProject(profileId);
+      connectProject(profileId, "retry");
     }, Math.min(1000 + nextAttempt * 1000, 6000));
   }
 
@@ -3429,6 +3433,8 @@ export default function App() {
 
   function handleServerMessage(message: ServerMessage) {
     if (message.type === "connection") {
+      if (message.viewId !== undefined && message.viewId !== connectionView.current) return;
+      if (message.status !== "idle" && !wantedProfile.current) return;
       const connectingProfile = message.status === "connecting" ? message.profile : undefined;
       if (connectingProfile && connectingProfile.id === wantedProfile.current) {
         setProfiles(current => current.map(profile => profile.id === connectingProfile.id &&
@@ -3438,6 +3444,9 @@ export default function App() {
       if (message.status !== "connecting") setRecoveringTransport(false);
       if (message.status === "idle") setApprovalRequests([]);
       const previousConnection = connectionRef.current;
+      if (previousConnection === "connecting" && message.status !== "connecting") {
+        rememberConnectionFocus(welcomeConnectionButtonRef.current);
+      }
       if (message.status === "idle" && previousConnection === "connected") leaveTaskConnection();
       setConnection(message.status);
       connectionRef.current = message.status;
@@ -3487,6 +3496,7 @@ export default function App() {
     }
 
     if (message.type === "codexStatus") {
+      if (message.viewId !== undefined && message.viewId !== connectionView.current) return;
       setCodexStatus(message.status);
       return;
     }
@@ -3728,6 +3738,8 @@ export default function App() {
     }
 
     if (message.type === "error") {
+      const connectionError = message.operation === "connect" || message.operation === "disconnect";
+      if (connectionError && message.viewId !== undefined && message.viewId !== connectionView.current) return;
       if (message.operation === "compactThread") {
         if (compaction.reject(message.viewId, friendlyErrorMessage(message.message))) {
           clearQueuedContext();
@@ -3788,7 +3800,7 @@ export default function App() {
         turnSteering.settle(message.viewId, { error: friendlyErrorMessage(message.message) });
         return;
       }
-      if (message.viewId !== undefined) {
+      if (message.viewId !== undefined && !connectionError) {
         if (message.viewId !== viewId.current) return;
         if (message.operation === "olderTurns") setHistoryPagePending(false);
         else {
@@ -4193,7 +4205,11 @@ export default function App() {
     }
   }
 
-  function connectProject(profileId = selectedProfileId) {
+  function rememberConnectionFocus(button: HTMLButtonElement | null) {
+    if (button && button === button.ownerDocument.activeElement) connectionFocusSource.current = button;
+  }
+
+  function connectProject(profileId = selectedProfileId, attempt: "direct" | "retry" = "direct") {
     if (!profileId) {
       setProfileOpen(true);
       return;
@@ -4212,6 +4228,7 @@ export default function App() {
     if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
     setInput(workspaceDraft(profileId));
     manualDisconnectRef.current = false;
+    if (attempt === "direct") setReconnectAttempt(0);
     setReconnectPaused(false);
     setSelectedProfileId(profileId);
     setAvailableModels(fallbackCodexModels);
@@ -4231,17 +4248,19 @@ export default function App() {
       type: "connect",
       clientListsThreads: true,
       profileId,
+      viewId: ++connectionView.current,
       password: sessionPasswordsRef.current[profileId] || undefined
     });
   }
 
-  function runProject(profileId: string) {
+  function runProject(profileId: string, opener: HTMLButtonElement) {
     if (connection === "connecting") return;
 
     if (profileId === selectedProfileId && connection === "connected") {
       return;
     }
 
+    rememberConnectionFocus(opener);
     connectProject(profileId);
   }
 
@@ -4326,6 +4345,7 @@ export default function App() {
   }
 
   function disconnect() {
+    rememberConnectionFocus(welcomeConnectionButtonRef.current);
     finishCreation();
     skillCatalog.reset();
     setTerminalSession(null);
@@ -4340,7 +4360,7 @@ export default function App() {
     ++listId.current;
     manualDisconnectRef.current = true;
     stopReconnect();
-    send({ type: "disconnect" });
+    send({ type: "disconnect", viewId: ++connectionView.current });
     setConnection("idle");
     setBusy(false);
     clearActiveTaskIdentity();
@@ -5131,9 +5151,23 @@ export default function App() {
   const codexActionLabel = needsCodexCommand ? "Изменить команду Codex"
     : isCodexBroken ? "Восстановить" : isCodexMissing ? "Установить" : "Обновить";
   const runCodexAction = needsCodexCommand ? editCodexCommand : updateCodexCli;
+  const canCancelConnecting = Boolean(selectedProfile) && connection === "connecting" &&
+    !recoveringTransport && reconnectAttempt === 0;
+  useLayoutEffect(() => {
+    const source = connectionFocusSource.current;
+    connectionFocusSource.current = null;
+    if (!source) return;
+    const doc = source.ownerDocument;
+    if (doc.activeElement !== source && doc.activeElement !== doc.body) return;
+    if (canCancelConnecting) welcomeConnectionButtonRef.current?.focus();
+    else if (doc.activeElement === doc.body) {
+      (welcomeConnectionButtonRef.current ?? activeProjectButtonRef.current ?? sidebarToggleRef.current)?.focus();
+    }
+  }, [connection, canCancelConnecting]);
   const showCodexBootstrap =
     Boolean(selectedProfile) &&
     connection !== "connected" &&
+    !canCancelConnecting &&
     Boolean(selectedCliStatus?.missing || selectedCliStatus?.broken);
   const rootClassName = [
     "app-shell",
@@ -5162,7 +5196,7 @@ export default function App() {
     ...(preferences.userMessageColor ? { "--user-message-bg": preferences.userMessageColor, "--user-message-ink": bubbleInk(preferences.userMessageColor) } : {})
   } as CSSProperties;
   const lastLogLine = logs[0]?.text || "нет событий";
-  const appVersion = "1.11.164";
+  const appVersion = "1.11.165";
   const accountQuota = accountRateLimits?.rateLimits;
   const preferenceAlert = preferenceStore.error && <div className="error-banner preference-error">
     <span role="alert">{preferenceStore.error}</span>
@@ -5858,7 +5892,7 @@ export default function App() {
                           }
                           openProjectContextMenu(event, profile);
                         }}
-                        onClick={() => runProject(profile.id)}
+                        onClick={event => runProject(profile.id, event.currentTarget)}
                         disabled={connection === "connecting"}
                         title={`${projectTitle} · ${group.label} · ${profile.projectPath} · ${projectStateLabel}`}
                         aria-label={`${projectTitle}. ${projectStateLabel}${profile.mode === "ssh" ? ". " + group.label : ""}`}
@@ -6140,7 +6174,7 @@ export default function App() {
                 </button>
               </div>
             </div>
-          ) : recoveryTask && connection !== "connected" && recoveryTask.profileId === selectedProfileId ? (
+          ) : recoveryTask && connection !== "connected" && !canCancelConnecting && recoveryTask.profileId === selectedProfileId ? (
             <div className="bootstrap-card recovery-card">
               <History size={28} />
               <h2>Есть незавершенная задача</h2>
@@ -6180,8 +6214,15 @@ export default function App() {
                   : activeThread ? "Напишите первое сообщение в поле ниже." : "Выберите переписку слева или напишите первое сообщение."}
               </p>
               {!profiles.length && <button className="primary-button" onClick={() => openProfile()}><Plus size={15} />Добавить проект</button>}
-              {selectedProfile && connection === "idle" && <button type="button" className="secondary-button welcome-connect" disabled={!isSocketReady}
-                onClick={() => connectProject(selectedProfile.id)}><Power size={14} />Подключить «{projectTitleOf(selectedProfile)}»</button>}
+              {selectedProfile && (connection === "idle" || canCancelConnecting) && (
+                <button ref={welcomeConnectionButtonRef} type="button" className="secondary-button welcome-connect"
+                  disabled={!canCancelConnecting && !isSocketReady}
+                  onKeyDown={event => { if (event.key === "Enter" && event.repeat) event.preventDefault(); }}
+                  onClick={() => { if (canCancelConnecting) disconnect(); else connectProject(selectedProfile.id); }}>
+                  {canCancelConnecting ? <X size={14} aria-hidden="true" /> : <Power size={14} aria-hidden="true" />}
+                  {canCancelConnecting ? "Отменить подключение" : `Подключить «${projectTitleOf(selectedProfile)}»`}
+                </button>
+              )}
             </div>
           ) : (
             <>

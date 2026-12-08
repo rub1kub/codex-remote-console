@@ -349,7 +349,7 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
       clientInfo: {
         name: "codex_remote_console",
         title: "Codex Remote Console",
-        version: "1.11.164"
+        version: "1.11.165"
       },
       capabilities: {
         experimentalApi: true
@@ -692,6 +692,8 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
 
     return new Promise<void>((resolve, reject) => {
       const client = new Client();
+      // Disconnect can happen before authentication or before exec opens a channel.
+      this.sshClient = client;
       let settled = false;
 
       const fail = (error: Error) => {
@@ -705,13 +707,18 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
 
       client
         .on("ready", () => {
+          if (this.sshClient !== client) return;
           client.exec(remoteCommand, (error, channel) => {
+            if (this.sshClient !== client) {
+              channel?.close();
+              return;
+            }
             if (error) {
               fail(error);
+              client.end();
               return;
             }
 
-            this.sshClient = client;
             this.setupSshChannel(channel);
             if (!settled) {
               settled = true;
@@ -721,7 +728,13 @@ export class CodexBridge extends EventEmitter<BridgeEvents> {
         })
         .on("error", fail)
         .on("close", () => {
-          this.rejectAll(new Error("SSH connection closed."));
+          const error = new Error("SSH connection closed.");
+          if (this.sshClient === client) this.sshClient = undefined;
+          if (!settled) {
+            settled = true;
+            reject(error);
+          }
+          this.rejectAll(error);
           this.emit("status", "closed");
         })
         .connect({

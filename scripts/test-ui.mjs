@@ -41,6 +41,7 @@ import { testMcpRuntimeStatus } from "./test-mcp-runtime-status.mjs";
 import { testAccountRateLimits } from "./test-account-rate-limits.mjs";
 import { testSecretStatus } from "./test-secret-status.mjs";
 import { testTransportRecovery } from "./test-transport-recovery.mjs";
+import { testConnectCancellation } from "./test-connect-cancellation.mjs";
 import { testApprovalInput } from "./test-approval-input.mjs";
 import { testTerminalInput } from "./test-terminal-input.mjs";
 import { testNewChatDraft } from "./test-new-chat-draft.mjs";
@@ -128,6 +129,7 @@ const focusedChecks = {
   "file-mentions": testFileMentions, "sidebar-width": testSidebarWidth,
   "sidebar-motion": testSidebarMotion,
   "transport-recovery": testTransportRecovery, "approval-input": testApprovalInput,
+  "connect-cancellation": (page, base) => testConnectCancellation(page, base, dataDir, capture),
   "terminal-input": (page, base) => testTerminalInput(page, base, capture),
   "thread-order": testThreadOrder, "thread-pins": testThreadPins,
   "thread-deletion": (page, base) => testThreadDeletion(page, base, capture),
