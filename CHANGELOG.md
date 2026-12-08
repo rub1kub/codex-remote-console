@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.188 - 2026-12-08
+
+- Prevent log paths, sizes and dates from overlapping in narrow server panels.
+
 ## 1.11.187 - 2026-12-08
 
 - Keep the selection and scroll position in AGENTS.md when switching project tabs.

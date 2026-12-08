@@ -1207,22 +1207,24 @@ export function ProjectWorkbench({
                   <section className="project-workbench-data-section">
                     <div className="project-workbench-data-heading">
                       <FileClock size={16} aria-hidden="true" />
-                      <h3>Логи</h3>
+                      <h3 id="project-workbench-logs">Логи</h3>
                       <span>{runtime.logs.length}</span>
                     </div>
                     {runtime.logs.length ? (
-                      <div className="project-workbench-log-list">
+                      <ul className="project-workbench-log-list" role="list" aria-labelledby="project-workbench-logs">
                         {runtime.logs.map((log) => (
-                          <div key={log.path} className="project-workbench-log-row">
+                          <li key={log.path} className="project-workbench-log-row">
                             <FileText size={15} aria-hidden="true" />
-                            <span title={log.path}>{log.path}</span>
-                            <small>{formatBytes(log.size)}</small>
-                            <time dateTime={isoDateFromEpoch(log.modifiedAt)}>
-                              {formatDate(log.modifiedAt)}
-                            </time>
-                          </div>
+                            <div className="project-workbench-log-detail">
+                              <span className="project-workbench-log-path" title={log.path}>{log.path}</span>
+                              <div className="project-workbench-log-meta">
+                                <small>{formatBytes(log.size)}</small>
+                                <time dateTime={isoDateFromEpoch(log.modifiedAt)}>{formatDate(log.modifiedAt)}</time>
+                              </div>
+                            </div>
+                          </li>
                         ))}
-                      </div>
+                      </ul>
                     ) : (
                       <div className="project-workbench-empty compact">Файлы логов не найдены.</div>
                     )}

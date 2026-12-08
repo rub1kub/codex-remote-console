@@ -138,3 +138,93 @@ export async function testRuntimeProcesses(page, base, capture) {
   assert.equal(await editor.inputValue(), draft);
   assert(!sent.includes("sendMessage"));
 }
+
+export async function testRuntimeLogs(page, base, capture) {
+  page.setDefaultTimeout(4500);
+  const profile = { id: "log-fixture", name: "Логи QA", mode: "local", projectPath: "/fixture/logs" };
+  const prefix = "logs/customer-notification-pipeline-with-a-long-common-directory/";
+  const north = `${prefix}north/service.log`, south = `${prefix}south/service.log`;
+  const firstAt = "2026-12-07T10:00:00.000Z", secondAt = "2026-12-08T11:20:00.000Z";
+  const file = (path, kb, iso) => ({ path, size: kb * 1024, modifiedAt: Date.parse(iso) / 1000 });
+  const provider = { available: false, exitCode: null, services: [], raw: "" };
+  let requests = 0;
+  const routes = {
+    "/api/profiles": { profiles: [profile] },
+    "/api/preferences": { preferences: { theme: "dark", animations: false, autoCheckUpdates: false, autoCheckAppUpdates: false } },
+    "/api/project/git/status": { status: { branch: { head: "fixture", oid: null, upstream: null, ahead: 0, behind: 0 }, files: [] } },
+    "/api/project/git/branches": { branches: [] },
+  };
+  for (const [path, json] of Object.entries(routes)) await page.route("**" + path, r => r.fulfill({ json }));
+  await page.route("**/api/project/runtime", route => route.fulfill({ json: { runtime: {
+    capturedAt: "2026-12-08T12:00:00Z",
+    processes: [], services: { systemctl: provider, pm2: provider, docker: provider },
+    logs: ++requests === 1 ? [file(north, 2, firstAt), file(south, 24, secondAt)] :
+      [file(south, 27, secondAt), file(north, 3, firstAt)],
+  } } }));
+  await page.routeWebSocket("**/ws", socket => socket.onMessage(raw => {
+    const request = JSON.parse(raw), emit = payload => socket.send(JSON.stringify(payload));
+    if (request.type === "connect") emit({ type: "connection", status: "connected", profile });
+    if (request.type === "listThreads") emit({ type: "threads", viewId: request.viewId, result: { data: [] } });
+  }));
+  await page.setViewportSize({ width: 860, height: 620 });
+  await page.goto(base);
+  await page.locator(".project-open").click();
+  await page.getByRole("button", { name: `${profile.name}. Подключено`, exact: true }).waitFor();
+  await page.keyboard.press("Control+Shift+g");
+  await page.getByRole("tab", { name: "Сервер", exact: true }).click();
+  const panel = page.getByRole("tabpanel", { name: "Сервер", exact: true });
+  const list = panel.locator(".project-workbench-log-list"), rows = list.locator(".project-workbench-log-row");
+  const rowOf = path => rows.filter({ has: page.getByText(path, { exact: true }) });
+  const refresh = panel.getByRole("button", { name: "Обновить состояние сервера" });
+  async function checkFile(path, kb, iso) {
+    const row = rowOf(path);
+    await row.waitFor();
+    assert.equal(await row.locator("small").textContent(), `${kb} КБ`);
+    assert.equal(await row.locator("time").getAttribute("datetime"), iso);
+    assert.equal(await row.getByText(path, { exact: true }).getAttribute("title"), path);
+  }
+  await checkFile(north, 2, firstAt);
+  await checkFile(south, 24, secondAt);
+  assert.equal(await panel.getByRole("list", { name: "Логи", exact: true }).getByRole("listitem").count(), 2);
+  const issues = [];
+  for (const scale of [100, 200]) {
+    await page.setViewportSize({ width: 860 * 100 / scale, height: 620 * 100 / scale });
+    await list.scrollIntoViewIfNeeded();
+    const geometry = await list.evaluate(el => {
+      const body = el.closest(".project-workbench-body");
+      const textRects = node => {
+        const range = document.createRange(); range.selectNodeContents(node);
+        return [...range.getClientRects()];
+      };
+      const overlap = (a, b) => a.right > b.left + 1 && b.right > a.left + 1 &&
+        a.bottom > b.top + 1 && b.bottom > a.top + 1;
+      return {
+        fits: body.scrollWidth <= body.clientWidth + 1,
+        rows: [...el.children].map(row => {
+          const icon = row.querySelector("svg").getBoundingClientRect();
+          const path = textRects(row.querySelector("[title]"));
+          const size = textRects(row.querySelector("small"));
+          const date = textRects(row.querySelector("time"));
+          const bounds = row.getBoundingClientRect();
+          return {
+            pathClear: path.every(rect => !overlap(icon, rect)),
+            metaClear: !size.some(rect => date.some(other => overlap(rect, other))),
+            sizeTogether: size.length === 1,
+            dateTogether: date.length === 1,
+            allWithinRow: [icon, ...path, ...size, ...date].every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1),
+          };
+        }),
+      };
+    });
+    const problems = !geometry.fits || geometry.rows.length !== 2 || geometry.rows.some(row => Object.values(row).some(value => !value));
+    if (problems) issues.push(`${scale}%: ${JSON.stringify(geometry)}`);
+    if (capture) await capture(list, `s246-runtime-logs-${scale}-${problems ? "before" : "fixed"}`);
+  }
+  await refresh.click();
+  await page.getByText("Состояние сервера обновлено.", { exact: true }).waitFor();
+  await checkFile(north, 3, firstAt);
+  await checkFile(south, 27, secondAt);
+  assert.equal(await rows.first().getByText(south, { exact: true }).count(), 1);
+  assert.equal(requests, 2);
+  assert.deepEqual(issues, []);
+}

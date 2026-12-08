@@ -1678,7 +1678,8 @@ reasoning options, service tiers и fallback tests.
   §13);
 - diff/status/health;
 - Git;
-- runtime/process/log/service inspection;
+- runtime/process/log/service inspection; в «Логах» путь переносится, а
+  размер и время изменения остаются с тем же файлом при узком окне;
 - root instructions;
 - arbitrary one-shot quick command;
 - persistent terminal sessions (с 1.9.0, §9) — отдельный механизм от one-shot

@@ -70,7 +70,7 @@ import { testSlashSuggestions } from "./test-slash-suggestions.mjs";
 import { testGitRename } from "./test-git-rename.mjs";
 import { testGitFirstCommit } from "./test-git-first-commit.mjs";
 import { testGitConflicts } from "./test-git-conflicts.mjs";
-import { testRuntimeProcesses } from "./test-runtime-processes.mjs";
+import { testRuntimeLogs, testRuntimeProcesses } from "./test-runtime-processes.mjs";
 import { testThreadMenuZoom } from "./test-thread-menu-zoom.mjs";
 import { testHistoryPageFocus } from "./test-history-page-focus.mjs";
 import { testFileCopy } from "./test-file-copy.mjs";
@@ -97,6 +97,7 @@ const focusedChecks = {
   "git-first-commit": (page, base) => testGitFirstCommit(page, base, dataDir),
   "git-conflicts": (page, base) => testGitConflicts(page, base, dataDir),
   "runtime-processes": (page, base) => testRuntimeProcesses(page, base, capture),
+  "runtime-logs": (page, base) => testRuntimeLogs(page, base, capture),
   "mcp-runtime-status": (page, base) => testMcpRuntimeStatus(page, base, capture),
   "account-rate-limits": (page, base) => testAccountRateLimits(page, base, capture),
   "account-rate-limit-updates": (page, base) => testAccountRateLimitUpdates(page, base, dataDir, capture),
